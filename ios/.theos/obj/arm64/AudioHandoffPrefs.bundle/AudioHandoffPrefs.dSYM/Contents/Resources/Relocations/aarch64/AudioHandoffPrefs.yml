@@ -1,0 +1,28 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64/AudioHandoffPrefs.bundle/AudioHandoffPrefs'
+relocations:
+  - { offset: 0x1E, size: 0x8, addend: 0x0, symName: '-[AHPRootListController prefsFilePath]', symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x60 }
+  - { offset: 0x2C88, size: 0x8, addend: 0x0, symName: '-[AHPRootListController prefsFilePath]', symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x60 }
+  - { offset: 0x2CB8, size: 0x8, addend: 0x0, symName: '-[AHPRootListController loadPreferences]', symObjAddr: 0x60, symBinAddr: 0x4060, symSize: 0x168 }
+  - { offset: 0x2CF7, size: 0x8, addend: 0x0, symName: '-[AHPRootListController savePreferences]', symObjAddr: 0x1C8, symBinAddr: 0x41C8, symSize: 0x138 }
+  - { offset: 0x2D72, size: 0x8, addend: 0x0, symName: '-[AHPRootListController loadPairedDevices]', symObjAddr: 0x300, symBinAddr: 0x4300, symSize: 0x28C }
+  - { offset: 0x2E83, size: 0x8, addend: 0x0, symName: '-[AHPRootListController viewDidLoad]', symObjAddr: 0x58C, symBinAddr: 0x458C, symSize: 0x16C }
+  - { offset: 0x2EB3, size: 0x8, addend: 0x0, symName: '-[AHPRootListController viewWillAppear:]', symObjAddr: 0x6F8, symBinAddr: 0x46F8, symSize: 0x70 }
+  - { offset: 0x2EF2, size: 0x8, addend: 0x0, symName: '-[AHPRootListController numberOfSectionsInTableView:]', symObjAddr: 0x768, symBinAddr: 0x4768, symSize: 0x8 }
+  - { offset: 0x2F2D, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView:numberOfRowsInSection:]', symObjAddr: 0x770, symBinAddr: 0x4770, symSize: 0x4C }
+  - { offset: 0x2FA4, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView:titleForHeaderInSection:]', symObjAddr: 0x7BC, symBinAddr: 0x47BC, symSize: 0x1C }
+  - { offset: 0x2FEC, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView:titleForFooterInSection:]', symObjAddr: 0x7D8, symBinAddr: 0x47D8, symSize: 0x14 }
+  - { offset: 0x3034, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView:cellForRowAtIndexPath:]', symObjAddr: 0x7EC, symBinAddr: 0x47EC, symSize: 0x3A8 }
+  - { offset: 0x312B, size: 0x8, addend: 0x0, symName: '-[AHPRootListController toggleEnabled:]', symObjAddr: 0xB94, symBinAddr: 0x4B94, symSize: 0x34 }
+  - { offset: 0x316A, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView:didSelectRowAtIndexPath:]', symObjAddr: 0xBC8, symBinAddr: 0x4BC8, symSize: 0x298 }
+  - { offset: 0x31F4, size: 0x8, addend: 0x0, symName: '-[AHPRootListController tableView]', symObjAddr: 0xE60, symBinAddr: 0x4E60, symSize: 0x10 }
+  - { offset: 0x3228, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setTableView:]', symObjAddr: 0xE70, symBinAddr: 0x4E70, symSize: 0x14 }
+  - { offset: 0x3265, size: 0x8, addend: 0x0, symName: '-[AHPRootListController managedHeadphones]', symObjAddr: 0xE84, symBinAddr: 0x4E84, symSize: 0x10 }
+  - { offset: 0x3299, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setManagedHeadphones:]', symObjAddr: 0xE94, symBinAddr: 0x4E94, symSize: 0x14 }
+  - { offset: 0x32D6, size: 0x8, addend: 0x0, symName: '-[AHPRootListController isEnabled]', symObjAddr: 0xEA8, symBinAddr: 0x4EA8, symSize: 0x10 }
+  - { offset: 0x330A, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setIsEnabled:]', symObjAddr: 0xEB8, symBinAddr: 0x4EB8, symSize: 0x10 }
+  - { offset: 0x3341, size: 0x8, addend: 0x0, symName: '-[AHPRootListController pairedDevices]', symObjAddr: 0xEC8, symBinAddr: 0x4EC8, symSize: 0x10 }
+  - { offset: 0x3375, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setPairedDevices:]', symObjAddr: 0xED8, symBinAddr: 0x4ED8, symSize: 0x14 }
+  - { offset: 0x33B2, size: 0x8, addend: 0x0, symName: '-[AHPRootListController .cxx_destruct]', symObjAddr: 0xEEC, symBinAddr: 0x4EEC, symSize: 0x54 }
+...

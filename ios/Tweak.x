@@ -47,5 +47,15 @@ static void onPlaybackNotification(CFNotificationCenterRef center, void *observe
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[AHCoordinator sharedInstance] start];
         });
+
+        // Listen for preference changes from Settings app
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            NULL,
+            (CFNotificationCallback)checkPlaybackStateAndNotify,
+            CFSTR("com.saihgupr.audiohandoff.prefschanged"),
+            NULL,
+            CFNotificationSuspensionBehaviorDeliverImmediately
+        );
     }
 }

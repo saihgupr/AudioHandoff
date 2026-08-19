@@ -20,3 +20,6 @@ AudioHandoff_PRIVATE_FRAMEWORKS = MediaRemote BluetoothManager
 AudioHandoff_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 
 include $(THEOS_MAKE_PATH)/tweak.mk
+
+SUBPROJECTS += prefs
+include $(THEOS_MAKE_PATH)/aggregate.mk
