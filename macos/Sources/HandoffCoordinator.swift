@@ -173,13 +173,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     )
                 }
                 
-                // Cancel any pending fallback and schedule timeout connect after 350ms
+                // Cancel any pending fallback and schedule timeout connect after 1.5s
                 pendingConnectWorkItem?.cancel()
                 let item = DispatchWorkItem { [weak self] in
-                    self?.performDirectConnection(targets: targets, reason: "Fallback Direct Connect")
+                    self?.performDirectConnection(targets: targets, reason: "Playback Fallback Timeout")
                 }
                 pendingConnectWorkItem = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: item)
             }
         } else {
             pendingConnectWorkItem?.cancel()
@@ -196,23 +196,21 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         switch message.type {
         case "REQUEST_AUDIO":
             let requestedTarget = message.target_bt?.address ?? message.target_bt?.name ?? ""
-            let targetsToCheck = requestedTarget.isEmpty ? managedHeadphones : [requestedTarget]
+            let paired = BluetoothController.shared.pairedDevices()
+            let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+            let preferred = paired.filter { dev in
+                let n = dev.name.lowercased()
+                return audioKeywords.contains { n.contains($0) }
+            }
+            let targetsToCheck = !requestedTarget.isEmpty ? [requestedTarget] : (preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name })
             
             logEvent("📡 Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'", notify: true, subtitle: "Mesh Incoming")
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
-                if MediaRemoteObserver.shared.currentState == .playing {
-                    logEvent("Mac is actively playing media. Denying takeover to '\(message.sender.name)'", notify: true, subtitle: "Audio In Use")
-                    MeshNetworkManager.shared.broadcast(
-                        type: "AUDIO_IN_USE",
-                        targetHeadphone: activeDev.name,
-                        targetAddress: activeDev.address,
-                        payload: HandoffPayload(playback_state: "playing", app_id: nil, priority: nil, success: false, latency_ms: nil)
-                    )
-                    return
-                }
+                logEvent("Yielding '\(activeDev.name)' to '\(message.sender.name)'...", notify: true, subtitle: "Releasing Audio")
                 
-                logEvent("Mac is paused. Yielding '\(activeDev.name)' to '\(message.sender.name)'...", notify: true, subtitle: "Releasing Audio")
+                // Pause any local media on Mac
+                MediaRemoteObserver.shared.sendPauseCommand()
                 
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }

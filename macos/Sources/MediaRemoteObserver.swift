@@ -54,6 +54,17 @@ public final class MediaRemoteObserver: NSObject {
         pollTimer = nil
     }
     
+    public func sendPauseCommand() {
+        typealias MRSendCommandFunc = @convention(c) (Int32, AnyObject?) -> Bool
+        if let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
+           let sym = dlsym(handle, "MRMediaRemoteSendCommand") {
+            let sendCmd = unsafeBitCast(sym, to: MRSendCommandFunc.self)
+            _ = sendCmd(1, NSDictionary()) // 1 = kMRPause
+        }
+        _ = runAppleScript(source: "if application \"Music\" is running then tell application \"Music\" to pause")
+        _ = runAppleScript(source: "if application \"Spotify\" is running then tell application \"Spotify\" to pause")
+    }
+    
     public func checkCurrentState() {
         let isAudioHardwareRunning = checkCoreAudioOutputRunning()
         let mrInfo = queryMediaRemote()

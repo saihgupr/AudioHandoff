@@ -242,18 +242,9 @@ static dispatch_block_t sDismissBlock = nil;
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
 
-    NSTimeInterval elapsedMs = ([[NSDate date] timeIntervalSince1970] - startTs) * 1000.0;
     if (success) {
-        AHLog(@"Successfully initiated connect to %@ in %.0fms", target, elapsedMs);
-        [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connected to %@ (%.0fms)", target, elapsedMs]];
-        [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
-                                      targetHeadphone:target
-                                        targetAddress:target
-                                              payload:@{
-                                                  @"playback_state": @"connected",
-                                                  @"latency_ms": @(elapsedMs),
-                                                  @"success": @(YES)
-                                              }];
+        AHLog(@"Initiated connect to %@", target);
+        [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", target]];
     } else {
         AHLog(@"Failed to initiate connect to %@", target);
         [self showDebugBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", target]];
@@ -279,20 +270,7 @@ static dispatch_block_t sDismissBlock = nil;
         [self showDebugBanner:[NSString stringWithFormat:@"📡 Recv REQUEST_AUDIO from '%@'", senderName]];
 
         if (activeDev) {
-            if (_isCurrentlyPlaying) {
-                AHLog(@"Remote '%@' requested audio, but iOS is actively PLAYING. Denying takeover.", senderName);
-                [self showDebugBanner:[NSString stringWithFormat:@"⚠️ Denied takeover to '%@' (iOS Playing)", senderName]];
-                [[AHMeshManager sharedInstance] broadcastType:@"AUDIO_IN_USE"
-                                              targetHeadphone:activeDev.name
-                                                targetAddress:activeDev.address
-                                                      payload:@{
-                                                          @"playback_state": @"playing",
-                                                          @"success": @(NO)
-                                                      }];
-                return;
-            }
-
-            AHLog(@"Remote node '%@' requested audio (iOS is paused/idle). Disconnecting %@ on iOS...", senderName, activeDev.name);
+            AHLog(@"Remote node '%@' requested audio. Disconnecting %@ on iOS...", senderName, activeDev.name);
             [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'...", activeDev.name, senderName]];
             BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:activeDev.name orAddress:activeDev.address];
 
