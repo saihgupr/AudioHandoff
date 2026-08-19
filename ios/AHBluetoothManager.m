@@ -70,6 +70,16 @@
     return nil;
 }
 
+- (AHBluetoothDevice *)findDeviceNamed:(NSString *)name orAddress:(NSString *)address {
+    BluetoothDevice *raw = [self findRawDeviceNamed:name orAddress:address];
+    if (!raw) return nil;
+    AHBluetoothDevice *dev = [[AHBluetoothDevice alloc] init];
+    dev.name = [raw name] ?: @"Unknown Device";
+    dev.address = [raw address] ?: @"";
+    dev.connected = [raw connected];
+    return dev;
+}
+
 - (NSArray<AHBluetoothDevice *> *)pairedDevices {
     if (!_btManager) [self loadBluetoothManager];
     if (!_btManager) return @[];

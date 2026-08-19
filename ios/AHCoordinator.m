@@ -191,7 +191,6 @@ static dispatch_block_t sDismissBlock = nil;
     if (isPlaying) {
         NSString *appName = app.length > 0 ? app : @"Media";
         AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
-        [self showDebugBanner:[NSString stringWithFormat:@"🎵 iOS Media Playing (%@)", appName]];
         
         if (!connectedDev && !_isConnecting) {
             for (NSString *target in _managedHeadphones) {
@@ -243,20 +242,21 @@ static dispatch_block_t sDismissBlock = nil;
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
     if (connectedDev) return;
 
+    AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
+    NSString *displayName = dev.name.length ? dev.name : target;
+
     _isConnecting = YES;
-    NSTimeInterval startTs = [[NSDate date] timeIntervalSince1970];
-    AHLog(@"Connecting to %@ (reason: %@)...", target, reason);
-    [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", target]];
+    AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
+    [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", displayName]];
 
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
 
     if (success) {
-        AHLog(@"Initiated connect to %@", target);
-        [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", target]];
+        AHLog(@"Initiated connect to %@ (%@)", displayName, target);
     } else {
-        AHLog(@"Failed to initiate connect to %@", target);
-        [self showDebugBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", target]];
+        AHLog(@"Failed to initiate connect to %@ (%@)", displayName, target);
+        [self showDebugBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", displayName]];
     }
 }
 
@@ -282,7 +282,6 @@ static dispatch_block_t sDismissBlock = nil;
 
         AHLog(@"[Mesh] REQUEST_AUDIO from '%@': targetName='%@' targetAddr='%@' checkList=%@ activeDev=%@",
               senderName, name ?: @"(nil)", addr ?: @"(nil)", checkList, activeDev.name ?: @"(none)");
-        [self showDebugBanner:[NSString stringWithFormat:@"📡 '%@' started playing!", senderName]];
 
         if (activeDev) {
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
@@ -315,18 +314,16 @@ static dispatch_block_t sDismissBlock = nil;
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
         AHLog(@"Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);
-        [self showDebugBanner:[NSString stringWithFormat:@"⚠️ '%@' is actively playing audio", senderName]];
         if (_pendingConnectBlock) {
             dispatch_block_cancel(_pendingConnectBlock);
             _pendingConnectBlock = nil;
         }
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
-        NSString *addr = message[@"target_bt"][@"address"];
         NSString *name = message[@"target_bt"][@"name"];
-        NSString *reqTarget = (addr.length > 0) ? addr : ((name.length > 0) ? name : _managedHeadphones.firstObject);
+        NSString *addr = message[@"target_bt"][@"address"];
+        NSString *reqTarget = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
         
         AHLog(@"Remote node '%@' released audio for '%@'. Connecting immediately on iOS!", senderName, reqTarget);
-        [self showDebugBanner:[NSString stringWithFormat:@"📡 '%@' released audio! Connecting...", senderName]];
         
         if (_pendingConnectBlock) {
             dispatch_block_cancel(_pendingConnectBlock);

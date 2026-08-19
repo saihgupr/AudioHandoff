@@ -11,6 +11,7 @@
 + (instancetype)sharedInstance;
 
 - (NSArray<AHBluetoothDevice *> *)pairedDevices;
+- (AHBluetoothDevice *)findDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 - (BOOL)isConnectedToDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 - (AHBluetoothDevice *)anyConnectedDeviceInList:(NSArray<NSString *> *)list;
 - (BOOL)connectToDeviceNamed:(NSString *)name orAddress:(NSString *)address;
