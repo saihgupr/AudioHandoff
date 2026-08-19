@@ -31,9 +31,19 @@ static void AHLog(NSString *format, ...) {
 static UIWindow *sBannerWindow = nil;
 static UILabel *sBannerLabel = nil;
 static dispatch_block_t sDismissBlock = nil;
+static NSString *sLastBannerText = nil;
+static NSTimeInterval sLastBannerTime = 0;
 
 + (void)showBannerWithText:(NSString *)text {
+    if (!text.length) return;
     dispatch_async(dispatch_get_main_queue(), ^{
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if ([text isEqualToString:sLastBannerText] && (now - sLastBannerTime) < 2.0) {
+            return; // Debounce duplicate banner within 2.0 seconds
+        }
+        sLastBannerText = [text copy];
+        sLastBannerTime = now;
+
         if (sDismissBlock) {
             dispatch_block_cancel(sDismissBlock);
             sDismissBlock = nil;
@@ -118,6 +128,7 @@ static dispatch_block_t sDismissBlock = nil;
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
+    NSTimeInterval _lastConnectTime;
     dispatch_block_t _pendingConnectBlock;
 }
 
@@ -242,12 +253,18 @@ static dispatch_block_t sDismissBlock = nil;
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
     if (connectedDev) return;
 
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (_isConnecting || (now - _lastConnectTime) < 1.5) {
+        return;
+    }
+    _isConnecting = YES;
+    _lastConnectTime = now;
+
     AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
     NSString *displayName = dev.name.length ? dev.name : target;
 
-    _isConnecting = YES;
     AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
-    [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", displayName]];
+    [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@", displayName]];
 
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
@@ -286,7 +303,7 @@ static dispatch_block_t sDismissBlock = nil;
         if (activeDev) {
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
                   activeDev.name, activeDev.address, senderName);
-            [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'...", activeDev.name, senderName]];
+            [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'", activeDev.name, senderName]];
 
             // Dispatch to background so the mesh callback returns immediately.
             // disconnectDeviceNamed: now dispatch_syncs to main internally, so it's safe here.
