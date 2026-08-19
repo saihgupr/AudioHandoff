@@ -1,5 +1,21 @@
 import Foundation
 
+public func AHLogMac(_ message: String) {
+    let dateStr = ISO8601DateFormatter().string(from: Date())
+    let line = "[\(dateStr)] \(message)\n"
+    print(line, terminator: "")
+    fflush(stdout)
+    if let data = line.data(using: .utf8) {
+        if let handle = FileHandle(forWritingAtPath: "/tmp/audiohandoff_mac.log") {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            handle.closeFile()
+        } else {
+            try? data.write(to: URL(fileURLWithPath: "/tmp/audiohandoff_mac.log"))
+        }
+    }
+}
+
 public struct HandoffSender: Codable {
     public let id: String
     public let name: String
@@ -67,13 +83,14 @@ public final class MeshNetworkManager: NSObject {
         }
     }
     
+    private var isRunning = false
+    
     private func setupSocket() {
         stop()
         
         let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard sock >= 0 else {
-            print("[Mesh] Failed to create socket: \(errno)")
-            fflush(stdout)
+            AHLogMac("[Mesh] Failed to create socket: \(errno)")
             return
         }
         
@@ -97,59 +114,49 @@ public final class MeshNetworkManager: NSObject {
         }
         
         guard bindResult == 0 else {
-            print("[Mesh] Failed to bind socket on port \(MeshNetworkManager.port): \(errno)")
-            fflush(stdout)
+            AHLogMac("[Mesh] Failed to bind socket on port \(MeshNetworkManager.port): \(errno)")
             Darwin.close(sock)
             return
         }
         
         listenSocket = sock
+        isRunning = true
+        AHLogMac("[Mesh] UDP listener active on port \(MeshNetworkManager.port)")
         
-        let source = DispatchSource.makeReadSource(fileDescriptor: sock, queue: queue)
-        source.setEventHandler { [weak self] in
-            self?.readIncomingPacket()
-        }
-        source.resume()
-        readSource = source
-        
-        print("[Mesh] DispatchSource UDP listener active on port \(MeshNetworkManager.port)")
-        fflush(stdout)
-    }
-    
-    private func readIncomingPacket() {
-        guard listenSocket >= 0 else { return }
-        
-        var buffer = [UInt8](repeating: 0, count: 65535)
-        var clientAddr = sockaddr_in()
-        var addrLen = socklen_t(MemoryLayout<sockaddr_in>.size)
-        
-        let bytesRead = withUnsafeMutablePointer(to: &clientAddr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.recvfrom(listenSocket, &buffer, buffer.count, 0, $0, &addrLen)
-            }
-        }
-        
-        guard bytesRead > 0 else { return }
-        
-        let data = Data(buffer[0..<bytesRead])
-        let ipStr = String(cString: inet_ntoa(clientAddr.sin_addr))
-        
-        do {
-            let msg = try JSONDecoder().decode(HandoffMessage.self, from: data)
+        // Run background recvfrom loop
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            var buffer = [UInt8](repeating: 0, count: 65535)
+            var clientAddr = sockaddr_in()
+            var addrLen = socklen_t(MemoryLayout<sockaddr_in>.size)
             
-            // Ignore our own looped back messages
-            if msg.sender.id == localDeviceId {
-                return
+            while self.isRunning && self.listenSocket >= 0 {
+                let bytesRead = withUnsafeMutablePointer(to: &clientAddr) {
+                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                        Darwin.recvfrom(self.listenSocket, &buffer, buffer.count, 0, $0, &addrLen)
+                    }
+                }
+                
+                guard bytesRead > 0 else { continue }
+                
+                let data = Data(buffer[0..<bytesRead])
+                let ipStr = String(cString: inet_ntoa(clientAddr.sin_addr))
+                
+                do {
+                    let msg = try JSONDecoder().decode(HandoffMessage.self, from: data)
+                    if msg.sender.id == self.localDeviceId {
+                        continue
+                    }
+                    
+                    AHLogMac("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
+                    
+                    DispatchQueue.main.async {
+                        self.delegate?.didReceiveHandoffMessage(msg, fromAddress: ipStr)
+                    }
+                } catch {
+                    AHLogMac("[Mesh] Failed to decode packet from \(ipStr): \(error)")
+                }
             }
-            
-            print("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
-            fflush(stdout)
-            
-            DispatchQueue.main.async { [weak self] in
-                self?.delegate?.didReceiveHandoffMessage(msg, fromAddress: ipStr)
-            }
-        } catch {
-            // Ignore malformed
         }
     }
     
@@ -159,21 +166,23 @@ public final class MeshNetworkManager: NSObject {
         if getifaddrs(&ifaddr) == 0 {
             var ptr = ifaddr
             while ptr != nil {
-                guard let interface = ptr?.pointee else { break }
-                let flags = Int32(interface.ifa_flags)
-                if interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) {
-                    if (flags & IFF_BROADCAST) != 0 && (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0 {
-                        if let dst = interface.ifa_dstaddr {
-                            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                            getnameinfo(dst, socklen_t(dst.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-                            let ipStr = String(cString: hostname)
-                            if !ipStr.isEmpty && !addrs.contains(ipStr) {
-                                addrs.append(ipStr)
+                guard let ifa = ptr?.pointee else { break }
+                if ifa.ifa_addr != nil && ifa.ifa_addr.pointee.sa_family == UInt8(AF_INET) {
+                    let flags = Int32(ifa.ifa_flags)
+                    if (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0 {
+                        if let addrPtr = ifa.ifa_addr, let netmaskPtr = ifa.ifa_netmask {
+                            let sin_addr = addrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+                            let sin_mask = netmaskPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+                            let bcastInt = (sin_addr & sin_mask) | (~sin_mask)
+                            let inAddr = in_addr(s_addr: bcastInt)
+                            let bcastStr = String(cString: inet_ntoa(inAddr))
+                            if !addrs.contains(bcastStr) {
+                                addrs.append(bcastStr)
                             }
                         }
                     }
                 }
-                ptr = interface.ifa_next
+                ptr = ifa.ifa_next
             }
             freeifaddrs(ifaddr)
         }

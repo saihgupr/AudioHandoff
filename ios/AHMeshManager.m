@@ -16,11 +16,15 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
         struct ifaddrs *temp = interfaces;
         while (temp != NULL) {
             if (temp->ifa_addr && temp->ifa_addr->sa_family == AF_INET) {
-                if ((temp->ifa_flags & IFF_BROADCAST) && (temp->ifa_flags & IFF_UP) && !(temp->ifa_flags & IFF_LOOPBACK)) {
-                    struct sockaddr_in *dst = (struct sockaddr_in *)temp->ifa_dstaddr;
-                    if (dst) {
+                if ((temp->ifa_flags & IFF_UP) && !(temp->ifa_flags & IFF_LOOPBACK)) {
+                    if (temp->ifa_addr && temp->ifa_netmask) {
+                        struct sockaddr_in *sin_addr = (struct sockaddr_in *)temp->ifa_addr;
+                        struct sockaddr_in *sin_mask = (struct sockaddr_in *)temp->ifa_netmask;
+                        uint32_t bcastInt = (sin_addr->sin_addr.s_addr & sin_mask->sin_addr.s_addr) | (~sin_mask->sin_addr.s_addr);
+                        struct in_addr bcastAddr;
+                        bcastAddr.s_addr = bcastInt;
                         char ip[INET_ADDRSTRLEN];
-                        inet_ntop(AF_INET, &(dst->sin_addr), ip, INET_ADDRSTRLEN);
+                        inet_ntop(AF_INET, &bcastAddr, ip, INET_ADDRSTRLEN);
                         NSString *str = [NSString stringWithUTF8String:ip];
                         if (str.length > 0 && ![addrs containsObject:str]) {
                             [addrs addObject:str];
@@ -38,7 +42,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 @implementation AHMeshManager {
     int _listenSocket;
     BOOL _isListening;
-    dispatch_queue_t _meshQueue;
+    dispatch_queue_t _receiveQueue;
+    dispatch_queue_t _sendQueue;
 }
 
 + (instancetype)sharedInstance {
@@ -55,7 +60,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     if (self) {
         _listenSocket = -1;
         _isListening = NO;
-        _meshQueue = dispatch_queue_create("com.audiohandoff.mesh.ios", DISPATCH_QUEUE_SERIAL);
+        _receiveQueue = dispatch_queue_create("com.audiohandoff.mesh.recv", DISPATCH_QUEUE_SERIAL);
+        _sendQueue = dispatch_queue_create("com.audiohandoff.mesh.send", DISPATCH_QUEUE_SERIAL);
         _deviceId = [[NSUUID UUID] UUIDString];
         _deviceName = [[UIDevice currentDevice] name] ?: @"iPhone";
     }
@@ -63,7 +69,7 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 }
 
 - (void)startListening {
-    dispatch_async(_meshQueue, ^{
+    dispatch_async(_receiveQueue, ^{
         [self setupSocket];
     });
 }
@@ -168,8 +174,12 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 
     NSArray<NSString *> *bcastAddrs = AHGetBroadcastAddresses();
 
-    dispatch_async(_meshQueue, ^{
-        if (self->_listenSocket < 0) return;
+    dispatch_async(_sendQueue, ^{
+        int sendSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (sendSock < 0) return;
+
+        int broadcast = 1;
+        setsockopt(sendSock, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast));
 
         for (NSString *bcastIP in bcastAddrs) {
             struct sockaddr_in destAddr;
@@ -179,9 +189,10 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
             destAddr.sin_port = htons(AH_MESH_PORT);
             destAddr.sin_addr.s_addr = inet_addr([bcastIP UTF8String]);
 
-            sendto(self->_listenSocket, data.bytes, data.length, 0, (struct sockaddr *)&destAddr, sizeof(destAddr));
-            NSLog(@"[AudioHandoff:Mesh] iOS broadcasted %@ -> %@:%d", type, bcastIP, AH_MESH_PORT);
+            ssize_t sent = sendto(sendSock, data.bytes, data.length, 0, (struct sockaddr *)&destAddr, sizeof(destAddr));
+            NSLog(@"[AudioHandoff:Mesh] iOS sent %@ (%ld bytes) -> %@:%d (res: %zd)", type, (long)data.length, bcastIP, AH_MESH_PORT, sent);
         }
+        close(sendSock);
     });
 }
 
