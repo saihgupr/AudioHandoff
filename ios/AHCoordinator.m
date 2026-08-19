@@ -71,6 +71,7 @@ static void AHLog(NSString *format, ...) {
 }
 
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
+    if (isPlaying == _isCurrentlyPlaying) return;
     _isCurrentlyPlaying = isPlaying;
     if (!_enabled || _managedHeadphones.count == 0) return;
 
@@ -147,6 +148,7 @@ static void AHLog(NSString *format, ...) {
     NSString *type = message[@"type"];
     NSDictionary *sender = message[@"sender"];
     NSString *senderName = sender[@"name"] ?: @"Remote";
+    AHLog(@"[Mesh] Received '%@' from '%@' (%@)", type, senderName, ip);
 
     if ([type isEqualToString:@"REQUEST_AUDIO"]) {
         NSString *addr = message[@"target_bt"][@"address"];
@@ -181,17 +183,23 @@ static void AHLog(NSString *format, ...) {
                                                   }];
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
-        NSLog(@"[AudioHandoff:Coordinator] Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);
+        AHLog(@"Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);
         if (_pendingConnectBlock) {
             dispatch_block_cancel(_pendingConnectBlock);
             _pendingConnectBlock = nil;
         }
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
+        NSString *addr = message[@"target_bt"][@"address"];
+        NSString *name = message[@"target_bt"][@"name"];
+        NSString *reqTarget = (addr.length > 0) ? addr : ((name.length > 0) ? name : _managedHeadphones.firstObject);
+        
+        AHLog(@"Remote node released audio for '%@'. Connecting immediately on iOS!", reqTarget);
         if (_pendingConnectBlock) {
-            NSLog(@"[AudioHandoff:Coordinator] Remote node released audio. Connecting immediately!");
             dispatch_block_cancel(_pendingConnectBlock);
             _pendingConnectBlock = nil;
-            [self performConnectionWithReason:@"Peer Released Audio"];
+        }
+        if (reqTarget) {
+            [[AHBluetoothManager sharedInstance] connectToDeviceNamed:reqTarget orAddress:reqTarget];
         }
     }
 }

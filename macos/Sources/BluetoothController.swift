@@ -10,7 +10,16 @@ public struct BTDeviceInfo: Codable {
 public final class BluetoothController: NSObject {
     public static let shared = BluetoothController()
     
+    private let blueutilPath: String?
+    
     private override init() {
+        if FileManager.default.fileExists(atPath: "/opt/homebrew/bin/blueutil") {
+            self.blueutilPath = "/opt/homebrew/bin/blueutil"
+        } else if FileManager.default.fileExists(atPath: "/usr/local/bin/blueutil") {
+            self.blueutilPath = "/usr/local/bin/blueutil"
+        } else {
+            self.blueutilPath = nil
+        }
         super.init()
     }
     
@@ -22,7 +31,7 @@ public final class BluetoothController: NSObject {
         return list.map { dev in
             BTDeviceInfo(
                 name: dev.nameOrAddress ?? "Unknown Device",
-                address: dev.addressString ?? "",
+                address: (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":"),
                 isConnected: dev.isConnected()
             )
         }
@@ -59,20 +68,26 @@ public final class BluetoothController: NSObject {
             return
         }
         
-        if dev.isConnected() {
-            print("[BT] Already connected to \(dev.nameOrAddress ?? target)")
-            completion?(true)
-            return
-        }
+        let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
+        print("[BT] Connecting to \(dev.nameOrAddress ?? target) (\(addr)) ...")
         
-        print("[BT] Connecting to \(dev.nameOrAddress ?? target) (\(dev.addressString ?? "")) ...")
-        DispatchQueue.global(qos: .userInitiated).async {
-            let status = dev.openConnection()
-            Thread.sleep(forTimeInterval: 1.5)
-            let success = dev.isConnected() || (status == kIOReturnSuccess)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if let blueutil = self?.blueutilPath {
+                let p = Process()
+                p.launchPath = blueutil
+                p.arguments = ["--connect", addr]
+                try? p.run()
+                p.waitUntilExit()
+            }
+            
+            // Also call openConnection on IOBluetooth
+            _ = dev.openConnection()
+            Thread.sleep(forTimeInterval: 1.0)
+            let success = dev.isConnected()
             
             DispatchQueue.main.async {
                 print("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
+                fflush(stdout)
                 completion?(success)
             }
         }
@@ -86,23 +101,28 @@ public final class BluetoothController: NSObject {
             return
         }
         
-        if !dev.isConnected() {
-            print("[BT] Already disconnected from \(dev.nameOrAddress ?? target)")
-            completion?(true)
-            return
-        }
+        let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
+        print("[BT] Disconnecting from \(dev.nameOrAddress ?? target) (\(addr)) ...")
         
-        print("[BT] Disconnecting from \(dev.nameOrAddress ?? target) ...")
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if let blueutil = self?.blueutilPath {
+                let p = Process()
+                p.launchPath = blueutil
+                p.arguments = ["--disconnect", addr]
+                try? p.run()
+                p.waitUntilExit()
+            }
+            
             _ = dev.closeConnection()
             if dev.responds(to: NSSelectorFromString("disconnect")) {
                 dev.perform(NSSelectorFromString("disconnect"))
             }
-            Thread.sleep(forTimeInterval: 0.8)
+            Thread.sleep(forTimeInterval: 0.5)
             let success = !dev.isConnected()
             
             DispatchQueue.main.async {
                 print("[BT] Disconnect result for \(target): \(success)")
+                fflush(stdout)
                 completion?(success)
             }
         }
