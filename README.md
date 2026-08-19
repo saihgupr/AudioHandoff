@@ -12,15 +12,41 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 
 - **Zero-Configuration Local Mesh**: Peer nodes auto-discover and communicate over your local Wi-Fi network using UDP broadcast on port `58240`.
 - **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` → `RELEASE_AUDIO` → `CLAIM_AUDIO`).
-- **Multi-Device Target Management**: Manage multiple paired headphones across devices with individual toggles.
-- **Visual HUD & Toast Feedback**:
-  - **iOS**: Sleek floating pill HUD banner (`AHBannerHUD`) displaying live connection status.
+- **Multi-Device Target Management**: Manage multiple paired headphones across devices with individual toggles; checked devices automatically sort to the top on Android TV.
+- **Native Glassmorphic HUD & Toast Feedback**:
+  - **iOS**: Apple-style Glassmorphism blur HUD (`AHBannerHUD`) with dynamic sizing, SF Symbols, and spring physics.
   - **macOS**: Native system notifications for connection and release events.
-  - **Android TV**: On-screen toast notifications for live handoff state.
-  - **Notification Toggle**: Configurable "Show Notifications" switch across all platforms (enabled by default).
-- **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones.
+  - **Android TV**: Clean on-screen bottom toasts with custom white headphone branding.
+  - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
+- **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
 - **Standby Auto-Connect**: If your headphones are powered on but not connected to any device, playing media will automatically connect to them after a short fallback timeout.
 - **Persistent Background Services**: Starts on boot on Android TV (`BOOT_COMPLETED`) and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
+
+---
+
+## 📋 Platform Requirements & Prerequisites
+
+### 1. iOS (iPhone / iPad)
+- **Environment**: Jailbroken iOS device running iOS 14 through iOS 16+.
+- **Tweak Injection**: `mobilesubstrate` (or `ElleKit` on Dopamine, `libhooker` on Taurine).
+- **Settings Bundle**: `PreferenceLoader` (to render the AudioHandoff pane in the native iOS Settings app).
+- **Schemes Supported**: 
+  - **Rootless**: iOS 15–16+ (Dopamine, Palera1n, Sileo).
+  - **Rootful**: iOS 14+ (Taurine, unc0ver, checkra1n, Cydia/Sileo).
+- **Frameworks**: Uses native private `MediaRemote.framework` and `BluetoothManager.framework` (loaded dynamically at runtime).
+
+### 2. macOS (Menu Bar Companion)
+- **Environment**: macOS 12.0+ (Monterey, Ventura, Sonoma, Sequoia).
+- **Permissions**: Standard Bluetooth permission for `IOBluetooth` device management.
+- **Dependencies**: None. 100% standalone native Swift / AppKit binary with zero external package dependencies.
+
+### 3. Android TV / Google TV (Chromecast, Shield, etc.)
+- **Environment**: Android 9.0 to 14+ (API 28–34+).
+- **Root Access**: **Not Required**. Runs as a standard Leanback TV app and foreground service.
+- **Permissions**:
+  - `BLUETOOTH_CONNECT` & `BLUETOOTH_SCAN` (device audio routing).
+  - **Notification Listener Access** (`NotificationListenerService` for system-wide media playback detection).
+  - *Note*: All permissions are automatically granted during ADB installation via `deploy.sh`.
 
 ---
 
@@ -45,7 +71,7 @@ AudioHandoff/
 │   ├── Tweak.x                  # SpringBoard MediaRemote hooks
 │   ├── AHBluetoothManager.m     # BluetoothManager.framework wrapper
 │   ├── AHMeshManager.m          # iOS UDP mesh socket handler
-│   ├── AHCoordinator.m          # Arbitration coordinator & AHBannerHUD pill toast
+│   ├── AHCoordinator.m          # Arbitration coordinator & Glassmorphism AHBannerHUD
 │   └── prefs/                   # PreferenceLoader settings bundle (Settings app)
 │       └── AHPRootListController.m
 ├── android/                      # Native Android TV App & Service
@@ -58,6 +84,7 @@ AudioHandoff/
 │   │       ├── MediaSessionListenerService.kt # System-wide playback tracker
 │   │       ├── MeshNetworkManager.kt         # UDP multicast socket manager
 │   │       ├── HandoffCoordinator.kt         # State machine & toast engine
+│   │       ├── DeviceAdapter.kt              # RecyclerView adapter with auto-sort
 │   │       └── BootReceiver.kt               # Auto-start on TV boot
 │   └── build.gradle
 └── deploy.sh                     # Unified build & deployment script for all targets
