@@ -57,10 +57,14 @@ public final class MeshNetworkManager: NSObject {
     
     private var listenSocket: Int32 = -1
     private var readSource: DispatchSourceRead?
-    private let queue = DispatchQueue(label: "com.audiohandoff.mesh", qos: .userInitiated)
+    private let receiveQueue = DispatchQueue(label: "com.audiohandoff.mesh.recv", qos: .userInitiated)
+    private let sendQueue = DispatchQueue(label: "com.audiohandoff.mesh.send", qos: .userInitiated)
     
     public let localDeviceId: String
     public let localDeviceName: String
+    
+    private var knownPeerIPs: Set<String> = []
+    private let peerIPLock = NSLock()
     
     private override init() {
         self.localDeviceId = Host.current().name ?? UUID().uuidString
@@ -69,7 +73,7 @@ public final class MeshNetworkManager: NSObject {
     }
     
     public func start() {
-        queue.async { [weak self] in
+        receiveQueue.async { [weak self] in
             self?.setupSocket()
         }
     }
@@ -124,7 +128,7 @@ public final class MeshNetworkManager: NSObject {
         AHLogMac("[Mesh] UDP listener active on port \(MeshNetworkManager.port)")
         
         // Run background recvfrom loop
-        queue.async { [weak self] in
+        receiveQueue.async { [weak self] in
             guard let self = self else { return }
             var buffer = [UInt8](repeating: 0, count: 65535)
             var clientAddr = sockaddr_in()
@@ -141,6 +145,18 @@ public final class MeshNetworkManager: NSObject {
                 
                 let data = Data(buffer[0..<bytesRead])
                 let ipStr = String(cString: inet_ntoa(clientAddr.sin_addr))
+                
+                // Track this peer's IP immediately from any received packet (before decode)
+                // so we can unicast to them even if the first packet was malformed
+                let isLocal = (ipStr == "127.0.0.1")
+                if !isLocal {
+                    self.peerIPLock.lock()
+                    let isNew = self.knownPeerIPs.insert(ipStr).inserted
+                    self.peerIPLock.unlock()
+                    if isNew {
+                        AHLogMac("[Mesh] Learned new peer IP: \(ipStr)")
+                    }
+                }
                 
                 do {
                     let msg = try JSONDecoder().decode(HandoffMessage.self, from: data)
@@ -201,34 +217,43 @@ public final class MeshNetworkManager: NSObject {
         )
         
         guard let data = try? JSONEncoder().encode(msg) else { return }
-        let bcastAddrs = getBroadcastAddresses()
+        var destinations = getBroadcastAddresses()
         
-        queue.async {
+        // Add unicast to all known peers — macOS sometimes blocks outgoing broadcast
+        // but unicast always works. We learn peer IPs from received messages.
+        peerIPLock.lock()
+        let peers = knownPeerIPs
+        peerIPLock.unlock()
+        for peerIP in peers {
+            if !destinations.contains(peerIP) {
+                destinations.append(peerIP)
+            }
+        }
+        
+        sendQueue.async {
             let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
             guard sock >= 0 else { return }
             
             var broadcast: Int32 = 1
             Darwin.setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
             
-            for bcastIP in bcastAddrs {
-                var dest = sockaddr_in()
-                dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-                dest.sin_family = sa_family_t(AF_INET)
-                dest.sin_port = MeshNetworkManager.port.bigEndian
-                dest.sin_addr.s_addr = inet_addr(bcastIP)
+            for dest in destinations {
+                var destAddr = sockaddr_in()
+                destAddr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                destAddr.sin_family = sa_family_t(AF_INET)
+                destAddr.sin_port = MeshNetworkManager.port.bigEndian
+                destAddr.sin_addr.s_addr = inet_addr(dest)
                 
-                _ = data.withUnsafeBytes { ptr in
-                    withUnsafePointer(to: &dest) {
+                let sent = data.withUnsafeBytes { ptr in
+                    withUnsafePointer(to: &destAddr) {
                         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                             Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                         }
                     }
                 }
+                AHLogMac("[Mesh] Sent \(type) -> \(dest):\(MeshNetworkManager.port) (\(sent) bytes)")
             }
             Darwin.close(sock)
-            
-            print("[Mesh] Broadcasted \(type) to \(bcastAddrs) for target \(targetHeadphone ?? "all")")
-            fflush(stdout)
         }
     }
 }

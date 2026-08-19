@@ -54,17 +54,16 @@
     if (!_btManager) return nil;
 
     NSString *cleanName = [[name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-    NSString *cleanAddr = [[address stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-    cleanAddr = [cleanAddr stringByReplacingOccurrencesOfString:@"-" withString:@":"];
+    NSString *cleanAddr = [[[[address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
     for (BluetoothDevice *dev in [_btManager pairedDevices]) {
-        NSString *devAddr = [[[dev address] lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@":"];
-        NSString *devName = [[dev name] lowercaseString];
+        NSString *devName = [[[dev name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        NSString *devAddr = [[[[[dev address] lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 
-        if (cleanAddr.length > 0 && [devAddr isEqualToString:cleanAddr]) {
+        if (cleanAddr.length > 0 && devAddr.length > 0 && [devAddr isEqualToString:cleanAddr]) {
             return dev;
         }
-        if (cleanName.length > 0 && ([devName isEqualToString:cleanName] || [devName containsString:cleanName])) {
+        if (cleanName.length > 0 && ([devName isEqualToString:cleanName] || [devName containsString:cleanName] || [cleanName containsString:devName])) {
             return dev;
         }
     }
@@ -81,6 +80,7 @@
         dev.name = [rawDev name] ?: @"Unknown Device";
         dev.address = [rawDev address] ?: @"";
         dev.connected = [rawDev connected];
+        NSLog(@"[AudioHandoff:BT] Paired device: '%@' (%@) connected=%d", dev.name, dev.address, dev.connected);
         [list addObject:dev];
     }
     return list;
@@ -92,15 +92,38 @@
 }
 
 - (AHBluetoothDevice *)anyConnectedDeviceInList:(NSArray<NSString *> *)list {
-    for (AHBluetoothDevice *dev in [self pairedDevices]) {
-        if (dev.connected) {
-            for (NSString *target in list) {
-                NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-                NSString *devName = [dev.name lowercaseString];
-                NSString *devAddr = [[dev.address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@":"];
-                if ([devAddr isEqualToString:cleanTarget] || [devName isEqualToString:cleanTarget] || [devName containsString:cleanTarget]) {
-                    return dev;
-                }
+    NSArray<AHBluetoothDevice *> *paired = [self pairedDevices];
+    
+    // Pass 1: find a device in list that is actively connected
+    for (AHBluetoothDevice *dev in paired) {
+        if (!dev.connected) continue;
+        NSString *devName = [[dev.name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        NSString *devAddr = [[[[[dev.address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        
+        for (NSString *target in list) {
+            NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            NSString *cleanTargetNoPunct = [[[[cleanTarget stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            
+            if ((cleanTargetNoPunct.length > 0 && devAddr.length > 0 && [devAddr isEqualToString:cleanTargetNoPunct]) ||
+                (cleanTarget.length > 0 && ([devName isEqualToString:cleanTarget] || [devName containsString:cleanTarget] || [cleanTarget containsString:devName]))) {
+                return dev;
+            }
+        }
+    }
+    
+    // Pass 2: if no actively connected device found, match by target priority in list order
+    for (NSString *target in list) {
+        NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        NSString *cleanTargetNoPunct = [[[[cleanTarget stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        if (cleanTarget.length == 0) continue;
+        
+        for (AHBluetoothDevice *dev in paired) {
+            NSString *devName = [[dev.name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            NSString *devAddr = [[[[[dev.address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            
+            if ((cleanTargetNoPunct.length > 0 && devAddr.length > 0 && [devAddr isEqualToString:cleanTargetNoPunct]) ||
+                (cleanTarget.length > 0 && ([devName isEqualToString:cleanTarget] || [devName containsString:cleanTarget] || [cleanTarget containsString:devName]))) {
+                return dev;
             }
         }
     }
@@ -118,17 +141,38 @@
         return YES;
     }
     NSLog(@"[AudioHandoff:BT] Connecting to %@ (%@)...", [dev name], [dev address]);
-    [dev connect];
+    // BluetoothManager private framework requires main thread
+    if ([NSThread isMainThread]) {
+        [dev connect];
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), ^{ [dev connect]; });
+    }
     return YES;
 }
 
 - (BOOL)disconnectDeviceNamed:(NSString *)name orAddress:(NSString *)address {
     BluetoothDevice *dev = [self findRawDeviceNamed:name orAddress:address];
-    if (!dev) return NO;
-    if (![dev connected]) return YES;
-    NSLog(@"[AudioHandoff:BT] Disconnecting from %@...", [dev name]);
-    [dev disconnect];
-    return YES;
+    if (!dev) {
+        NSLog(@"[AudioHandoff:BT] Disconnect: device not found — name='%@' addr='%@'", name, address);
+        return NO;
+    }
+    if (![dev connected]) {
+        NSLog(@"[AudioHandoff:BT] Disconnect: %@ already disconnected", [dev name]);
+        return YES; // already disconnected = success
+    }
+    NSLog(@"[AudioHandoff:BT] Disconnecting from %@ (%@)...", [dev name], [dev address]);
+    // BluetoothManager private framework requires main thread — calling off-thread silently does nothing
+    if ([NSThread isMainThread]) {
+        [dev disconnect];
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), ^{ [dev disconnect]; });
+    }
+    // Give the framework a moment to process the disconnect
+    [NSThread sleepForTimeInterval:0.3];
+    BOOL success = ![dev connected];
+    NSLog(@"[AudioHandoff:BT] Disconnect result for %@: %@ (connected=%@)",
+          [dev name], success ? @"SUCCESS" : @"FAILED", [dev connected] ? @"YES" : @"NO");
+    return success;
 }
 
 @end

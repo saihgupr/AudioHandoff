@@ -44,6 +44,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     BOOL _isListening;
     dispatch_queue_t _receiveQueue;
     dispatch_queue_t _sendQueue;
+    NSMutableSet<NSString *> *_knownPeers;
+    NSLock *_peerLock;
 }
 
 + (instancetype)sharedInstance {
@@ -62,6 +64,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
         _isListening = NO;
         _receiveQueue = dispatch_queue_create("com.audiohandoff.mesh.recv", DISPATCH_QUEUE_SERIAL);
         _sendQueue = dispatch_queue_create("com.audiohandoff.mesh.send", DISPATCH_QUEUE_SERIAL);
+        _knownPeers = [NSMutableSet set];
+        _peerLock = [[NSLock alloc] init];
         _deviceId = [[NSUUID UUID] UUIDString];
         _deviceName = [[UIDevice currentDevice] name] ?: @"iPhone";
     }
@@ -122,11 +126,18 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     socklen_t addrLen = sizeof(clientAddr);
 
     while (_isListening) {
+        addrLen = sizeof(clientAddr);
         ssize_t bytesRead = recvfrom(_listenSocket, buffer, sizeof(buffer), 0, (struct sockaddr *)&clientAddr, &addrLen);
         if (bytesRead <= 0) continue;
 
         NSData *data = [NSData dataWithBytes:buffer length:bytesRead];
         NSString *ipStr = [NSString stringWithUTF8String:inet_ntoa(clientAddr.sin_addr)];
+
+        if (ipStr.length > 0 && ![ipStr isEqualToString:@"127.0.0.1"]) {
+            [_peerLock lock];
+            [_knownPeers addObject:ipStr];
+            [_peerLock unlock];
+        }
 
         NSError *err = nil;
         NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
@@ -172,7 +183,14 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:msg options:0 error:&err];
     if (!data) return;
 
-    NSArray<NSString *> *bcastAddrs = AHGetBroadcastAddresses();
+    NSMutableArray<NSString *> *destAddrs = [NSMutableArray arrayWithArray:AHGetBroadcastAddresses()];
+    [_peerLock lock];
+    for (NSString *peer in _knownPeers) {
+        if (![destAddrs containsObject:peer]) {
+            [destAddrs addObject:peer];
+        }
+    }
+    [_peerLock unlock];
 
     dispatch_async(_sendQueue, ^{
         int sendSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -181,7 +199,7 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
         int broadcast = 1;
         setsockopt(sendSock, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast));
 
-        for (NSString *bcastIP in bcastAddrs) {
+        for (NSString *bcastIP in destAddrs) {
             struct sockaddr_in destAddr;
             memset(&destAddr, 0, sizeof(destAddr));
             destAddr.sin_len = sizeof(destAddr);

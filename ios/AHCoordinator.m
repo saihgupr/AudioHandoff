@@ -170,6 +170,15 @@ static dispatch_block_t sDismissBlock = nil;
     [AHMeshManager sharedInstance].delegate = self;
     [[AHMeshManager sharedInstance] startListening];
     AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
+    
+    // Announce our presence so peers learn our IP for unicast fallback
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[AHMeshManager sharedInstance] broadcastType:@"ANNOUNCE"
+                                      targetHeadphone:@""
+                                        targetAddress:@""
+                                              payload:@{@"platform": @"ios"}];
+        AHLog(@"Sent ANNOUNCE to peers");
+    });
 }
 
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
@@ -263,26 +272,46 @@ static dispatch_block_t sDismissBlock = nil;
     if ([type isEqualToString:@"REQUEST_AUDIO"]) {
         NSString *addr = message[@"target_bt"][@"address"];
         NSString *name = message[@"target_bt"][@"name"];
-        NSString *reqTarget = (addr.length > 0) ? addr : ((name.length > 0) ? name : nil);
-        NSArray *checkList = reqTarget ? @[reqTarget] : _managedHeadphones;
+        NSMutableArray *checkList = [NSMutableArray array];
+        if (name.length > 0) [checkList addObject:name];
+        if (addr.length > 0 && ![checkList containsObject:addr]) [checkList addObject:addr];
+        for (NSString *h in _managedHeadphones) {
+            if (![checkList containsObject:h]) [checkList addObject:h];
+        }
         AHBluetoothDevice *activeDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList];
 
+        AHLog(@"[Mesh] REQUEST_AUDIO from '%@': targetName='%@' targetAddr='%@' checkList=%@ activeDev=%@",
+              senderName, name ?: @"(nil)", addr ?: @"(nil)", checkList, activeDev.name ?: @"(none)");
         [self showDebugBanner:[NSString stringWithFormat:@"📡 '%@' started playing!", senderName]];
 
         if (activeDev) {
-            AHLog(@"Remote node '%@' requested audio. Disconnecting %@ on iOS...", senderName, activeDev.name);
+            AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
+                  activeDev.name, activeDev.address, senderName);
             [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'...", activeDev.name, senderName]];
-            BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:activeDev.name orAddress:activeDev.address];
 
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
-                                              targetHeadphone:activeDev.name
-                                                targetAddress:activeDev.address
-                                                      payload:@{
-                                                          @"playback_state": @"paused",
-                                                          @"success": @(disconn)
-                                                      }];
+            // Dispatch to background so the mesh callback returns immediately.
+            // disconnectDeviceNamed: now dispatch_syncs to main internally, so it's safe here.
+            NSString *devName = activeDev.name;
+            NSString *devAddr = activeDev.address;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr];
+                AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO", devName, disconn ? @"SUCCESS" : @"FAILED");
+
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    if (!disconn) {
+                        [self showDebugBanner:[NSString stringWithFormat:@"⚠️ Failed to release %@ — notifying Mac anyway", devName]];
+                    }
+                    [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
+                                                  targetHeadphone:devName
+                                                    targetAddress:devAddr
+                                                          payload:@{
+                                                              @"playback_state": @"paused",
+                                                              @"success": @(disconn)
+                                                          }];
+                });
             });
+        } else {
+            AHLog(@"[Mesh] REQUEST_AUDIO: no matching connected device found on iOS — ignoring");
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
         AHLog(@"Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);

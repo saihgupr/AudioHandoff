@@ -175,24 +175,26 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             lastPlaybackStartTime = Date().timeIntervalSince1970
             
             if currentlyConnected == nil {
-                // Broadcast request to other nodes to release audio
-                for target in targets {
-                    logEvent("📡 Broadcasting REQUEST_AUDIO for '\(target)'", notify: true, subtitle: "Mesh Request")
-                    MeshNetworkManager.shared.broadcast(
-                        type: "REQUEST_AUDIO",
-                        targetHeadphone: target,
-                        targetAddress: target,
-                        payload: HandoffPayload(playback_state: "playing", app_id: appBundleId, priority: 10, success: nil, latency_ms: nil)
-                    )
-                }
+                let primaryTarget = targets.first ?? ""
+                let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+                let targetAddr = devInfo?.addressString ?? primaryTarget
+                let targetName = devInfo?.nameOrAddress ?? primaryTarget
                 
-                // Cancel any pending fallback and schedule timeout connect after 1.5s
+                logEvent("📡 Broadcasting REQUEST_AUDIO for '\(targetName)'", notify: true, subtitle: "Mesh Request")
+                MeshNetworkManager.shared.broadcast(
+                    type: "REQUEST_AUDIO",
+                    targetHeadphone: targetName,
+                    targetAddress: targetAddr,
+                    payload: HandoffPayload(playback_state: "playing", app_id: appBundleId, priority: 10, success: nil, latency_ms: nil)
+                )
+                
+                // Cancel any pending fallback and schedule timeout connect after 2s
                 pendingConnectWorkItem?.cancel()
                 let item = DispatchWorkItem { [weak self] in
                     self?.performDirectConnection(targets: targets, reason: "Playback Fallback Timeout")
                 }
                 pendingConnectWorkItem = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: item)
             }
         } else {
             pendingConnectWorkItem?.cancel()
@@ -267,7 +269,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             logEvent("📡 Recv RELEASE_AUDIO from '\(message.sender.name)' for '\(reqTarget)'", notify: true, subtitle: "Mesh Handshake")
             
-            if !targetsToConnect.isEmpty && (pendingConnectWorkItem != nil || isLocalPlaying) {
+            if !targetsToConnect.isEmpty {
                 pendingConnectWorkItem?.cancel()
                 pendingConnectWorkItem = nil
                 

@@ -49,10 +49,11 @@ public final class BluetoothController: NSObject {
         let paired = pairedDevices()
         for target in targets {
             let clean = target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let cleanNoPunct = clean.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
             if let found = paired.first(where: {
-                let addr = ($0.address).lowercased()
+                let addr = ($0.address).lowercased().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
                 let name = ($0.name).lowercased()
-                return ($0.isConnected && (addr == clean || name == clean || name.contains(clean)))
+                return ($0.isConnected && (addr == cleanNoPunct || name == clean || name.contains(clean) || clean.contains(name)))
             }) {
                 return found
             }
@@ -136,33 +137,38 @@ public final class BluetoothController: NSObject {
     public func findDevice(target: String) -> IOBluetoothDevice? {
         guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
         
-        let cleanTarget = target.lowercased()
-            .replacingOccurrences(of: ":", with: "")
-            .replacingOccurrences(of: "-", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            
-        // 1. Match by address
+        let targetTrimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetLower = targetTrimmed.lowercased()
+        let targetNorm = targetLower.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
+        
+        // 1. Match by address (both standard colon/hyphen and normalized)
         if let match = list.first(where: {
-            let cleanAddr = ($0.addressString ?? "").lowercased()
-                .replacingOccurrences(of: ":", with: "")
-                .replacingOccurrences(of: "-", with: "")
-            return cleanAddr == cleanTarget
+            let addrNorm = ($0.addressString ?? "").lowercased().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
+            return !addrNorm.isEmpty && addrNorm == targetNorm
         }) {
             return match
         }
         
-        // 2. Match by exact name
+        // 2. Match by exact name (case-insensitive)
         if let match = list.first(where: {
-            let cleanName = ($0.name ?? $0.nameOrAddress ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            return cleanName == cleanTarget
+            let n = ($0.name ?? $0.nameOrAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return n == targetLower
         }) {
             return match
         }
         
-        // 3. Match by prefix / containment
+        // 3. Match by normalized name (ignoring hyphens/spaces)
+        if let match = list.first(where: {
+            let nNorm = ($0.name ?? $0.nameOrAddress ?? "").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
+            return nNorm == targetNorm || nNorm.contains(targetNorm)
+        }) {
+            return match
+        }
+        
+        // 4. Match by containment
         return list.first(where: {
-            let cleanName = ($0.name ?? $0.nameOrAddress ?? "").lowercased()
-            return cleanName.contains(cleanTarget)
+            let n = ($0.name ?? $0.nameOrAddress ?? "").lowercased()
+            return n.contains(targetLower)
         })
     }
 }
