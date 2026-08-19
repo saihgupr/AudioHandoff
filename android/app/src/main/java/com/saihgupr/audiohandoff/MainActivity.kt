@@ -26,6 +26,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardToggle: View
     private lateinit var switchEnabled: SwitchMaterial
     private lateinit var tvToggleLabel: TextView
+    private lateinit var cardToggleNotifications: View
+    private lateinit var switchNotifications: SwitchMaterial
     private lateinit var viewStatusDot: View
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
@@ -68,6 +70,8 @@ class MainActivity : AppCompatActivity() {
         cardToggle = findViewById(R.id.card_toggle)
         switchEnabled = findViewById(R.id.switch_enabled)
         tvToggleLabel = findViewById(R.id.tv_toggle_label)
+        cardToggleNotifications = findViewById(R.id.card_toggle_notifications)
+        switchNotifications = findViewById(R.id.switch_notifications)
         viewStatusDot = findViewById(R.id.view_status_dot)
         tvStatusTitle = findViewById(R.id.tv_status_title)
         tvStatusDetail = findViewById(R.id.tv_status_detail)
@@ -80,12 +84,21 @@ class MainActivity : AppCompatActivity() {
 
         val isEnabled = Prefs.isEnabled(this)
         switchEnabled.isChecked = isEnabled
+        switchNotifications.isChecked = Prefs.showNotifications(this)
 
         cardToggle.setOnClickListener {
             val newState = !switchEnabled.isChecked
             switchEnabled.isChecked = newState
             Prefs.setEnabled(this, newState)
             coordinator.logEvent("SYS", "User", "AudioHandoff ${if (newState) "ENABLED" else "DISABLED"}")
+            updateUi()
+        }
+
+        cardToggleNotifications.setOnClickListener {
+            val newState = !switchNotifications.isChecked
+            switchNotifications.isChecked = newState
+            Prefs.setShowNotifications(this, newState)
+            coordinator.logEvent("SYS", "User", "Toast notifications ${if (newState) "ENABLED" else "DISABLED"}")
             updateUi()
         }
 
@@ -158,6 +171,8 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (enabled) R.color.status_connected else R.color.status_disabled)
         )
 
+        switchNotifications.isChecked = Prefs.showNotifications(this)
+
         val pairedDevices = bluetoothController.getPairedDevices()
         val managedTargets = coordinator.getTargetHeadphones()
         val connectedDev = bluetoothController.isAnyConnected(managedTargets)
@@ -178,13 +193,13 @@ class MainActivity : AppCompatActivity() {
             tvStatusDetail.text = "Negotiating Bluetooth link on Android TV"
             viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connecting)
         } else if (coordinator.isCurrentlyPlaying) {
-            tvStatusTitle.text = "Playing: ${coordinator.currentMediaApp}"
-            tvStatusDetail.text = "Listening on mesh UDP 58240"
-            viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_playing)
+            tvStatusTitle.text = "Playing Media (${coordinator.currentMediaApp})"
+            tvStatusDetail.text = "Requesting headphone access from peer nodes..."
+            viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connecting)
         } else {
-            tvStatusTitle.text = "Mesh Listening (Port 58240)"
-            tvStatusDetail.text = "Ready to capture audio or yield to Mac/iOS"
-            viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.colorPrimary)
+            tvStatusTitle.text = "Standby (Listening)"
+            tvStatusDetail.text = "Monitoring mesh on UDP 58240 — Idle"
+            viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_idle)
         }
 
         deviceAdapter.submitList(pairedDevices)
@@ -202,14 +217,20 @@ class MainActivity : AppCompatActivity() {
                 permissions.add(Manifest.permission.BLUETOOTH_SCAN)
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
 
         if (permissions.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, permissions.toTypedArray(), 100)
+            ActivityCompat.requestPermissions(this, permissions.toTypedArray(), 101)
+        }
+
+        // Check Notification Listener Permission
+        val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+        val pkgName = packageName
+        if (enabledListeners == null || !enabledListeners.contains(pkgName)) {
+            try {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            } catch (e: Exception) {
+                // Leanback or custom settings fallback
+            }
         }
     }
 }

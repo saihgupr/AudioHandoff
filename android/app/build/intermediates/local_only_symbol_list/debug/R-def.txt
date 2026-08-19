@@ -35,10 +35,12 @@ id btn_send_announce
 id btn_simulate_request
 id card_status
 id card_toggle
+id card_toggle_notifications
 id cb_managed
 id recycler_devices
 id recycler_logs
 id switch_enabled
+id switch_notifications
 id tv_device_address
 id tv_device_count
 id tv_device_name

@@ -5,7 +5,7 @@
 @interface AHCoordinator : NSObject <AHMeshManagerDelegate>
 
 @property (nonatomic, assign) BOOL enabled;
-@property (nonatomic, assign) BOOL showDebugNotifications;
+@property (nonatomic, assign) BOOL showNotifications;
 @property (nonatomic, strong) NSArray<NSString *> *managedHeadphones;
 
 + (instancetype)sharedInstance;
@@ -13,6 +13,7 @@
 - (void)start;
 - (void)loadPreferences;
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app;
+- (void)showBanner:(NSString *)text;
 - (void)showDebugBanner:(NSString *)text;
 
 @end

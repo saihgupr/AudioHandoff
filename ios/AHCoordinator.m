@@ -22,6 +22,110 @@ static void AHLog(NSString *format, ...) {
     [handle closeFile];
 }
 
+@interface AHBannerHUD : NSObject
++ (void)showBannerWithText:(NSString *)text;
+@end
+
+@implementation AHBannerHUD
+
+static UIWindow *sBannerWindow = nil;
+static UILabel *sBannerLabel = nil;
+static dispatch_block_t sDismissBlock = nil;
+static NSString *sLastBannerText = nil;
+static NSTimeInterval sLastBannerTime = 0;
+
++ (void)showBannerWithText:(NSString *)text {
+    if (!text.length) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if ([text isEqualToString:sLastBannerText] && (now - sLastBannerTime) < 2.0) {
+            return; // Debounce duplicate banner within 2.0 seconds
+        }
+        sLastBannerText = [text copy];
+        sLastBannerTime = now;
+
+        if (sDismissBlock) {
+            dispatch_block_cancel(sDismissBlock);
+            sDismissBlock = nil;
+        }
+
+        if (!sBannerWindow) {
+            if (@available(iOS 13.0, *)) {
+                UIWindowScene *scene = nil;
+                for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+                    if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
+                        scene = (UIWindowScene *)s;
+                        break;
+                    }
+                }
+                if (scene) {
+                    sBannerWindow = [[UIWindow alloc] initWithWindowScene:scene];
+                } else {
+                    sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+                }
+            } else {
+                sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+            }
+
+            sBannerWindow.windowLevel = UIWindowLevelAlert + 100.0;
+            sBannerWindow.userInteractionEnabled = NO;
+            sBannerWindow.backgroundColor = [UIColor clearColor];
+
+            UIViewController *vc = [[UIViewController alloc] init];
+            vc.view.backgroundColor = [UIColor clearColor];
+            sBannerWindow.rootViewController = vc;
+
+            CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
+            UIView *pillView = [[UIView alloc] initWithFrame:CGRectMake((screenWidth - 340) / 2.0, 52, 340, 48)];
+            pillView.tag = 999;
+            pillView.backgroundColor = [UIColor colorWithRed:0.12 green:0.12 blue:0.14 alpha:0.95];
+            pillView.layer.cornerRadius = 24;
+            pillView.layer.masksToBounds = YES;
+            pillView.layer.borderWidth = 1.0;
+            pillView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.8].CGColor;
+            pillView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+
+            UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectInset(pillView.bounds, 14, 4)];
+            lbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            lbl.textColor = [UIColor whiteColor];
+            lbl.textAlignment = NSTextAlignmentCenter;
+            lbl.numberOfLines = 2;
+            lbl.adjustsFontSizeToFitWidth = YES;
+            [pillView addSubview:lbl];
+            sBannerLabel = lbl;
+
+            [vc.view addSubview:pillView];
+        }
+
+        sBannerLabel.text = text;
+        sBannerWindow.hidden = NO;
+        sBannerWindow.alpha = 0.0;
+
+        UIView *pill = [sBannerWindow.rootViewController.view viewWithTag:999];
+        pill.transform = CGAffineTransformMakeTranslation(0, -35);
+
+        [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            sBannerWindow.alpha = 1.0;
+            pill.transform = CGAffineTransformIdentity;
+        } completion:nil];
+
+        sDismissBlock = dispatch_block_create(0, ^{
+            [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
+                sBannerWindow.alpha = 0.0;
+                pill.transform = CGAffineTransformMakeTranslation(0, -35);
+            } completion:^(BOOL finished) {
+                if (finished && sBannerWindow.alpha == 0.0) {
+                    sBannerWindow.hidden = YES;
+                }
+            }];
+        });
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), sDismissBlock);
+    });
+}
+
+@end
+
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
@@ -43,7 +147,7 @@ static void AHLog(NSString *format, ...) {
     self = [super init];
     if (self) {
         _enabled = YES;
-        _showDebugNotifications = YES;
+        _showNotifications = YES;
         _isCurrentlyPlaying = NO;
         _managedHeadphones = @[];
         [self loadPreferences];
@@ -51,8 +155,15 @@ static void AHLog(NSString *format, ...) {
     return self;
 }
 
-- (void)showDebugBanner:(NSString *)text {
+- (void)showBanner:(NSString *)text {
     AHLog(@"[Status] %@", text);
+    if (_enabled && _showNotifications) {
+        [AHBannerHUD showBannerWithText:text];
+    }
+}
+
+- (void)showDebugBanner:(NSString *)text {
+    [self showBanner:text];
 }
 
 - (void)loadPreferences {
@@ -63,7 +174,7 @@ static void AHLog(NSString *format, ...) {
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:path];
     if (prefs) {
         if (prefs[@"enabled"]) _enabled = [prefs[@"enabled"] boolValue];
-        if (prefs[@"showDebugNotifications"]) _showDebugNotifications = [prefs[@"showDebugNotifications"] boolValue];
+        if (prefs[@"showNotifications"]) _showNotifications = [prefs[@"showNotifications"] boolValue];
         if (prefs[@"managedHeadphones"] && [prefs[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             _managedHeadphones = [prefs[@"managedHeadphones"] copy];
         } else if (prefs[@"targetHeadphone"]) {
@@ -159,7 +270,7 @@ static void AHLog(NSString *format, ...) {
     NSString *displayName = dev.name.length ? dev.name : target;
 
     AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
-    [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@", displayName]];
+    [self showBanner:[NSString stringWithFormat:@"🎧 Connecting to %@", displayName]];
 
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
@@ -168,7 +279,7 @@ static void AHLog(NSString *format, ...) {
         AHLog(@"Initiated connect to %@ (%@)", displayName, target);
     } else {
         AHLog(@"Failed to initiate connect to %@ (%@)", displayName, target);
-        [self showDebugBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", displayName]];
+        [self showBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", displayName]];
     }
 }
 
@@ -198,10 +309,9 @@ static void AHLog(NSString *format, ...) {
         if (activeDev) {
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
                   activeDev.name, activeDev.address, senderName);
-            [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'", activeDev.name, senderName]];
+            [self showBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'", activeDev.name, senderName]];
 
             // Dispatch to background so the mesh callback returns immediately.
-            // disconnectDeviceNamed: now dispatch_syncs to main internally, so it's safe here.
             NSString *devName = activeDev.name;
             NSString *devAddr = activeDev.address;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -210,7 +320,7 @@ static void AHLog(NSString *format, ...) {
 
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     if (!disconn) {
-                        [self showDebugBanner:[NSString stringWithFormat:@"⚠️ Failed to release %@ — notifying Mac anyway", devName]];
+                        [self showBanner:[NSString stringWithFormat:@"⚠️ Failed to release %@", devName]];
                     }
                     [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
                                                   targetHeadphone:devName

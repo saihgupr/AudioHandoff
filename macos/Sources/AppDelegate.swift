@@ -6,7 +6,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var mediaMenuItem: NSMenuItem!
     private var meshMenuItem: NSMenuItem!
     private var enabledMenuItem: NSMenuItem!
-    private var debugNotificationsMenuItem: NSMenuItem!
+    private var notificationsMenuItem: NSMenuItem!
     private var devicesMenu: NSMenu!
     private var recentActivityMenu: NSMenu!
     private var recentActivityItem: NSMenuItem!
@@ -61,10 +61,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         enabledMenuItem.target = self
         menu.addItem(enabledMenuItem)
         
-        // Debug notifications toggle
-        debugNotificationsMenuItem = NSMenuItem(title: "Show Debug Notifications", action: #selector(toggleDebugNotifications), keyEquivalent: "n")
-        debugNotificationsMenuItem.target = self
-        menu.addItem(debugNotificationsMenuItem)
+        // Show Notifications toggle
+        notificationsMenuItem = NSMenuItem(title: "Show Notifications", action: #selector(toggleNotifications), keyEquivalent: "n")
+        notificationsMenuItem.target = self
+        menu.addItem(notificationsMenuItem)
         
         menu.addItem(NSMenuItem.separator())
         
@@ -98,25 +98,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         quitItem.target = self
         menu.addItem(quitItem)
         
-        menu.delegate = self
         statusItem.menu = menu
     }
     
-    public func menuWillOpen(_ menu: NSMenu) {
-        updateMenuState()
-    }
-    
-    public func updateMenuState() {
+    private func updateMenuState() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            
             let coord = HandoffCoordinator.shared
+            
             self.statusMenuItem.title = "Status: \(coord.statusDescription)"
             self.mediaMenuItem.title = "🎵 Media: \(coord.currentMediaDescription)"
             self.meshMenuItem.title = "📡 Mesh: \(coord.lastMeshEventDescription)"
-            
             self.enabledMenuItem.state = coord.isEnabled ? .on : .off
-            self.debugNotificationsMenuItem.state = coord.showDebugNotifications ? .on : .off
+            self.notificationsMenuItem.state = coord.showNotifications ? .on : .off
             
             // Rebuild devices submenu with checkboxes
             self.devicesMenu.removeAllItems()
@@ -172,8 +166,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         updateMenuState()
     }
     
-    @objc private func toggleDebugNotifications() {
-        HandoffCoordinator.shared.showDebugNotifications.toggle()
+    @objc private func toggleNotifications() {
+        HandoffCoordinator.shared.showNotifications.toggle()
         updateMenuState()
     }
     

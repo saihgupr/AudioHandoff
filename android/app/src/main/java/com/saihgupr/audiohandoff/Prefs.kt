@@ -6,8 +6,8 @@ import android.content.SharedPreferences
 object Prefs {
     private const val PREFS_NAME = "audio_handoff_prefs"
     private const val KEY_ENABLED = "enabled"
-    private const val KEY_MANAGED_HEADPHONES = "managed_headphones"
     private const val KEY_SHOW_NOTIFICATIONS = "show_notifications"
+    private const val KEY_MANAGED_HEADPHONES = "managed_headphones"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -19,6 +19,14 @@ object Prefs {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    fun showNotifications(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_SHOW_NOTIFICATIONS, true)
+    }
+
+    fun setShowNotifications(context: Context, show: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SHOW_NOTIFICATIONS, show).apply()
     }
 
     fun getManagedHeadphones(context: Context): Set<String> {
@@ -47,7 +55,6 @@ object Prefs {
     fun isHeadphoneManaged(context: Context, name: String, address: String): Boolean {
         val managed = getManagedHeadphones(context)
         if (managed.isEmpty()) {
-            // By default, check for known audio headphone keywords
             val lower = name.lowercase()
             val audioKeywords = listOf("wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5")
             return audioKeywords.any { lower.contains(it) }

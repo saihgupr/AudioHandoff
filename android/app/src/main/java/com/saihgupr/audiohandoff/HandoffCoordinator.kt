@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +73,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         mainHandler.post {
             for (listener in stateListeners) {
                 listener.invoke()
+            }
+        }
+    }
+
+    fun showToast(text: String) {
+        if (!Prefs.isEnabled(context) || !Prefs.showNotifications(context) || text.isBlank()) return
+        mainHandler.post {
+            try {
+                Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to show toast: ${e.message}")
             }
         }
     }
@@ -199,10 +211,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = dev?.name ?: target
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
+        showToast("🎧 Connecting to $displayName")
+
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
                 logEvent("CONNECT", "Local", "Successfully connected to $displayName")
+                showToast("🎧 Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
@@ -211,6 +226,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 )
             } else {
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
+                showToast("❌ Failed to connect to $displayName")
             }
             notifyStateChanged()
         }
@@ -226,6 +242,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         logEvent("DISCONNECT", "Local", "Disconnecting $name...")
         bluetoothController.disconnect(target) { success ->
             logEvent("DISCONNECT", "Local", "Disconnected $name (success: $success)")
+            showToast("🎧 Disconnected from $name")
             notifyStateChanged()
         }
     }
@@ -249,19 +266,21 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     lastYieldTarget = activeDev.address
                     lastYieldTime = now
 
-                    logEvent("YIELD", "Local", "Releasing ${activeDev.name} to '${message.senderName}'")
+                    val devName = activeDev.name ?: "Headphones"
+                    logEvent("YIELD", "Local", "Releasing $devName to '${message.senderName}'")
+                    showToast("🎧 Releasing $devName to '${message.senderName}'")
 
                     // Pause active playback on Android TV
                     MediaSessionListenerService.pauseActiveMedia()
 
                     // Disconnect Bluetooth link
                     bluetoothController.disconnect(activeDev.address) { success ->
-                        logEvent("RELEASE", "Local", "Disconnected ${activeDev.name} (success: $success) — sending RELEASE_AUDIO")
+                        logEvent("RELEASE", "Local", "Disconnected $devName (success: $success) — sending RELEASE_AUDIO")
                         
                         val sendRelease = {
                             meshManager.broadcast(
                                 type = "RELEASE_AUDIO",
-                                targetHeadphone = activeDev.name ?: "",
+                                targetHeadphone = devName,
                                 targetAddress = activeDev.address,
                                 playbackState = "paused",
                                 success = success

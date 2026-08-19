@@ -35,7 +35,7 @@
 @interface AHPRootListController ()
 @property (nonatomic, strong) NSMutableArray<NSString *> *managedHeadphones;
 @property (nonatomic, assign) BOOL isEnabled;
-@property (nonatomic, assign) BOOL showDebugNotifications;
+@property (nonatomic, assign) BOOL showNotifications;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *pairedDevices;
 @end
 
@@ -54,12 +54,12 @@
 - (void)loadPreferences {
     self.managedHeadphones = [NSMutableArray array];
     self.isEnabled = YES;
-    self.showDebugNotifications = YES;
+    self.showNotifications = YES;
 
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self prefsFilePath]];
     if (dict) {
         if (dict[@"enabled"]) self.isEnabled = [dict[@"enabled"] boolValue];
-        if (dict[@"showDebugNotifications"]) self.showDebugNotifications = [dict[@"showDebugNotifications"] boolValue];
+        if (dict[@"showNotifications"]) self.showNotifications = [dict[@"showNotifications"] boolValue];
         if (dict[@"managedHeadphones"] && [dict[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             [self.managedHeadphones addObjectsFromArray:dict[@"managedHeadphones"]];
         }
@@ -69,7 +69,7 @@
 - (void)savePreferences {
     NSMutableDictionary *dict = [NSMutableDictionary dictionary];
     dict[@"enabled"] = @(self.isEnabled);
-    dict[@"showDebugNotifications"] = @(self.showDebugNotifications);
+    dict[@"showNotifications"] = @(self.showNotifications);
     dict[@"managedHeadphones"] = self.managedHeadphones;
 
     NSString *path = [self prefsFilePath];
@@ -123,18 +123,18 @@
                                                                     edit:nil];
         [specs addObject:enabledSpec];
 
-        PSSpecifier *debugSpec = [PSSpecifier preferenceSpecifierNamed:@"Show Debug Banners"
-                                                                target:self
-                                                                   set:@selector(setDebugValue:specifier:)
-                                                                   get:@selector(getDebugValue:)
-                                                                detail:nil
-                                                                  cell:6
-                                                                  edit:nil];
-        [specs addObject:debugSpec];
+        PSSpecifier *notifySpec = [PSSpecifier preferenceSpecifierNamed:@"Show Notifications"
+                                                                 target:self
+                                                                    set:@selector(setNotificationsValue:specifier:)
+                                                                    get:@selector(getNotificationsValue:)
+                                                                 detail:nil
+                                                                   cell:6
+                                                                   edit:nil];
+        [specs addObject:notifySpec];
 
         // 2. Managed Headphones Section
         PSSpecifier *groupDevices = [PSSpecifier groupSpecifierWithName:@"Managed Headphones"];
-        [groupDevices setProperty:@"Enable switches for the headphones you want to automatically connect when playing media on this iPhone." forKey:@"footerText"];
+        [groupDevices setProperty:@"Enable switches for the headphones you want to automatically connect when playing media on this device." forKey:@"footerText"];
         [specs addObject:groupDevices];
 
         if (self.pairedDevices.count == 0) {
@@ -180,12 +180,12 @@
     [self savePreferences];
 }
 
-- (id)getDebugValue:(PSSpecifier *)specifier {
-    return @(self.showDebugNotifications);
+- (id)getNotificationsValue:(PSSpecifier *)specifier {
+    return @(self.showNotifications);
 }
 
-- (void)setDebugValue:(id)value specifier:(PSSpecifier *)specifier {
-    self.showDebugNotifications = [value boolValue];
+- (void)setNotificationsValue:(id)value specifier:(PSSpecifier *)specifier {
+    self.showNotifications = [value boolValue];
     [self savePreferences];
 }
 

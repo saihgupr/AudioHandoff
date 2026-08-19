@@ -12,9 +12,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
     }
     
-    public var showDebugNotifications: Bool = true {
+    public var showNotifications: Bool = true {
         didSet {
-            UserDefaults.standard.set(showDebugNotifications, forKey: "AH_DebugNotifications")
+            UserDefaults.standard.set(showNotifications, forKey: "AH_ShowNotifications")
             onStateChanged?(statusDescription)
         }
     }
@@ -64,7 +64,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private override init() {
         super.init()
         self.isEnabled = UserDefaults.standard.object(forKey: "AH_Enabled") as? Bool ?? true
-        self.showDebugNotifications = UserDefaults.standard.object(forKey: "AH_DebugNotifications") as? Bool ?? true
+        self.showNotifications = UserDefaults.standard.object(forKey: "AH_ShowNotifications") as? Bool ?? true
         self.managedHeadphones = UserDefaults.standard.stringArray(forKey: "AH_ManagedHeadphones") ?? []
         
         if self.managedHeadphones.isEmpty {
@@ -97,7 +97,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         onStateChanged?(statusDescription)
     }
     
-    public func logEvent(_ text: String, notify: Bool = true, title: String = "AudioHandoff 🎧", subtitle: String = "") {
+    public func logEvent(_ text: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
         let ts = dateFormatter.string(from: Date())
         let formatted = "[\(ts)] \(text)"
         AHLogMac("[Coordinator] \(formatted)")
@@ -111,7 +111,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             self.onStateChanged?(self.statusDescription)
         }
         
-        if notify && showDebugNotifications {
+        if notify && isEnabled && showNotifications {
             sendNotificationBanner(title: title, subtitle: subtitle, body: text)
         }
     }
@@ -343,39 +343,37 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
         
         if isConnecting {
-            logEvent("Connection attempt already in progress...", notify: false)
             return
         }
         
         isConnecting = true
-        let startTs = Date().timeIntervalSince1970
-        let targetToConnect = targets.first!
-        let devInfo = BluetoothController.shared.findDevice(target: targetToConnect)
-        let displayName = devInfo?.nameOrAddress ?? devInfo?.name ?? targetToConnect
+        let primaryTarget = targets.first ?? ""
+        let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+        let displayName = devInfo?.nameOrAddress ?? primaryTarget
         
         logEvent("🎧 Connecting to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
         
-        BluetoothController.shared.connect(target: targetToConnect) { [weak self] success in
+        BluetoothController.shared.connect(target: primaryTarget) { [weak self] success in
             guard let self = self else { return }
             self.isConnecting = false
-            let elapsedMs = (Date().timeIntervalSince1970 - startTs) * 1000.0
             
             if success {
                 self.logEvent("🎧 Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
-                    targetHeadphone: displayName,
-                    targetAddress: devInfo?.addressString ?? targetToConnect,
-                    payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: elapsedMs)
+                    targetHeadphone: devInfo?.nameOrAddress ?? primaryTarget,
+                    targetAddress: devInfo?.addressString ?? primaryTarget,
+                    payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: nil)
                 )
             } else if retryCount > 0 {
-                self.logEvent("Retrying connection to \(displayName)...", notify: false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    self.performDirectConnection(targets: targets, reason: "Retry after release", retryCount: retryCount - 1)
+                self.logEvent("⚠️ Connect attempt 1 failed for '\(displayName)', retrying once in 600ms...", notify: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    self.performDirectConnection(targets: targets, reason: "\(reason) (Retry)", retryCount: retryCount - 1)
                 }
             } else {
                 self.logEvent("❌ Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
             }
+            
             self.onStateChanged?(self.statusDescription)
         }
     }

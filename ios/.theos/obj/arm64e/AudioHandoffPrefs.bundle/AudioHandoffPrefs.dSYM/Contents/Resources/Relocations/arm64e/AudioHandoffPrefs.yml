@@ -10,16 +10,16 @@ relocations:
   - { offset: 0x190B, size: 0x8, addend: 0x0, symName: '-[AHPRootListController specifiers]', symObjAddr: 0x6E4, symBinAddr: 0x46E4, symSize: 0x444 }
   - { offset: 0x1A1B, size: 0x8, addend: 0x0, symName: '-[AHPRootListController getEnabledValue:]', symObjAddr: 0xB28, symBinAddr: 0x4B28, symSize: 0x40 }
   - { offset: 0x1A5A, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setEnabledValue:specifier:]', symObjAddr: 0xB68, symBinAddr: 0x4B68, symSize: 0x48 }
-  - { offset: 0x1AA4, size: 0x8, addend: 0x0, symName: '-[AHPRootListController getDebugValue:]', symObjAddr: 0xBB0, symBinAddr: 0x4BB0, symSize: 0x40 }
-  - { offset: 0x1AE3, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setDebugValue:specifier:]', symObjAddr: 0xBF0, symBinAddr: 0x4BF0, symSize: 0x48 }
+  - { offset: 0x1AA4, size: 0x8, addend: 0x0, symName: '-[AHPRootListController getNotificationsValue:]', symObjAddr: 0xBB0, symBinAddr: 0x4BB0, symSize: 0x40 }
+  - { offset: 0x1AE3, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setNotificationsValue:specifier:]', symObjAddr: 0xBF0, symBinAddr: 0x4BF0, symSize: 0x48 }
   - { offset: 0x1B2D, size: 0x8, addend: 0x0, symName: '-[AHPRootListController getDeviceEnabled:]', symObjAddr: 0xC38, symBinAddr: 0x4C38, symSize: 0x130 }
   - { offset: 0x1B9D, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setDeviceEnabled:specifier:]', symObjAddr: 0xD68, symBinAddr: 0x4D68, symSize: 0x1DC }
   - { offset: 0x1C23, size: 0x8, addend: 0x0, symName: '-[AHPRootListController managedHeadphones]', symObjAddr: 0xF44, symBinAddr: 0x4F44, symSize: 0x10 }
   - { offset: 0x1C57, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setManagedHeadphones:]', symObjAddr: 0xF54, symBinAddr: 0x4F54, symSize: 0x14 }
   - { offset: 0x1C94, size: 0x8, addend: 0x0, symName: '-[AHPRootListController isEnabled]', symObjAddr: 0xF68, symBinAddr: 0x4F68, symSize: 0x10 }
   - { offset: 0x1CC8, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setIsEnabled:]', symObjAddr: 0xF78, symBinAddr: 0x4F78, symSize: 0x10 }
-  - { offset: 0x1CFF, size: 0x8, addend: 0x0, symName: '-[AHPRootListController showDebugNotifications]', symObjAddr: 0xF88, symBinAddr: 0x4F88, symSize: 0x10 }
-  - { offset: 0x1D33, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setShowDebugNotifications:]', symObjAddr: 0xF98, symBinAddr: 0x4F98, symSize: 0x10 }
+  - { offset: 0x1CFF, size: 0x8, addend: 0x0, symName: '-[AHPRootListController showNotifications]', symObjAddr: 0xF88, symBinAddr: 0x4F88, symSize: 0x10 }
+  - { offset: 0x1D33, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setShowNotifications:]', symObjAddr: 0xF98, symBinAddr: 0x4F98, symSize: 0x10 }
   - { offset: 0x1D6A, size: 0x8, addend: 0x0, symName: '-[AHPRootListController pairedDevices]', symObjAddr: 0xFA8, symBinAddr: 0x4FA8, symSize: 0x10 }
   - { offset: 0x1D9E, size: 0x8, addend: 0x0, symName: '-[AHPRootListController setPairedDevices:]', symObjAddr: 0xFB8, symBinAddr: 0x4FB8, symSize: 0x14 }
   - { offset: 0x1DDB, size: 0x8, addend: 0x0, symName: '-[AHPRootListController .cxx_destruct]', symObjAddr: 0xFCC, symBinAddr: 0x4FCC, symSize: 0x54 }

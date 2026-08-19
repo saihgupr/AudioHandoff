@@ -1,35 +1,39 @@
 [
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_launcher_foreground.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/ic_launcher_foreground.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_btn_selector.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/btn_selector.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_launcher_background.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/ic_launcher_background.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_launcher_background.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/ic_launcher_background.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_card_bg_selector.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/card_bg_selector.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/ic_launcher_foreground.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_banner.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/banner.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/layout_activity_main.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/layout/activity_main.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_btn_selector.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/btn_selector.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_card_bg_selector.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/card_bg_selector.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_log.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/layout/item_log.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_log.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/layout/item_log.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_device.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/layout/item_device.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_device.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/layout/item_device.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_badge_background.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/badge_background.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_banner.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/banner.xml"
+    },
+    {
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_badge_background.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/badge_background.xml"
     },
     {
         "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/layout_activity_main.xml.flat",

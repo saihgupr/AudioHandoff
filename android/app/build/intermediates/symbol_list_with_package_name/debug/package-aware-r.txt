@@ -3036,6 +3036,7 @@ id buttonPanel
 id cancel_button
 id card_status
 id card_toggle
+id card_toggle_notifications
 id cb_managed
 id center
 id centerCrop
@@ -3335,6 +3336,7 @@ id stretch
 id submenuarrow
 id submit_area
 id switch_enabled
+id switch_notifications
 id tabMode
 id tag_accessibility_actions
 id tag_accessibility_clickable_spans
