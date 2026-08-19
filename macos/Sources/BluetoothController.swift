@@ -68,8 +68,9 @@ public final class BluetoothController: NSObject {
             return
         }
         
-        let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
-        print("[BT] Connecting to \(dev.nameOrAddress ?? target) (\(addr)) ...")
+        let addr = dev.addressString ?? target
+        let name = dev.nameOrAddress ?? target
+        print("[BT] Connecting to \(name) (\(addr)) ...")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let blueutil = self?.blueutilPath {
@@ -80,9 +81,12 @@ public final class BluetoothController: NSObject {
                 p.waitUntilExit()
             }
             
-            // Also call openConnection on IOBluetooth
-            _ = dev.openConnection()
-            Thread.sleep(forTimeInterval: 1.0)
+            // If not connected yet, try IOBluetooth openConnection
+            if !dev.isConnected() {
+                _ = dev.openConnection()
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            
             let success = dev.isConnected()
             
             DispatchQueue.main.async {

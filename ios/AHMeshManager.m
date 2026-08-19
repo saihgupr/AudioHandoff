@@ -4,8 +4,36 @@
 #import <netinet/in.h>
 #import <arpa/inet.h>
 #import <unistd.h>
+#import <ifaddrs.h>
+#import <net/if.h>
 
 #define AH_MESH_PORT 58240
+
+static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
+    NSMutableArray *addrs = [NSMutableArray arrayWithObject:@"255.255.255.255"];
+    struct ifaddrs *interfaces = NULL;
+    if (getifaddrs(&interfaces) == 0) {
+        struct ifaddrs *temp = interfaces;
+        while (temp != NULL) {
+            if (temp->ifa_addr && temp->ifa_addr->sa_family == AF_INET) {
+                if ((temp->ifa_flags & IFF_BROADCAST) && (temp->ifa_flags & IFF_UP) && !(temp->ifa_flags & IFF_LOOPBACK)) {
+                    struct sockaddr_in *dst = (struct sockaddr_in *)temp->ifa_dstaddr;
+                    if (dst) {
+                        char ip[INET_ADDRSTRLEN];
+                        inet_ntop(AF_INET, &(dst->sin_addr), ip, INET_ADDRSTRLEN);
+                        NSString *str = [NSString stringWithUTF8String:ip];
+                        if (str.length > 0 && ![addrs containsObject:str]) {
+                            [addrs addObject:str];
+                        }
+                    }
+                }
+            }
+            temp = temp->ifa_next;
+        }
+        freeifaddrs(interfaces);
+    }
+    return addrs;
+}
 
 @implementation AHMeshManager {
     int _listenSocket;
@@ -138,18 +166,22 @@
     NSData *data = [NSJSONSerialization dataWithJSONObject:msg options:0 error:&err];
     if (!data) return;
 
+    NSArray<NSString *> *bcastAddrs = AHGetBroadcastAddresses();
+
     dispatch_async(_meshQueue, ^{
         if (self->_listenSocket < 0) return;
 
-        struct sockaddr_in destAddr;
-        memset(&destAddr, 0, sizeof(destAddr));
-        destAddr.sin_len = sizeof(destAddr);
-        destAddr.sin_family = AF_INET;
-        destAddr.sin_port = htons(AH_MESH_PORT);
-        destAddr.sin_addr.s_addr = inet_addr("255.255.255.255");
+        for (NSString *bcastIP in bcastAddrs) {
+            struct sockaddr_in destAddr;
+            memset(&destAddr, 0, sizeof(destAddr));
+            destAddr.sin_len = sizeof(destAddr);
+            destAddr.sin_family = AF_INET;
+            destAddr.sin_port = htons(AH_MESH_PORT);
+            destAddr.sin_addr.s_addr = inet_addr([bcastIP UTF8String]);
 
-        sendto(self->_listenSocket, data.bytes, data.length, 0, (struct sockaddr *)&destAddr, sizeof(destAddr));
-        NSLog(@"[AudioHandoff:Mesh] iOS broadcasted %@ -> 255.255.255.255:%d", type, AH_MESH_PORT);
+            sendto(self->_listenSocket, data.bytes, data.length, 0, (struct sockaddr *)&destAddr, sizeof(destAddr));
+            NSLog(@"[AudioHandoff:Mesh] iOS broadcasted %@ -> %@:%d", type, bcastIP, AH_MESH_PORT);
+        }
     });
 }
 

@@ -153,6 +153,33 @@ public final class MeshNetworkManager: NSObject {
         }
     }
     
+    private func getBroadcastAddresses() -> [String] {
+        var addrs = ["255.255.255.255"]
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        if getifaddrs(&ifaddr) == 0 {
+            var ptr = ifaddr
+            while ptr != nil {
+                guard let interface = ptr?.pointee else { break }
+                let flags = Int32(interface.ifa_flags)
+                if interface.ifa_addr.pointee.sa_family == UInt8(AF_INET) {
+                    if (flags & IFF_BROADCAST) != 0 && (flags & IFF_UP) != 0 && (flags & IFF_LOOPBACK) == 0 {
+                        if let dst = interface.ifa_dstaddr {
+                            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                            getnameinfo(dst, socklen_t(dst.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
+                            let ipStr = String(cString: hostname)
+                            if !ipStr.isEmpty && !addrs.contains(ipStr) {
+                                addrs.append(ipStr)
+                            }
+                        }
+                    }
+                }
+                ptr = interface.ifa_next
+            }
+            freeifaddrs(ifaddr)
+        }
+        return addrs
+    }
+
     public func broadcast(type: String, targetHeadphone: String?, targetAddress: String?, payload: HandoffPayload?) {
         let msg = HandoffMessage(
             v: 1,
@@ -165,6 +192,7 @@ public final class MeshNetworkManager: NSObject {
         )
         
         guard let data = try? JSONEncoder().encode(msg) else { return }
+        let bcastAddrs = getBroadcastAddresses()
         
         queue.async {
             let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
@@ -173,22 +201,24 @@ public final class MeshNetworkManager: NSObject {
             var broadcast: Int32 = 1
             Darwin.setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
             
-            var dest = sockaddr_in()
-            dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            dest.sin_family = sa_family_t(AF_INET)
-            dest.sin_port = MeshNetworkManager.port.bigEndian
-            dest.sin_addr.s_addr = INADDR_BROADCAST.bigEndian
-            
-            _ = data.withUnsafeBytes { ptr in
-                withUnsafePointer(to: &dest) {
-                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            for bcastIP in bcastAddrs {
+                var dest = sockaddr_in()
+                dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                dest.sin_family = sa_family_t(AF_INET)
+                dest.sin_port = MeshNetworkManager.port.bigEndian
+                dest.sin_addr.s_addr = inet_addr(bcastIP)
+                
+                _ = data.withUnsafeBytes { ptr in
+                    withUnsafePointer(to: &dest) {
+                        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
                     }
                 }
             }
             Darwin.close(sock)
             
-            print("[Mesh] Broadcasted \(type) for target \(targetHeadphone ?? "all")")
+            print("[Mesh] Broadcasted \(type) to \(bcastAddrs) for target \(targetHeadphone ?? "all")")
             fflush(stdout)
         }
     }

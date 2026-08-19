@@ -222,9 +222,20 @@ static dispatch_block_t sDismissBlock = nil;
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
     if (connectedDev) return;
 
+    for (NSString *target in _managedHeadphones) {
+        [self performConnectionToTarget:target reason:reason];
+        AHBluetoothDevice *nowConn = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+        if (nowConn) break;
+    }
+}
+
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason {
+    if (!target.length) return;
+    AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
+    if (connectedDev) return;
+
     _isConnecting = YES;
     NSTimeInterval startTs = [[NSDate date] timeIntervalSince1970];
-    NSString *target = _managedHeadphones.firstObject;
     AHLog(@"Connecting to %@ (reason: %@)...", target, reason);
     [self showDebugBanner:[NSString stringWithFormat:@"🎧 Connecting to %@...", target]];
 
@@ -285,13 +296,15 @@ static dispatch_block_t sDismissBlock = nil;
             [self showDebugBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'...", activeDev.name, senderName]];
             BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:activeDev.name orAddress:activeDev.address];
 
-            [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
-                                          targetHeadphone:activeDev.name
-                                            targetAddress:activeDev.address
-                                                  payload:@{
-                                                      @"playback_state": @"paused",
-                                                      @"success": @(disconn)
-                                                  }];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
+                                              targetHeadphone:activeDev.name
+                                                targetAddress:activeDev.address
+                                                      payload:@{
+                                                          @"playback_state": @"paused",
+                                                          @"success": @(disconn)
+                                                      }];
+            });
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
         AHLog(@"Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);
@@ -313,7 +326,7 @@ static dispatch_block_t sDismissBlock = nil;
             _pendingConnectBlock = nil;
         }
         if (reqTarget) {
-            [[AHBluetoothManager sharedInstance] connectToDeviceNamed:reqTarget orAddress:reqTarget];
+            [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio"];
         }
     }
 }

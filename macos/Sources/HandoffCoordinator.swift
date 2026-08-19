@@ -146,7 +146,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         var targets = managedHeadphones
         if targets.isEmpty {
-            targets = BluetoothController.shared.pairedDevices().map { $0.name }
+            let paired = BluetoothController.shared.pairedDevices()
+            let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+            let preferred = paired.filter { dev in
+                let n = dev.name.lowercased()
+                return audioKeywords.contains { n.contains($0) }
+            }
+            targets = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
         }
         guard isEnabled, !targets.isEmpty else { return }
         
@@ -155,9 +161,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         if state == .playing {
             lastPlaybackStartTime = Date().timeIntervalSince1970
             
-            if currentlyConnected == nil && !isConnecting {
-                let peerHolding = peerHolders.values.flatMap { $0 }.first(where: { targets.contains($0) })
-                
+            if currentlyConnected == nil {
                 // Broadcast request to other nodes to release audio
                 for target in targets {
                     logEvent("📡 Broadcasting REQUEST_AUDIO for '\(target)'", notify: true, subtitle: "Mesh Request")
@@ -169,22 +173,17 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     )
                 }
                 
+                // Cancel any pending fallback and schedule timeout connect after 350ms
                 pendingConnectWorkItem?.cancel()
-                
-                if peerHolding != nil {
-                    logEvent("Peer holds target. Awaiting release...", notify: false)
-                    let item = DispatchWorkItem { [weak self] in
-                        self?.performDirectConnection(targets: targets, reason: "Peer Release Timeout")
-                    }
-                    pendingConnectWorkItem = item
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
-                } else {
-                    logEvent("No peer holds target. Attempting direct connect...", notify: false)
-                    performDirectConnection(targets: targets, reason: "Local Playback Started")
+                let item = DispatchWorkItem { [weak self] in
+                    self?.performDirectConnection(targets: targets, reason: "Fallback Direct Connect")
                 }
+                pendingConnectWorkItem = item
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
             }
         } else {
             pendingConnectWorkItem?.cancel()
+            pendingConnectWorkItem = nil
         }
     }
     
@@ -218,12 +217,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
                     self.logEvent("🎧 Disconnected '\(activeDev.name)' (success: \(success))", notify: false)
-                    MeshNetworkManager.shared.broadcast(
-                        type: "RELEASE_AUDIO",
-                        targetHeadphone: activeDev.name,
-                        targetAddress: activeDev.address,
-                        payload: HandoffPayload(playback_state: "paused", app_id: nil, priority: nil, success: success, latency_ms: nil)
-                    )
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        MeshNetworkManager.shared.broadcast(
+                            type: "RELEASE_AUDIO",
+                            targetHeadphone: activeDev.name,
+                            targetAddress: activeDev.address,
+                            payload: HandoffPayload(playback_state: "paused", app_id: nil, priority: nil, success: success, latency_ms: nil)
+                        )
+                    }
                     self.onStateChanged?(self.statusDescription)
                 }
             }
@@ -242,7 +243,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 targetsToConnect.insert(reqTarget, at: 0)
             }
             if targetsToConnect.isEmpty {
-                targetsToConnect = BluetoothController.shared.pairedDevices().map { $0.name }
+                let paired = BluetoothController.shared.pairedDevices()
+                let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+                let preferred = paired.filter { dev in
+                    let n = dev.name.lowercased()
+                    return audioKeywords.contains { n.contains($0) }
+                }
+                targetsToConnect = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
             }
             
             logEvent("📡 Recv RELEASE_AUDIO from '\(message.sender.name)' for '\(reqTarget)'", notify: true, subtitle: "Mesh Handshake")
@@ -250,7 +257,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if !targetsToConnect.isEmpty && (pendingConnectWorkItem != nil || isLocalPlaying) {
                 pendingConnectWorkItem?.cancel()
                 pendingConnectWorkItem = nil
-                performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
+                
+                // Allow Bluetooth radio 150ms to settle after peer disconnects
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    self?.performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
+                }
             }
             
         case "CLAIM_AUDIO":
@@ -265,12 +276,17 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
     }
     
-    public func performDirectConnection(targets: [String], reason: String) {
-        guard !isConnecting, !targets.isEmpty else { return }
+    public func performDirectConnection(targets: [String], reason: String, retryCount: Int = 1) {
+        guard !targets.isEmpty else { return }
         
         if let already = BluetoothController.shared.isAnyConnected(targets: targets) {
             logEvent("Already connected to '\(already.name)'", notify: false)
             onStateChanged?(statusDescription)
+            return
+        }
+        
+        if isConnecting {
+            logEvent("Connection attempt already in progress...", notify: false)
             return
         }
         
@@ -292,6 +308,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     targetAddress: targetToConnect,
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: elapsedMs)
                 )
+            } else if retryCount > 0 {
+                self.logEvent("Retrying connection to '\(targetToConnect)'...", notify: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    self.performDirectConnection(targets: targets, reason: "Retry after release", retryCount: retryCount - 1)
+                }
             } else {
                 self.logEvent("❌ Failed to connect to '\(targetToConnect)'", notify: true, subtitle: "Bluetooth Failed")
             }
