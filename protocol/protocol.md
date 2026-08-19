@@ -1,0 +1,123 @@
+# AudioHandoff Mesh Protocol Specification
+
+Version: `1.0.0`  
+Transport: UDP Broadcast / Multicast  
+Default Port: `58240`  
+Encoding: JSON (UTF-8)
+
+---
+
+## 1. Overview
+The AudioHandoff protocol coordinates automatic audio and Bluetooth headphone routing across multiple devices on the same local network (LAN / Wi-Fi).
+
+Every participant node (iOS, macOS, Android TV) runs an AudioHandoff service that:
+1. Monitors local media playback state.
+2. Manages local Bluetooth connections to target headphones.
+3. Broadcasts and listens for state changes over UDP port `58240`.
+
+---
+
+## 2. Message Format
+
+All packets sent over the mesh are JSON payloads formatted as follows:
+
+```json
+{
+  "v": 1,
+  "type": "REQUEST_AUDIO",
+  "msg_id": "uuid-v4-or-random-string",
+  "timestamp": 1724083200.123,
+  "sender": {
+    "id": "chris-macbook-pro",
+    "name": "Chris's MacBook Pro",
+    "platform": "macos"
+  },
+  "target_bt": {
+    "name": "Sony WH-1000XM5",
+    "address": "CC:98:8B:F4:97:BA"
+  },
+  "payload": {
+    "playback_state": "playing",
+    "app_id": "com.apple.Music",
+    "reason": "user_initiated_play"
+  }
+}
+```
+
+### Fields:
+- `v` *(integer)*: Protocol version (currently `1`).
+- `type` *(string)*: Message type (see [Event Types](#3-event-types)).
+- `msg_id` *(string)*: Unique identifier to deduplicate broadcasts.
+- `timestamp` *(float)*: Unix epoch time with millisecond precision (`seconds.milliseconds`).
+- `sender` *(object)*:
+  - `id`: Persistent unique device identifier (e.g. hostname or UUID).
+  - `name`: Human-readable device name (e.g., "Chris's iPhone").
+  - `platform`: `ios`, `macos`, or `android`.
+- `target_bt` *(object, optional)*:
+  - `name`: Bluetooth device name matching target headphones.
+  - `address`: Bluetooth MAC address (e.g., `CC:98:8B:F4:97:BA`) when known.
+- `payload` *(object)*: Contextual data specific to the event type.
+
+---
+
+## 3. Event Types
+
+### `ANNOUNCE` (Periodic Heartbeat & Presence)
+Broadcast every 30–60 seconds, or on app startup / network change.
+- **Payload**:
+  - `playback_state`: `"playing"` | `"paused"` | `"stopped"` | `"idle"`
+  - `connected_bt`: Array of currently connected Bluetooth devices (name, address, is_audio_sink).
+
+### `REQUEST_AUDIO` (Handoff Initiation)
+Broadcast immediately when a device starts media playback.
+- **Trigger**: Local `MediaRemote` or `AudioPlaybackCallback` signals active playback.
+- **Payload**:
+  - `playback_state`: `"playing"`
+  - `app_id`: Bundle ID or package name of the active player.
+  - `priority`: Optional integer priority (e.g., `100` for phone call, `10` for normal media).
+
+### `AUDIO_IN_USE` (Active Playback In-Use Protection)
+Broadcast by the holding device if it receives a `REQUEST_AUDIO` while it is **actively playing audio**.
+- **Effect**: The requesting device cancels its takeover attempt so ongoing playback is never interrupted.
+- **Payload**:
+  - `playback_state`: `"playing"`
+  - `success`: `false`
+
+### `RELEASE_AUDIO` (Acknowledge & Yield)
+Broadcast by the previously connected device when it is in a **paused/idle** state after it disconnects the Bluetooth connection.
+- **Payload**:
+  - `released_device`: Target Bluetooth address / name.
+  - `success`: `true` | `false`
+
+### `CLAIM_AUDIO` (Handshake Complete)
+Broadcast by the winning device once it has successfully connected to the target Bluetooth headphones.
+- **Payload**:
+  - `connected`: `true`
+  - `latency_ms`: Time taken from `REQUEST_AUDIO` to successful connection.
+
+---
+
+## 4. State Machine & Flow
+
+```
+Device A (Initiator - macOS)               Device B (Current Holder - iOS)
+          │                                              │
+  [Playback Starts]                                      │
+          │                                              │
+          ├─── REQUEST_AUDIO ───────────────────────────>│
+          │                                       [Receive REQUEST]
+          │                                       [Pause Playback]
+          │                                       [Disconnect BT Link]
+          │                                              │
+          │<── RELEASE_AUDIO ────────────────────────────┤
+          │                                              │
+   [Connect BT Link]                                     │
+   [Verify Route]                                        │
+          │                                              │
+          ├─── CLAIM_AUDIO (Broadcast) ─────────────────>│
+```
+
+### Conflict Resolution Rules
+1. **Timestamp Arbitration**: If both devices broadcast `REQUEST_AUDIO` within 500ms of each other, the device with the newest user-initiated timestamp wins.
+2. **Phone Call Override**: An incoming/active phone call (`priority: 100`) always preempts standard media (`priority: 10`).
+3. **Fallback Timeout**: If Device B fails to send `RELEASE_AUDIO` within 600ms, Device A proceeds to force the Bluetooth connection hijack directly.
