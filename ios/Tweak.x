@@ -15,26 +15,8 @@ extern CFStringRef kMRMediaRemoteNowPlayingInfoTitle;
 extern CFStringRef kMRMediaRemoteNowPlayingInfoPlaybackRate;
 
 static void checkPlaybackStateAndNotify() {
-    MRMediaRemoteGetNowPlayingClient(dispatch_get_main_queue(), ^(void *clientObj) {
-        NSString *bundleID = @"";
-        if (clientObj) {
-            CFStringRef bundleIDRef = MRNowPlayingClientGetBundleIdentifier(clientObj);
-            if (bundleIDRef) {
-                bundleID = (__bridge NSString *)bundleIDRef;
-            }
-        }
-
-        MRMediaRemoteGetNowPlayingApplicationPlaybackState(dispatch_get_main_queue(), ^(unsigned int rawState) {
-            MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
-                MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef information) {
-                    NSDictionary *info = (__bridge NSDictionary *)information;
-                    NSNumber *playbackRate = info ? (info[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoPlaybackRate] ?: @(0)) : @(0);
-
-                    BOOL isPlaying = (rawState == 1) || isPlayingNow || ([playbackRate doubleValue] > 0.0);
-                    [[AHCoordinator sharedInstance] handlePlaybackStateChanged:isPlaying app:bundleID];
-                });
-            });
-        });
+    MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:(BOOL)isPlayingNow app:@"Media"];
     });
 }
 

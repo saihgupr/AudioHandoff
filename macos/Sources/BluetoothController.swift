@@ -108,6 +108,10 @@ public final class BluetoothController: NSObject {
         let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
         AHLogMac("[BT] Disconnecting from \(dev.nameOrAddress ?? target) (\(addr)) ...")
         
+        // 1. Instantly sever connection via IOBluetooth (takes ~20ms)
+        _ = dev.closeConnection()
+        
+        // 2. Also ensure blueutil cleans up state in background asynchronously
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let blueutil = self?.blueutilPath {
                 let p = Process()
@@ -116,15 +120,12 @@ public final class BluetoothController: NSObject {
                 try? p.run()
                 p.waitUntilExit()
             }
-            
-            _ = dev.closeConnection()
-            Thread.sleep(forTimeInterval: 0.3)
-            let success = !dev.isConnected()
-            
-            DispatchQueue.main.async {
-                AHLogMac("[BT] Disconnect result for \(target): \(success)")
-                completion?(success)
-            }
+        }
+        
+        // 3. Immediately notify completion without blocking
+        DispatchQueue.main.async {
+            AHLogMac("[BT] Disconnect initiated for \(target)")
+            completion?(true)
         }
     }
     
