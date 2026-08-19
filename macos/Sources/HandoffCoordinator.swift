@@ -251,7 +251,6 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
             
         case "RELEASE_AUDIO":
-            let isLocalPlaying = (MediaRemoteObserver.shared.currentState == .playing)
             let reqTarget = message.target_bt?.name ?? message.target_bt?.address ?? ""
             var targetsToConnect = managedHeadphones
             if !reqTarget.isEmpty && !targetsToConnect.contains(reqTarget) {

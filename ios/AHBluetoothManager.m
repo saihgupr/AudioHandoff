@@ -90,7 +90,6 @@
         dev.name = [rawDev name] ?: @"Unknown Device";
         dev.address = [rawDev address] ?: @"";
         dev.connected = [rawDev connected];
-        NSLog(@"[AudioHandoff:BT] Paired device: '%@' (%@) connected=%d", dev.name, dev.address, dev.connected);
         [list addObject:dev];
     }
     return list;
