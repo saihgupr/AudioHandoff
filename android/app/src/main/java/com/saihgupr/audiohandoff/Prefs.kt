@@ -1,0 +1,57 @@
+package com.saihgupr.audiohandoff
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object Prefs {
+    private const val PREFS_NAME = "audio_handoff_prefs"
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_MANAGED_HEADPHONES = "managed_headphones"
+    private const val KEY_SHOW_NOTIFICATIONS = "show_notifications"
+
+    private fun getPrefs(context: Context): SharedPreferences {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    fun isEnabled(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_ENABLED, true)
+    }
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    fun getManagedHeadphones(context: Context): Set<String> {
+        val set = getPrefs(context).getStringSet(KEY_MANAGED_HEADPHONES, null)
+        return set ?: emptySet()
+    }
+
+    fun setManagedHeadphones(context: Context, headphones: Set<String>) {
+        getPrefs(context).edit().putStringSet(KEY_MANAGED_HEADPHONES, headphones).apply()
+    }
+
+    fun toggleManagedHeadphone(context: Context, key: String): Boolean {
+        val current = getManagedHeadphones(context).toMutableSet()
+        val isAdded: Boolean
+        if (current.contains(key)) {
+            current.remove(key)
+            isAdded = false
+        } else {
+            current.add(key)
+            isAdded = true
+        }
+        setManagedHeadphones(context, current)
+        return isAdded
+    }
+
+    fun isHeadphoneManaged(context: Context, name: String, address: String): Boolean {
+        val managed = getManagedHeadphones(context)
+        if (managed.isEmpty()) {
+            // By default, check for known audio headphone keywords
+            val lower = name.lowercase()
+            val audioKeywords = listOf("wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5")
+            return audioKeywords.any { lower.contains(it) }
+        }
+        return managed.contains(address) || managed.contains(name)
+    }
+}

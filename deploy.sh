@@ -3,6 +3,35 @@ set -e
 
 TARGET_DEVICE="${1:-iphone}"
 
+if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
+    ATV_HOST="${ATV_HOST:-192.168.1.105:5555}"
+    echo "🏗️ Building AudioHandoff Android TV APK..."
+    (cd android && ./gradlew assembleDebug)
+
+    APK_FILE="android/app/build/outputs/apk/debug/AudioHandoff.apk"
+    if [ ! -f "$APK_FILE" ]; then
+        APK_FILE=$(ls -t android/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1)
+    fi
+
+    echo "📺 Connecting to Android TV at $ATV_HOST..."
+    adb connect "$ATV_HOST" || true
+
+    echo "📦 Installing $APK_FILE on $ATV_HOST..."
+    adb -s "$ATV_HOST" install -r "$APK_FILE"
+
+    echo "🔑 Granting Bluetooth and Media Listener permissions..."
+    adb -s "$ATV_HOST" shell pm grant com.saihgupr.audiohandoff android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
+    adb -s "$ATV_HOST" shell pm grant com.saihgupr.audiohandoff android.permission.BLUETOOTH_SCAN 2>/dev/null || true
+    adb -s "$ATV_HOST" shell pm grant com.saihgupr.audiohandoff android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+    adb -s "$ATV_HOST" shell cmd notification allow_listener com.saihgupr.audiohandoff/.MediaSessionListenerService 2>/dev/null || true
+
+    echo "🚀 Launching AudioHandoff on Android TV..."
+    adb -s "$ATV_HOST" shell am start -n com.saihgupr.audiohandoff/.MainActivity
+
+    echo "✅ AudioHandoff Android TV companion successfully deployed to $ATV_HOST!"
+    exit 0
+fi
+
 if [ "$TARGET_DEVICE" = "ipad" ]; then
     HOST="${RC_HOST:-192.168.1.3}"
     USER="${RC_USER:-root}"
@@ -59,4 +88,3 @@ else
 fi
 
 echo "✅ AudioHandoff tweak successfully installed and active on $TARGET_DEVICE ($HOST)!"
-

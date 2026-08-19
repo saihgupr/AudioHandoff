@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Apple-like Dark Theme Palette -->
+    <color name="colorPrimary">#0A84FF</color>
+    <color name="colorPrimaryVariant">#007AFF</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+
+    <color name="colorSecondary">#30D158</color>
+    <color name="colorOnSecondary">#000000</color>
+
+    <color name="colorBackground">#121214</color>
+    <color name="colorOnBackground">#FFFFFF</color>
+
+    <color name="colorSurface">#1E1E22</color>
+    <color name="colorSurfaceVariant">#2A2A30</color>
+    <color name="colorOnSurface">#FFFFFF</color>
+
+    <color name="colorError">#FF453A</color>
+    <color name="colorOnError">#FFFFFF</color>
+
+    <!-- Status Colors -->
+    <color name="status_connected">#30D158</color>
+    <color name="status_connecting">#FF9F0A</color>
+    <color name="status_idle">#8E8E93</color>
+    <color name="status_disabled">#636366</color>
+    <color name="status_playing">#BF5AF2</color>
+
+    <color name="card_focused">#3A3A42</color>
+    <color name="card_stroke">#333338</color>
+    <color name="card_stroke_focused">#0A84FF</color>
+    <color name="text_secondary">#98989D</color>
+    <color name="badge_bg">#330A84FF</color>
+</resources>

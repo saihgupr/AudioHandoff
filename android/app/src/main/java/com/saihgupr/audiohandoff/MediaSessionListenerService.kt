@@ -1,0 +1,140 @@
+package com.saihgupr.audiohandoff
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.service.notification.NotificationListenerService
+import android.util.Log
+
+class MediaSessionListenerService : NotificationListenerService(), MediaSessionManager.OnActiveSessionsChangedListener {
+
+    companion object {
+        private const val TAG = "AHMediaSession"
+        private var instance: MediaSessionListenerService? = null
+
+        fun pauseActiveMedia() {
+            instance?.pauseCurrentPlayback()
+        }
+    }
+
+    private lateinit var mediaSessionManager: MediaSessionManager
+    private val controllers = mutableMapOf<String, MediaController>()
+    private val callbacks = mutableMapOf<String, MediaController.Callback>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Log.i(TAG, "MediaSessionListenerService Created")
+        mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (instance == this) instance = null
+        try {
+            mediaSessionManager.removeOnActiveSessionsChangedListener(this)
+        } catch (e: Exception) {
+            // ignore
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        instance = this
+        Log.i(TAG, "MediaSessionListener Connected")
+        val componentName = ComponentName(this, MediaSessionListenerService::class.java)
+        try {
+            mediaSessionManager.addOnActiveSessionsChangedListener(this, componentName)
+            updateActiveSessions(mediaSessionManager.getActiveSessions(componentName))
+        } catch (e: Exception) {
+            Log.e(TAG, "Error registering active session listener: ${e.message}", e)
+        }
+    }
+
+    override fun onActiveSessionsChanged(activeControllers: List<MediaController>?) {
+        Log.d(TAG, "Active media sessions count: ${activeControllers?.size ?: 0}")
+        updateActiveSessions(activeControllers)
+    }
+
+    private fun updateActiveSessions(activeControllers: List<MediaController>?) {
+        val activePackages = activeControllers?.map { it.packageName }?.toSet() ?: emptySet()
+
+        val iterator = controllers.entries.iterator()
+        while (iterator.hasNext()) {
+            val (pkg, controller) = iterator.next()
+            if (pkg !in activePackages) {
+                callbacks[pkg]?.let { controller.unregisterCallback(it) }
+                callbacks.remove(pkg)
+                iterator.remove()
+            }
+        }
+
+        activeControllers?.forEach { controller ->
+            val pkg = controller.packageName
+            if (!controllers.containsKey(pkg)) {
+                val callback = object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        evaluateAggregatePlaybackState()
+                    }
+
+                    override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        evaluateAggregatePlaybackState()
+                    }
+                }
+                controller.registerCallback(callback)
+                controllers[pkg] = controller
+                callbacks[pkg] = callback
+            }
+        }
+
+        evaluateAggregatePlaybackState()
+    }
+
+    private fun evaluateAggregatePlaybackState() {
+        var isAnyPlaying = false
+        var activeApp = ""
+        var activeTitle = ""
+
+        for ((pkg, controller) in controllers) {
+            val state = controller.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                isAnyPlaying = true
+                activeApp = pkg
+                activeTitle = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                break
+            }
+        }
+
+        if (!isAnyPlaying && controllers.isNotEmpty()) {
+            val first = controllers.values.first()
+            activeApp = first.packageName
+            activeTitle = first.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+        }
+
+        Log.d(TAG, "Aggregate state: isPlaying=$isAnyPlaying activeApp='$activeApp' title='$activeTitle'")
+
+        mainHandler.post {
+            HandoffCoordinator.getInstance(this).onPlaybackStateChanged(isAnyPlaying, activeApp, activeTitle)
+        }
+    }
+
+    fun pauseCurrentPlayback() {
+        for ((pkg, controller) in controllers) {
+            val state = controller.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                Log.i(TAG, "Pausing playback for active session: $pkg")
+                try {
+                    controller.transportControls.pause()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to pause controller for $pkg: ${e.message}")
+                }
+            }
+        }
+    }
+}

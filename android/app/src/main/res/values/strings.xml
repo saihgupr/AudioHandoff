@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">AudioHandoff</string>
+    <string name="title_status">Mesh Status</string>
+    <string name="title_headphones">Managed Headphones</string>
+    <string name="title_logs">Live Network Activity</string>
+    <string name="status_enabled">Automatic Switching Active</string>
+    <string name="status_disabled">Switching Disabled</string>
+    <string name="btn_test_request">Simulate Request</string>
+    <string name="btn_test_announce">Send Announce</string>
+    <string name="btn_clear_logs">Clear Logs</string>
+    <string name="no_devices_found">No paired Bluetooth headphones found</string>
+</resources>

@@ -231,6 +231,11 @@ static void AHLog(NSString *format, ...) {
             _pendingConnectBlock = nil;
         }
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
+        if (!_isCurrentlyPlaying && !_pendingConnectBlock) {
+            AHLog(@"Remote node '%@' released audio, but iOS is not playing media. Ignoring.", senderName);
+            return;
+        }
+
         NSString *name = message[@"target_bt"][@"name"];
         NSString *addr = message[@"target_bt"][@"address"];
         NSString *reqTarget = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);

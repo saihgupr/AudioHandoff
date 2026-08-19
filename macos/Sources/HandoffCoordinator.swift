@@ -289,6 +289,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
             
         case "RELEASE_AUDIO":
+            guard currentMediaDescription.starts(with: "Playing") || pendingConnectWorkItem != nil else {
+                AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac is not playing media. Ignoring.")
+                return
+            }
+            
             let reqTarget = message.target_bt?.name ?? message.target_bt?.address ?? ""
             var targetsToConnect = managedHeadphones
             if !reqTarget.isEmpty && !targetsToConnect.contains(reqTarget) {

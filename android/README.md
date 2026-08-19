@@ -1,61 +1,44 @@
-# AudioHandoff: Android TV & Mobile Companion
+# AudioHandoff: Android TV Companion App & Service
 
 ## Overview
-AudioHandoff integrates seamlessly with your existing [AndroidTVBluetooth](https://github.com/saihgupr/AndroidTVBluetooth) app (`com.saihgupr.btcontrol`).
-
-When media playback starts on Android TV / Google TV, it broadcasts `REQUEST_AUDIO` over the mesh network (UDP 58240). When another device requests audio, it executes the `ACTION_DISCONNECT` broadcast intent.
+AudioHandoff for Android TV is a native TV application and persistent background service (`com.saihgupr.audiohandoff`) that coordinates automatic Bluetooth headphone switching across macOS, iOS, and Android TV / Google TV.
 
 ---
 
-## 1. Integration via `AndroidTVBluetooth` Intents
+## Features
 
-AudioHandoff controls Android TV Bluetooth connections using the broadcast intents exposed by `AndroidTVBluetooth`:
-
-### Connect Headphone:
-```bash
-adb shell am broadcast -a com.saihgupr.btcontrol.ACTION_CONNECT \
-  -n com.saihgupr.btcontrol/.BluetoothControlReceiver \
-  -e name "Sony WH-1000XM5"
-```
-
-### Disconnect Headphone:
-```bash
-adb shell am broadcast -a com.saihgupr.btcontrol.ACTION_DISCONNECT \
-  -n com.saihgupr.btcontrol/.BluetoothControlReceiver \
-  -e name "Sony WH-1000XM5"
-```
+- **Native Leanback TV Dashboard**: Visual interface for Android TV with D-Pad navigation, live connection & mesh state, and real-time mesh activity stream.
+- **Sub-100ms Media Playback Tracking**: Listens for system-wide media playback (SmartTube, YouTube, Netflix, Plex, Spotify, Prime Video, Kodi, etc.) via `NotificationListenerService` / `MediaSessionManager` and `AudioManager.AudioPlaybackCallback`.
+- **Zero-Config Local Mesh**: Broadcasts and listens on UDP `58240` with `WifiManager.MulticastLock` and `PowerManager.WakeLock`.
+- **Automatic Headphone Negotiation**:
+  - When media playback starts on Android TV, broadcasts `REQUEST_AUDIO` to prompt Mac/iOS nodes to yield the Bluetooth audio link.
+  - When remote nodes request audio, automatically disconnects the target headphones, pauses active media, and broadcasts `RELEASE_AUDIO`.
+  - When remote nodes release audio, connects immediately to the target headphones.
+- **Background Foreground Service & Boot Support**: Automatically starts on TV boot (`BOOT_COMPLETED`) and stays active in the background.
 
 ---
 
-## 2. Background Daemon for Android TV (Termux / Python / Native Service)
+## 1. Quick Deployment via ADB
 
-A lightweight UDP daemon running on Android TV listens for `REQUEST_AUDIO` and `RELEASE_AUDIO` events:
+Deploy directly to your Android TV / Google TV using `deploy.sh`:
 
-```python
-# audio_handoff_atv.py (Runs on Android TV via Termux or background runner)
-import socket
-import json
-import os
+```bash
+# Deploys to default 192.168.1.105:5555
+./deploy.sh android
 
-UDP_PORT = 58240
-TARGET_DEVICE = "Sony WH-1000XM5"
+# Or deploy to a custom host:
+ATV_HOST="192.168.1.50:5555" ./deploy.sh android
+```
 
-sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-sock.bind(("", UDP_PORT))
+This command builds the APK (`./gradlew assembleDebug`), installs it on the TV, automatically grants required permissions (`BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN`, notification listener), and launches the app.
 
-print(f"[*] AudioHandoff Android TV listener ready on UDP {UDP_PORT}")
+---
 
-while True:
-    data, addr = sock.recvfrom(65535)
-    try:
-        msg = json.loads(data.decode("utf-8"))
-        msg_type = msg.get("type")
-        sender = msg.get("sender", {}).get("name", "Unknown")
-        
-        if msg_type == "REQUEST_AUDIO":
-            print(f"[-] Remote {sender} requested audio. Disconnecting BT...")
-            os.system(f'am broadcast -a com.saihgupr.btcontrol.ACTION_DISCONNECT -n com.saihgupr.btcontrol/.BluetoothControlReceiver -e name "{TARGET_DEVICE}"')
-    except Exception as e:
-        pass
+## 2. Manual Permissions via ADB (if needed)
+
+```bash
+adb shell pm grant com.saihgupr.audiohandoff android.permission.BLUETOOTH_CONNECT
+adb shell pm grant com.saihgupr.audiohandoff android.permission.BLUETOOTH_SCAN
+adb shell pm grant com.saihgupr.audiohandoff android.permission.POST_NOTIFICATIONS
+adb shell cmd notification allow_listener com.saihgupr.audiohandoff/.MediaSessionListenerService
 ```

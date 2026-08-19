@@ -1,0 +1,291 @@
+package com.saihgupr.audiohandoff
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+data class HandoffMessage(
+    val version: Int,
+    val type: String,
+    val msgId: String,
+    val timestamp: Double,
+    val senderId: String,
+    val senderName: String,
+    val senderPlatform: String,
+    val targetName: String?,
+    val targetAddress: String?,
+    val playbackState: String?,
+    val appId: String?,
+    val priority: Int?,
+    val success: Boolean?,
+    val rawJson: JSONObject
+)
+
+interface MeshNetworkListener {
+    fun onMessageReceived(message: HandoffMessage, fromIp: String)
+}
+
+class MeshNetworkManager private constructor(private val context: Context) {
+
+    companion object {
+        private const val TAG = "AHMesh"
+        const val PORT = 58240
+        private const val BROADCAST_IP = "255.255.255.255"
+
+        @Volatile
+        private var instance: MeshNetworkManager? = null
+
+        fun getInstance(context: Context): MeshNetworkManager {
+            return instance ?: synchronized(this) {
+                instance ?: MeshNetworkManager(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    val localDeviceId: String by lazy {
+        val name = Build.MODEL ?: "AndroidTV"
+        "android-tv-${name.lowercase().replace(" ", "-")}-${UUID.randomUUID().toString().take(6)}"
+    }
+
+    val localDeviceName: String by lazy {
+        val model = Build.MODEL ?: "Android TV"
+        "Android TV ($model)"
+    }
+
+    private var socket: DatagramSocket? = null
+    private var isListening = false
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val executor = Executors.newSingleThreadExecutor()
+    private val sendExecutor = Executors.newCachedThreadPool()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val seenMessageIds = ConcurrentHashMap.newKeySet<String>()
+    private val peerIps = ConcurrentHashMap.newKeySet<String>()
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<MeshNetworkListener>()
+
+    fun addListener(listener: MeshNetworkListener) {
+        if (!listeners.contains(listener)) {
+            listeners.add(listener)
+        }
+    }
+
+    fun removeListener(listener: MeshNetworkListener) {
+        listeners.remove(listener)
+    }
+
+    fun start() {
+        if (isListening) return
+        isListening = true
+
+        acquireLocks()
+
+        executor.execute {
+            try {
+                val sock = DatagramSocket(null).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    bind(java.net.InetSocketAddress(PORT))
+                }
+                socket = sock
+                Log.i(TAG, "AudioHandoff Mesh socket bound and listening on UDP $PORT")
+
+                val buffer = ByteArray(65535)
+                while (isListening && !sock.isClosed) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    sock.receive(packet)
+
+                    val fromIp = packet.address.hostAddress ?: "unknown"
+                    val jsonStr = String(packet.data, 0, packet.length, Charsets.UTF_8)
+                    handleIncomingPacket(jsonStr, fromIp)
+                }
+            } catch (e: Exception) {
+                if (isListening) {
+                    Log.e(TAG, "Error in mesh listener socket: ${e.message}", e)
+                }
+            }
+        }
+    }
+
+    fun stop() {
+        isListening = false
+        try {
+            socket?.close()
+            socket = null
+        } catch (e: Exception) {
+            Log.e(TAG, "Error closing socket: ${e.message}")
+        }
+        releaseLocks()
+    }
+
+    private fun acquireLocks() {
+        try {
+            val wifiManager = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            multicastLock = wifiManager?.createMulticastLock("AudioHandoffMulticastLock")?.apply {
+                setReferenceCounted(true)
+                acquire()
+                Log.d(TAG, "MulticastLock acquired")
+            }
+
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AudioHandoff::MeshLock")?.apply {
+                acquire(10 * 60 * 1000L) // 10 min chunks or persistent
+                Log.d(TAG, "WakeLock acquired")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to acquire locks: ${e.message}")
+        }
+    }
+
+    private fun releaseLocks() {
+        try {
+            multicastLock?.let {
+                if (it.isHeld) it.release()
+            }
+            multicastLock = null
+
+            wakeLock?.let {
+                if (it.isHeld) it.release()
+            }
+            wakeLock = null
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to release locks: ${e.message}")
+        }
+    }
+
+    private fun handleIncomingPacket(jsonStr: String, fromIp: String) {
+        try {
+            val json = JSONObject(jsonStr)
+            val msgId = json.optString("msg_id", "")
+            if (msgId.isNotBlank()) {
+                if (seenMessageIds.contains(msgId)) {
+                    return // Duplicate packet
+                }
+                seenMessageIds.add(msgId)
+                if (seenMessageIds.size > 200) {
+                    seenMessageIds.clear()
+                }
+            }
+
+            val senderObj = json.optJSONObject("sender")
+            val senderId = senderObj?.optString("id", "") ?: ""
+            val senderPlatform = senderObj?.optString("platform", "unknown") ?: "unknown"
+            val senderName = senderObj?.optString("name", "Unknown Node") ?: "Unknown Node"
+
+            // Ignore our own broadcasts
+            if (senderId == localDeviceId) {
+                return
+            }
+
+            peerIps.add(fromIp)
+
+            val targetBt = json.optJSONObject("target_bt")
+            val targetName = targetBt?.optString("name", "")
+            val targetAddress = targetBt?.optString("address", "")
+
+            val payload = json.optJSONObject("payload")
+            val playbackState = if (payload?.has("playback_state") == true) payload.optString("playback_state") else null
+            val appId = if (payload?.has("app_id") == true) payload.optString("app_id") else null
+            val priority = if (payload?.has("priority") == true) payload.optInt("priority") else null
+            val success = if (payload?.has("success") == true) payload.optBoolean("success") else null
+
+            val message = HandoffMessage(
+                version = json.optInt("v", 1),
+                type = json.optString("type", "UNKNOWN"),
+                msgId = msgId,
+                timestamp = json.optDouble("timestamp", System.currentTimeMillis() / 1000.0),
+                senderId = senderId,
+                senderName = senderName,
+                senderPlatform = senderPlatform,
+                targetName = targetName,
+                targetAddress = targetAddress,
+                playbackState = playbackState,
+                appId = appId,
+                priority = priority,
+                success = success,
+                rawJson = json
+            )
+
+            mainHandler.post {
+                for (listener in listeners) {
+                    listener.onMessageReceived(message, fromIp)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to parse mesh JSON packet: ${e.message}")
+        }
+    }
+
+    fun broadcast(
+        type: String,
+        targetHeadphone: String = "",
+        targetAddress: String = "",
+        playbackState: String? = null,
+        appId: String? = null,
+        priority: Int? = null,
+        success: Boolean? = null
+    ) {
+        sendExecutor.execute {
+            try {
+                val msgId = UUID.randomUUID().toString()
+                seenMessageIds.add(msgId)
+
+                val json = JSONObject().apply {
+                    put("v", 1)
+                    put("type", type)
+                    put("msg_id", msgId)
+                    put("timestamp", System.currentTimeMillis() / 1000.0)
+                    put("sender", JSONObject().apply {
+                        put("id", localDeviceId)
+                        put("name", localDeviceName)
+                        put("platform", "android")
+                    })
+                    if (targetHeadphone.isNotEmpty() || targetAddress.isNotEmpty()) {
+                        put("target_bt", JSONObject().apply {
+                            put("name", targetHeadphone)
+                            put("address", targetAddress)
+                        })
+                    }
+                    put("payload", JSONObject().apply {
+                        playbackState?.let { put("playback_state", it) }
+                        appId?.let { put("app_id", it) }
+                        priority?.let { put("priority", it) }
+                        success?.let { put("success", it) }
+                    })
+                }
+
+                val data = json.toString().toByteArray(Charsets.UTF_8)
+                val sock = socket ?: DatagramSocket()
+
+                // Broadcast
+                val broadcastPacket = DatagramPacket(data, data.size, InetAddress.getByName(BROADCAST_IP), PORT)
+                sock.send(broadcastPacket)
+
+                // Unicast to known peer IPs for reliability across subnets / Wi-Fi clients
+                for (peerIp in peerIps) {
+                    try {
+                        val peerPacket = DatagramPacket(data, data.size, InetAddress.getByName(peerIp), PORT)
+                        sock.send(peerPacket)
+                    } catch (e: Exception) {
+                        // ignore unreachable peer
+                    }
+                }
+
+                Log.d(TAG, "Sent $type packet: ${json.toString()}")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send $type packet: ${e.message}", e)
+            }
+        }
+    }
+}

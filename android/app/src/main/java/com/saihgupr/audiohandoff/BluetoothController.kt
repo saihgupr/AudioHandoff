@@ -1,0 +1,233 @@
+package com.saihgupr.audiohandoff
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import java.lang.reflect.Method
+import java.util.concurrent.CopyOnWriteArrayList
+
+@SuppressLint("MissingPermission")
+class BluetoothController(private val context: Context) {
+
+    companion object {
+        private const val TAG = "AHBluetooth"
+        @Volatile
+        private var instance: BluetoothController? = null
+
+        fun getInstance(context: Context): BluetoothController {
+            return instance ?: synchronized(this) {
+                instance ?: BluetoothController(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    private val bluetoothAdapter: BluetoothAdapter? by lazy {
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        manager?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+    }
+
+    private var a2dpProfile: BluetoothProfile? = null
+    private var headsetProfile: BluetoothProfile? = null
+    private var inputProfile: BluetoothProfile? = null
+    private val profileLock = Object()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    init {
+        initProfiles()
+    }
+
+    fun addListener(listener: () -> Unit) {
+        listeners.add(listener)
+    }
+
+    fun removeListener(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
+
+    private fun notifyChanged() {
+        mainHandler.post {
+            for (listener in listeners) {
+                listener.invoke()
+            }
+        }
+    }
+
+    private fun initProfiles() {
+        val adapter = bluetoothAdapter ?: return
+
+        adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                synchronized(profileLock) {
+                    a2dpProfile = proxy
+                    Log.d(TAG, "A2DP Profile Connected")
+                    profileLock.notifyAll()
+                }
+                notifyChanged()
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                synchronized(profileLock) {
+                    a2dpProfile = null
+                    Log.d(TAG, "A2DP Profile Disconnected")
+                }
+                notifyChanged()
+            }
+        }, BluetoothProfile.A2DP)
+
+        adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                synchronized(profileLock) {
+                    headsetProfile = proxy
+                    Log.d(TAG, "Headset Profile Connected")
+                    profileLock.notifyAll()
+                }
+                notifyChanged()
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                synchronized(profileLock) {
+                    headsetProfile = null
+                    Log.d(TAG, "Headset Profile Disconnected")
+                }
+                notifyChanged()
+            }
+        }, BluetoothProfile.HEADSET)
+
+        adapter.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
+                synchronized(profileLock) {
+                    inputProfile = proxy
+                    Log.d(TAG, "Input Profile Connected")
+                    profileLock.notifyAll()
+                }
+                notifyChanged()
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                synchronized(profileLock) {
+                    inputProfile = null
+                    Log.d(TAG, "Input Profile Disconnected")
+                }
+                notifyChanged()
+            }
+        }, 4) // BluetoothProfile.INPUT_DEVICE
+    }
+
+    fun getPairedDevices(): List<BluetoothDevice> {
+        return bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
+    }
+
+    fun findDevice(target: String): BluetoothDevice? {
+        if (target.isBlank()) return null
+        val devices = getPairedDevices()
+        
+        // Exact address match
+        devices.firstOrNull { it.address.equals(target, ignoreCase = true) }?.let { return it }
+
+        // Exact name match
+        devices.firstOrNull { it.name?.equals(target, ignoreCase = true) == true }?.let { return it }
+
+        // Partial name match
+        devices.firstOrNull { it.name?.lowercase()?.contains(target.lowercase()) == true }?.let { return it }
+
+        return null
+    }
+
+    fun getConnectionState(device: BluetoothDevice): Int {
+        synchronized(profileLock) {
+            val a2dpState = a2dpProfile?.getConnectionState(device) ?: BluetoothProfile.STATE_DISCONNECTED
+            val hfpState = headsetProfile?.getConnectionState(device) ?: BluetoothProfile.STATE_DISCONNECTED
+            val inputState = inputProfile?.getConnectionState(device) ?: BluetoothProfile.STATE_DISCONNECTED
+
+            return when {
+                a2dpState == BluetoothProfile.STATE_CONNECTED || hfpState == BluetoothProfile.STATE_CONNECTED || inputState == BluetoothProfile.STATE_CONNECTED -> BluetoothProfile.STATE_CONNECTED
+                a2dpState == BluetoothProfile.STATE_CONNECTING || hfpState == BluetoothProfile.STATE_CONNECTING || inputState == BluetoothProfile.STATE_CONNECTING -> BluetoothProfile.STATE_CONNECTING
+                else -> BluetoothProfile.STATE_DISCONNECTED
+            }
+        }
+    }
+
+    fun isConnected(device: BluetoothDevice): Boolean {
+        return getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
+    }
+
+    fun isAnyConnected(targets: List<String>): BluetoothDevice? {
+        for (target in targets) {
+            val dev = findDevice(target)
+            if (dev != null && isConnected(dev)) {
+                return dev
+            }
+        }
+        return null
+    }
+
+    fun connect(target: String, callback: ((Boolean) -> Unit)? = null) {
+        val device = findDevice(target)
+        if (device == null) {
+            Log.e(TAG, "Cannot connect: device not found for target '$target'")
+            callback?.invoke(false)
+            return
+        }
+
+        Log.i(TAG, "Connecting to Bluetooth device: ${device.name} [${device.address}]")
+        performAction(device, "connect", callback)
+    }
+
+    fun disconnect(target: String, callback: ((Boolean) -> Unit)? = null) {
+        val device = findDevice(target)
+        if (device == null) {
+            Log.e(TAG, "Cannot disconnect: device not found for target '$target'")
+            callback?.invoke(false)
+            return
+        }
+
+        Log.i(TAG, "Disconnecting Bluetooth device: ${device.name} [${device.address}]")
+        performAction(device, "disconnect", callback)
+    }
+
+    private fun performAction(device: BluetoothDevice, actionName: String, callback: ((Boolean) -> Unit)?) {
+        Thread {
+            var anySuccess = false
+            try {
+                synchronized(profileLock) {
+                    val timeout = 2000L
+                    val start = System.currentTimeMillis()
+                    while (a2dpProfile == null && (System.currentTimeMillis() - start) < timeout) {
+                        try {
+                            profileLock.wait(200L)
+                        } catch (e: InterruptedException) {
+                            break
+                        }
+                    }
+
+                    val profiles = listOfNotNull(a2dpProfile, headsetProfile, inputProfile)
+                    for (profile in profiles) {
+                        try {
+                            val method: Method = profile.javaClass.getMethod(actionName, BluetoothDevice::class.java)
+                            val result = method.invoke(profile, device)
+                            val ok = (result as? Boolean) ?: true
+                            if (ok) anySuccess = true
+                            Log.i(TAG, "$actionName on ${device.name} (${profile.javaClass.simpleName}) result: $ok")
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Method $actionName failed on profile ${profile.javaClass.simpleName}: ${e.message}")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to execute $actionName on ${device.name}: ${e.message}", e)
+            }
+
+            mainHandler.post {
+                callback?.invoke(anySuccess)
+                notifyChanged()
+            }
+        }.start()
+    }
+}

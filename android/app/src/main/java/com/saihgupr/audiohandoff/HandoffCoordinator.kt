@@ -1,0 +1,318 @@
+package com.saihgupr.audiohandoff
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
+
+data class LogItem(
+    val timestamp: String,
+    val tag: String,
+    val sender: String,
+    val message: String
+)
+
+class HandoffCoordinator private constructor(private val context: Context) : MeshNetworkListener {
+
+    companion object {
+        private const val TAG = "AHCoordinator"
+        @Volatile
+        private var instance: HandoffCoordinator? = null
+
+        fun getInstance(context: Context): HandoffCoordinator {
+            return instance ?: synchronized(this) {
+                instance ?: HandoffCoordinator(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    private val bluetoothController = BluetoothController.getInstance(context)
+    private val meshManager = MeshNetworkManager.getInstance(context)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    var isCurrentlyPlaying = false
+        private set
+    var isConnecting = false
+        private set
+    var currentMediaApp: String = ""
+        private set
+
+    val recentLogs = CopyOnWriteArrayList<LogItem>()
+    private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    private var pendingConnectRunnable: Runnable? = null
+    private var lastConnectTarget: String = ""
+    private var lastConnectTime: Long = 0L
+    private var lastYieldTarget: String = ""
+    private var lastYieldTime: Long = 0L
+
+    init {
+        meshManager.addListener(this)
+        bluetoothController.addListener {
+            notifyStateChanged()
+        }
+    }
+
+    fun addStateListener(listener: () -> Unit) {
+        if (!stateListeners.contains(listener)) {
+            stateListeners.add(listener)
+        }
+    }
+
+    fun removeStateListener(listener: () -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    private fun notifyStateChanged() {
+        mainHandler.post {
+            for (listener in stateListeners) {
+                listener.invoke()
+            }
+        }
+    }
+
+    fun start() {
+        meshManager.start()
+        logEvent("SYS", "Local", "AudioHandoff started on Android TV")
+
+        // Announce presence after 1s
+        mainHandler.postDelayed({
+            val managed = getTargetHeadphones()
+            val target = managed.firstOrNull() ?: ""
+            meshManager.broadcast(
+                type = "ANNOUNCE",
+                targetHeadphone = target,
+                playbackState = if (isCurrentlyPlaying) "playing" else "idle"
+            )
+            logEvent("ANNOUNCE", "Local", "Broadcasted ANNOUNCE to mesh")
+        }, 1000L)
+    }
+
+    fun getTargetHeadphones(): List<String> {
+        val managed = Prefs.getManagedHeadphones(context)
+        if (managed.isNotEmpty()) {
+            return managed.toList()
+        }
+        val paired = bluetoothController.getPairedDevices()
+        val audioKeywords = listOf("wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5")
+        val filtered = paired.filter { dev ->
+            val name = dev.name?.lowercase() ?: ""
+            audioKeywords.any { name.contains(it) }
+        }
+        return if (filtered.isNotEmpty()) {
+            filtered.map { it.address }
+        } else {
+            paired.map { it.address }
+        }
+    }
+
+    fun logEvent(tag: String, sender: String, message: String) {
+        val timeStr = timeFormat.format(Date())
+        val item = LogItem(timeStr, tag, sender, message)
+        Log.i(TAG, "[$tag] $sender: $message")
+        recentLogs.add(0, item)
+        if (recentLogs.size > 50) {
+            recentLogs.removeAt(recentLogs.size - 1)
+        }
+        notifyStateChanged()
+    }
+
+    fun clearLogs() {
+        recentLogs.clear()
+        notifyStateChanged()
+    }
+
+    fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String) {
+        if (isPlaying == isCurrentlyPlaying) return
+        isCurrentlyPlaying = isPlaying
+        currentMediaApp = app
+
+        val enabled = Prefs.isEnabled(context)
+        val targets = getTargetHeadphones()
+
+        val trackInfo = if (title.isNotBlank()) " ($title)" else ""
+        if (isPlaying) {
+            logEvent("PLAY", "Media", "Playback Started: $app$trackInfo")
+        } else {
+            logEvent("PAUSE", "Media", "Playback Paused/Stopped: $app")
+        }
+
+        if (!enabled || targets.isEmpty()) return
+
+        val connectedDev = bluetoothController.isAnyConnected(targets)
+
+        if (isPlaying) {
+            if (connectedDev == null && !isConnecting) {
+                val primaryTarget = targets.first()
+                val devInfo = bluetoothController.findDevice(primaryTarget)
+                val targetName = devInfo?.name ?: primaryTarget
+                val targetAddr = devInfo?.address ?: primaryTarget
+
+                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for '$targetName'")
+                meshManager.broadcast(
+                    type = "REQUEST_AUDIO",
+                    targetHeadphone = targetName,
+                    targetAddress = targetAddr,
+                    playbackState = "playing",
+                    appId = app,
+                    priority = 10
+                )
+
+                pendingConnectRunnable?.let { mainHandler.removeCallbacks(it) }
+                val fallback = Runnable {
+                    performConnection(targets, "Playback Fallback Timeout")
+                }
+                pendingConnectRunnable = fallback
+                mainHandler.postDelayed(fallback, 2000L)
+            }
+        } else {
+            pendingConnectRunnable?.let {
+                mainHandler.removeCallbacks(it)
+                pendingConnectRunnable = null
+            }
+        }
+
+        notifyStateChanged()
+    }
+
+    fun performConnection(targets: List<String>, reason: String) {
+        if (isConnecting || targets.isEmpty()) return
+        val connectedDev = bluetoothController.isAnyConnected(targets)
+        if (connectedDev != null) return
+
+        val now = System.currentTimeMillis()
+        val target = targets.first()
+        if (target == lastConnectTarget && (now - lastConnectTime) < 1500L) {
+            return
+        }
+
+        isConnecting = true
+        lastConnectTarget = target
+        lastConnectTime = now
+
+        val dev = bluetoothController.findDevice(target)
+        val displayName = dev?.name ?: target
+
+        logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
+        bluetoothController.connect(target) { success ->
+            isConnecting = false
+            if (success) {
+                logEvent("CONNECT", "Local", "Successfully connected to $displayName")
+                meshManager.broadcast(
+                    type = "CLAIM_AUDIO",
+                    targetHeadphone = displayName,
+                    targetAddress = dev?.address ?: target,
+                    success = true
+                )
+            } else {
+                logEvent("ERROR", "Local", "Failed to connect to $displayName")
+            }
+            notifyStateChanged()
+        }
+    }
+
+    fun performDirectConnect(target: String) {
+        performConnection(listOf(target), "User Action")
+    }
+
+    fun performDirectDisconnect(target: String) {
+        val dev = bluetoothController.findDevice(target)
+        val name = dev?.name ?: target
+        logEvent("DISCONNECT", "Local", "Disconnecting $name...")
+        bluetoothController.disconnect(target) { success ->
+            logEvent("DISCONNECT", "Local", "Disconnected $name (success: $success)")
+            notifyStateChanged()
+        }
+    }
+
+    override fun onMessageReceived(message: HandoffMessage, fromIp: String) {
+        if (!Prefs.isEnabled(context)) return
+
+        when (message.type) {
+            "REQUEST_AUDIO" -> {
+                val reqTarget = message.targetAddress ?: message.targetName ?: ""
+                val targetsToCheck = if (reqTarget.isNotBlank()) listOf(reqTarget) else getTargetHeadphones()
+
+                val activeDev = bluetoothController.isAnyConnected(targetsToCheck)
+                logEvent("RECV", message.senderName, "Recv REQUEST_AUDIO for '${reqTarget.ifBlank { "managed" }}'")
+
+                if (activeDev != null) {
+                    val now = System.currentTimeMillis()
+                    if (activeDev.address == lastYieldTarget && (now - lastYieldTime) < 1500L) {
+                        return
+                    }
+                    lastYieldTarget = activeDev.address
+                    lastYieldTime = now
+
+                    logEvent("YIELD", "Local", "Releasing ${activeDev.name} to '${message.senderName}'")
+
+                    // Pause active playback on Android TV
+                    MediaSessionListenerService.pauseActiveMedia()
+
+                    // Disconnect Bluetooth link
+                    bluetoothController.disconnect(activeDev.address) { success ->
+                        logEvent("RELEASE", "Local", "Disconnected ${activeDev.name} (success: $success) — sending RELEASE_AUDIO")
+                        
+                        val sendRelease = {
+                            meshManager.broadcast(
+                                type = "RELEASE_AUDIO",
+                                targetHeadphone = activeDev.name ?: "",
+                                targetAddress = activeDev.address,
+                                playbackState = "paused",
+                                success = success
+                            )
+                        }
+                        sendRelease()
+                        mainHandler.postDelayed(sendRelease, 150L) // Redundant packet for reliability
+                        notifyStateChanged()
+                    }
+                }
+            }
+
+            "AUDIO_IN_USE" -> {
+                logEvent("RECV", message.senderName, "Recv AUDIO_IN_USE: Remote peer is playing audio. Suppressing connection.")
+                pendingConnectRunnable?.let {
+                    mainHandler.removeCallbacks(it)
+                    pendingConnectRunnable = null
+                }
+            }
+
+            "RELEASE_AUDIO" -> {
+                val reqTarget = message.targetAddress ?: message.targetName ?: ""
+                val targetsToConnect = if (reqTarget.isNotBlank()) {
+                    listOf(reqTarget) + getTargetHeadphones().filter { it != reqTarget }
+                } else {
+                    getTargetHeadphones()
+                }
+
+                logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO for '${reqTarget.ifBlank { "managed" }}'")
+
+                if ((isCurrentlyPlaying || pendingConnectRunnable != null) && targetsToConnect.isNotEmpty()) {
+                    pendingConnectRunnable?.let {
+                        mainHandler.removeCallbacks(it)
+                        pendingConnectRunnable = null
+                    }
+                    logEvent("CONNECT", "Local", "Remote released audio. Connecting on Android TV...")
+                    mainHandler.postDelayed({
+                        performConnection(targetsToConnect, "Peer Released Audio")
+                    }, 150L)
+                } else {
+                    logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO, but Android TV is not playing media. Ignoring.")
+                }
+            }
+
+            "ANNOUNCE" -> {
+                logEvent("ANNOUNCE", message.senderName, "Peer announced presence (${message.senderPlatform})")
+            }
+
+            "CLAIM_AUDIO" -> {
+                logEvent("CLAIM", message.senderName, "Peer claimed headphone connection")
+            }
+        }
+    }
+}
