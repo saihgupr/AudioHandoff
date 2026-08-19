@@ -6,6 +6,21 @@
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 #define ROOTLESS_PREFS_PATH @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 
+@interface PSSpecifier : NSObject
++ (instancetype)preferenceSpecifierNamed:(NSString *)name target:(id)target set:(SEL)set get:(SEL)get detail:(Class)detail cell:(long long)cell edit:(Class)edit;
++ (instancetype)groupSpecifierWithName:(NSString *)name;
++ (instancetype)emptyGroupSpecifier;
+- (void)setProperty:(id)value forKey:(NSString *)key;
+- (id)propertyForKey:(NSString *)key;
+@end
+
+@interface PSListController () {
+@public
+    NSArray *_specifiers;
+}
+- (void)reloadSpecifiers;
+@end
+
 @interface BluetoothManager : NSObject
 + (instancetype)sharedInstance;
 - (NSArray *)pairedDevices;
@@ -17,8 +32,7 @@
 - (BOOL)connected;
 @end
 
-@interface AHPRootListController () <UITableViewDelegate, UITableViewDataSource>
-@property (nonatomic, strong) UITableView *tableView;
+@interface AHPRootListController ()
 @property (nonatomic, strong) NSMutableArray<NSString *> *managedHeadphones;
 @property (nonatomic, assign) BOOL isEnabled;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *pairedDevices;
@@ -40,7 +54,7 @@
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self prefsFilePath]];
     if (dict) {
         if (dict[@"enabled"]) self.isEnabled = [dict[@"enabled"] boolValue];
-        if (dict[@"managedHeadphones"]) {
+        if (dict[@"managedHeadphones"] && [dict[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             [self.managedHeadphones addObjectsFromArray:dict[@"managedHeadphones"]];
         }
     }
@@ -81,109 +95,103 @@
     }
 }
 
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.title = @"AudioHandoff";
-    [self loadPreferences];
-    [self loadPairedDevices];
+- (NSArray *)specifiers {
+    if (!_specifiers) {
+        [self loadPreferences];
+        [self loadPairedDevices];
 
-    self.tableView = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
-    self.tableView.delegate = self;
-    self.tableView.dataSource = self;
-    self.tableView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.view addSubview:self.tableView];
-}
+        NSMutableArray *specs = [NSMutableArray array];
 
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self loadPreferences];
-    [self loadPairedDevices];
-    [self.tableView reloadData];
-}
+        // 1. General Section
+        PSSpecifier *groupGeneral = [PSSpecifier groupSpecifierWithName:@"General"];
+        [specs addObject:groupGeneral];
 
-#pragma mark - Table View Data Source
+        // PSSwitchCell is cell type 6
+        PSSpecifier *enabledSpec = [PSSpecifier preferenceSpecifierNamed:@"Automatic Switching"
+                                                                  target:self
+                                                                     set:@selector(setEnabledValue:specifier:)
+                                                                     get:@selector(getEnabledValue:)
+                                                                  detail:nil
+                                                                    cell:6
+                                                                    edit:nil];
+        [specs addObject:enabledSpec];
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 2;
-}
+        // 2. Managed Headphones Section
+        PSSpecifier *groupDevices = [PSSpecifier groupSpecifierWithName:@"Managed Headphones"];
+        [groupDevices setProperty:@"Enable switches for the headphones you want to automatically connect when playing media on this iPhone." forKey:@"footerText"];
+        [specs addObject:groupDevices];
 
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;
-    return MAX(1, self.pairedDevices.count);
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    if (section == 0) return @"General";
-    return @"Managed Headphones";
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 1) {
-        return @"Select the headphones you want to automatically switch when playing media across your devices.";
-    }
-    return nil;
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 0) {
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"SwitchCell"];
-        cell.textLabel.text = @"Automatic Switching";
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-
-        UISwitch *sw = [[UISwitch alloc] init];
-        sw.on = self.isEnabled;
-        [sw addTarget:self action:@selector(toggleEnabled:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = sw;
-        return cell;
-    } else {
         if (self.pairedDevices.count == 0) {
-            UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"EmptyCell"];
-            cell.textLabel.text = @"No paired Bluetooth devices found";
-            cell.textLabel.textColor = [UIColor secondaryLabelColor];
-            cell.selectionStyle = UITableViewCellSelectionStyleNone;
-            return cell;
+            PSSpecifier *emptySpec = [PSSpecifier preferenceSpecifierNamed:@"No paired devices found"
+                                                                    target:self
+                                                                       set:nil
+                                                                       get:nil
+                                                                    detail:nil
+                                                                      cell:3 // PSTitleValueCell
+                                                                      edit:nil];
+            [specs addObject:emptySpec];
+        } else {
+            for (NSDictionary *dev in self.pairedDevices) {
+                NSString *name = dev[@"name"];
+                NSString *addr = dev[@"address"];
+                BOOL isConn = [dev[@"connected"] boolValue];
+                NSString *label = isConn ? [NSString stringWithFormat:@"%@ (Connected)", name] : name;
+
+                PSSpecifier *devSpec = [PSSpecifier preferenceSpecifierNamed:label
+                                                                      target:self
+                                                                         set:@selector(setDeviceEnabled:specifier:)
+                                                                         get:@selector(getDeviceEnabled:)
+                                                                      detail:nil
+                                                                        cell:6 // PSSwitchCell
+                                                                        edit:nil];
+                [devSpec setProperty:addr forKey:@"deviceAddress"];
+                [devSpec setProperty:name forKey:@"deviceName"];
+                [specs addObject:devSpec];
+            }
         }
 
-        NSDictionary *dev = self.pairedDevices[indexPath.row];
-        NSString *name = dev[@"name"];
-        NSString *addr = dev[@"address"];
-        BOOL isConn = [dev[@"connected"] boolValue];
-
-        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"DeviceCell"];
-        cell.textLabel.text = name;
-        cell.detailTextLabel.text = isConn ? @"Connected" : addr;
-        cell.detailTextLabel.textColor = isConn ? [UIColor systemGreenColor] : [UIColor secondaryLabelColor];
-
-        BOOL isManaged = [self.managedHeadphones containsObject:name] || [self.managedHeadphones containsObject:addr];
-        cell.accessoryType = isManaged ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-
-        return cell;
+        _specifiers = specs;
     }
+    return _specifiers;
 }
 
-- (void)toggleEnabled:(UISwitch *)sender {
-    self.isEnabled = sender.on;
+- (id)getEnabledValue:(PSSpecifier *)specifier {
+    return @(self.isEnabled);
+}
+
+- (void)setEnabledValue:(id)value specifier:(PSSpecifier *)specifier {
+    self.isEnabled = [value boolValue];
     [self savePreferences];
 }
 
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != 1 || self.pairedDevices.count == 0) return;
+- (id)getDeviceEnabled:(PSSpecifier *)specifier {
+    NSString *name = [specifier propertyForKey:@"deviceName"];
+    NSString *addr = [specifier propertyForKey:@"deviceAddress"];
 
-    NSDictionary *dev = self.pairedDevices[indexPath.row];
-    NSString *name = dev[@"name"];
-    NSString *addr = dev[@"address"];
+    BOOL isManaged = (addr && [self.managedHeadphones containsObject:addr]) ||
+                     (name && [self.managedHeadphones containsObject:name]);
+    return @(isManaged);
+}
+
+- (void)setDeviceEnabled:(id)value specifier:(PSSpecifier *)specifier {
+    NSString *name = [specifier propertyForKey:@"deviceName"];
+    NSString *addr = [specifier propertyForKey:@"deviceAddress"];
+    BOOL enable = [value boolValue];
 
     NSString *key = (addr.length > 0) ? addr : name;
-    if ([self.managedHeadphones containsObject:key] || [self.managedHeadphones containsObject:name]) {
-        [self.managedHeadphones removeObject:key];
-        [self.managedHeadphones removeObject:name];
+    if (enable) {
+        if (key && ![self.managedHeadphones containsObject:key]) {
+            [self.managedHeadphones addObject:key];
+        }
+        if (name && ![self.managedHeadphones containsObject:name]) {
+            [self.managedHeadphones addObject:name];
+        }
     } else {
-        [self.managedHeadphones addObject:key];
+        if (key) [self.managedHeadphones removeObject:key];
+        if (name) [self.managedHeadphones removeObject:name];
     }
 
     [self savePreferences];
-    [tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
 }
 
 @end
