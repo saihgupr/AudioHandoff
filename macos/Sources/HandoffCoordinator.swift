@@ -47,6 +47,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var lastPlaybackStartTime: TimeInterval = 0
     private var pendingConnectWorkItem: DispatchWorkItem?
     private var isConnecting = false
+    private var lastYieldDevice: String = ""
+    private var lastYieldTime: TimeInterval = 0
+    private var lastBannerText: String = ""
+    private var lastBannerTime: TimeInterval = 0
+    private let bannerLock = NSLock()
     
     // Live cache of which peer holds which device: [DeviceID: [ConnectedAddresses]]
     private var peerHolders: [String: [String]] = [:]
@@ -113,6 +118,16 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     }
     
     private func sendNotificationBanner(title: String, subtitle: String, body: String) {
+        bannerLock.lock()
+        let now = Date().timeIntervalSince1970
+        if body == lastBannerText && (now - lastBannerTime) < 2.5 {
+            bannerLock.unlock()
+            return
+        }
+        lastBannerText = body
+        lastBannerTime = now
+        bannerLock.unlock()
+
         DispatchQueue.global(qos: .utility).async {
             let cleanTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
             let cleanSubtitle = subtitle.replacingOccurrences(of: "\"", with: "\\\"")
@@ -229,6 +244,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent("📡 Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'", notify: false)
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
+                let now = Date().timeIntervalSince1970
+                if activeDev.name == lastYieldDevice && (now - lastYieldTime) < 2.0 {
+                    return
+                }
+                lastYieldDevice = activeDev.name
+                lastYieldTime = now
+
                 logEvent("🎧 Releasing \(activeDev.name) to '\(message.sender.name)'", notify: true, title: "AudioHandoff", subtitle: "")
                 
                 // Pause any local media on Mac

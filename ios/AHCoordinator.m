@@ -205,17 +205,15 @@ static NSTimeInterval sLastBannerTime = 0;
         AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
         
         if (!connectedDev && !_isConnecting) {
-            for (NSString *target in _managedHeadphones) {
-                AHLog(@"Broadcasting REQUEST_AUDIO for '%@'", target);
-                [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                              targetHeadphone:target
-                                                targetAddress:target
-                                                      payload:@{
-                                                          @"playback_state": @"playing",
-                                                          @"app_id": app ?: @"",
-                                                          @"priority": @(10)
-                                                      }];
-            }
+            AHLog(@"Broadcasting REQUEST_AUDIO to peers");
+            [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                          targetHeadphone:@""
+                                            targetAddress:@""
+                                                  payload:@{
+                                                      @"playback_state": @"playing",
+                                                      @"app_id": app ?: @"",
+                                                      @"priority": @(10)
+                                                  }];
 
             if (_pendingConnectBlock) {
                 dispatch_block_cancel(_pendingConnectBlock);
