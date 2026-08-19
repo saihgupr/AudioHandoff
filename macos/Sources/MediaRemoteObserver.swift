@@ -1,5 +1,7 @@
 import Foundation
 import AppKit
+import CoreAudio
+import AudioToolbox
 
 public enum PlaybackState: String, Codable {
     case playing = "playing"
@@ -21,17 +23,27 @@ public final class MediaRemoteObserver: NSObject {
     public private(set) var currentTrack: String?
     
     private var pollTimer: Timer?
-    private var compiledScript: NSAppleScript?
+    private var isMediaRemoteLoaded = false
     
     private override init() {
         super.init()
-        setupAppleScript()
+        setupMediaRemote()
+    }
+    
+    private func setupMediaRemote() {
+        if let bundle = Bundle(path: "/System/Library/PrivateFrameworks/MediaRemote.framework") {
+            bundle.load()
+            isMediaRemoteLoaded = true
+            print("[MR] Native MediaRemote framework loaded successfully")
+        } else {
+            print("[MR] Failed to load MediaRemote framework bundle")
+        }
     }
     
     public func start() {
         pollTimer?.invalidate()
-        // Fast 0.5s poll
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        // Fast 0.25s poll for instant response
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.checkCurrentState()
         }
         checkCurrentState()
@@ -42,74 +54,138 @@ public final class MediaRemoteObserver: NSObject {
         pollTimer = nil
     }
     
-    private func setupAppleScript() {
-        let scriptSource = """
-        use framework "AppKit"
-        try
-            set MediaRemote to current application's NSBundle's bundleWithPath:"/System/Library/PrivateFrameworks/MediaRemote.framework/"
-            MediaRemote's load()
-            set MRNowPlayingRequest to current application's NSClassFromString("MRNowPlayingRequest")
-            
-            set appName to "Media App"
-            try
-                set playerPath to MRNowPlayingRequest's localNowPlayingPlayerPath()
-                if playerPath is not missing value then
-                    set client to playerPath's client()
-                    if client is not missing value then
-                        try
-                            set appName to (client's displayName()) as text
-                        end try
-                    end if
-                end if
-            end try
-            
-            set infoDict to MRNowPlayingRequest's localNowPlayingItem()'s nowPlayingInfo()
-            if infoDict is not missing value then
-                set title to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoTitle") as text
-                set playbackRate to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoPlaybackRate") as real
-                if playbackRate = 1 then
-                    return "Playing:" & appName & ":" & title
-                else if title ≠ "" then
-                    return "Paused:" & appName & ":" & title
-                end if
-            end if
-        end try
-        return "Nothing"
-        """
-        compiledScript = NSAppleScript(source: scriptSource)
-        var error: NSDictionary?
-        compiledScript?.compileAndReturnError(&error)
-        if let err = error {
-            print("[MR] AppleScript compile error: \(err)")
-        } else {
-            print("[MR] AppleScript media state engine compiled successfully")
-        }
-    }
-    
     public func checkCurrentState() {
-        guard let script = compiledScript else { return }
+        let isAudioHardwareRunning = checkCoreAudioOutputRunning()
+        let mrInfo = queryMediaRemote()
+        let appInfo = queryKnownApps()
         
-        var error: NSDictionary?
-        let result = script.executeAndReturnError(&error)
-        let output = result.stringValue ?? "Nothing"
+        let isMrPlaying = (mrInfo?.rate ?? 0.0) > 0.0
+        let isAppPlaying = appInfo?.isPlaying ?? false
         
-        if output.hasPrefix("Playing:") {
-            let parts = output.components(separatedBy: ":")
-            let app = parts.count > 1 ? parts[1] : "Media"
-            let title = parts.count > 2 ? parts[2] : ""
-            updateState(newState: .playing, app: app, track: title)
-        } else if output.hasPrefix("Paused:") {
-            let parts = output.components(separatedBy: ":")
-            let app = parts.count > 1 ? parts[1] : "Media"
-            let title = parts.count > 2 ? parts[2] : ""
-            updateState(newState: .paused, app: app, track: title)
+        let isPlaying = isAudioHardwareRunning || isMrPlaying || isAppPlaying
+        
+        var detectedApp = mrInfo?.app ?? appInfo?.app
+        if detectedApp == nil && isPlaying {
+            detectedApp = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Media"
+        }
+        
+        let detectedTrack = mrInfo?.track ?? appInfo?.track
+        
+        if isPlaying {
+            updateState(newState: .playing, app: detectedApp ?? "Media", track: detectedTrack)
+        } else if detectedApp != nil || detectedTrack != nil {
+            updateState(newState: .paused, app: detectedApp, track: detectedTrack)
         } else {
             updateState(newState: .idle, app: nil, track: nil)
         }
     }
     
+    private func checkCoreAudioOutputRunning() -> Bool {
+        var defaultOutputDeviceID = AudioDeviceID(0)
+        var propertyAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &propertyAddress,
+            0,
+            nil,
+            &dataSize,
+            &defaultOutputDeviceID
+        )
+        guard status == noErr, defaultOutputDeviceID != 0 else { return false }
+        
+        var isRunning: UInt32 = 0
+        var isRunningAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        dataSize = UInt32(MemoryLayout<UInt32>.size)
+        let runStatus = AudioObjectGetPropertyData(
+            defaultOutputDeviceID,
+            &isRunningAddress,
+            0,
+            nil,
+            &dataSize,
+            &isRunning
+        )
+        return runStatus == noErr && isRunning != 0
+    }
+    
+    private func queryMediaRemote() -> (rate: Double, app: String?, track: String?)? {
+        guard isMediaRemoteLoaded,
+              let reqClass = NSClassFromString("MRNowPlayingRequest") as? NSObject.Type else {
+            return nil
+        }
+        
+        var appName: String? = nil
+        if let playerPath = reqClass.perform(NSSelectorFromString("localNowPlayingPlayerPath"))?.takeUnretainedValue() as? NSObject {
+            if let client = playerPath.perform(NSSelectorFromString("client"))?.takeUnretainedValue() as? NSObject {
+                if let disp = client.perform(NSSelectorFromString("displayName"))?.takeUnretainedValue() as? String, !disp.isEmpty {
+                    appName = disp
+                } else if let bundleId = client.perform(NSSelectorFromString("bundleIdentifier"))?.takeUnretainedValue() as? String, !bundleId.isEmpty {
+                    appName = bundleId
+                }
+            }
+        }
+        
+        if let item = reqClass.perform(NSSelectorFromString("localNowPlayingItem"))?.takeUnretainedValue() as? NSObject,
+           let info = item.perform(NSSelectorFromString("nowPlayingInfo"))?.takeUnretainedValue() as? NSDictionary {
+            let title = (info["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let artist = (info["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let rate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0.0
+            
+            var fullDesc = title
+            if !artist.isEmpty {
+                fullDesc = fullDesc.isEmpty ? artist : "\(fullDesc) - \(artist)"
+            }
+            let trackInfo = fullDesc.isEmpty ? nil : fullDesc
+            
+            return (rate, appName, trackInfo)
+        }
+        
+        return nil
+    }
+    
+    private func queryKnownApps() -> (isPlaying: Bool, app: String?, track: String?)? {
+        let running = NSWorkspace.shared.runningApplications
+        
+        if running.contains(where: { $0.bundleIdentifier == "com.apple.Music" }) {
+            if let res = runAppleScript(source: "tell application \"Music\" to if player state is playing then return (name of current track) & \" - \" & (artist of current track) else if player state is paused then return \"__PAUSED__\"") {
+                if res == "__PAUSED__" {
+                    return (false, "Music", nil)
+                } else if !res.isEmpty {
+                    return (true, "Music", res)
+                }
+            }
+        }
+        
+        if running.contains(where: { $0.bundleIdentifier == "com.spotify.client" }) {
+            if let res = runAppleScript(source: "tell application \"Spotify\" to if player state is playing then return (name of current track) & \" - \" & (artist of current track) else if player state is paused then return \"__PAUSED__\"") {
+                if res == "__PAUSED__" {
+                    return (false, "Spotify", nil)
+                } else if !res.isEmpty {
+                    return (true, "Spotify", res)
+                }
+            }
+        }
+        
+        return nil
+    }
+    
+    private func runAppleScript(source: String) -> String? {
+        var error: NSDictionary?
+        guard let script = NSAppleScript(source: source) else { return nil }
+        let result = script.executeAndReturnError(&error)
+        return result.stringValue
+    }
+    
     private func updateState(newState: PlaybackState, app: String?, track: String?) {
-        guard newState != currentState || app != currentApp else { return }
+        guard newState != currentState || app != currentApp || track != currentTrack else { return }
         let oldState = currentState
         currentState = newState
         currentApp = app

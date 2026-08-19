@@ -18,7 +18,9 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("AppKit"),
-                .linkedFramework("Network")
+                .linkedFramework("Network"),
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("AudioToolbox")
             ]
         )
     ]
