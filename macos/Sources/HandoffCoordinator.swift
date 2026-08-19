@@ -118,7 +118,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let cleanSubtitle = subtitle.replacingOccurrences(of: "\"", with: "\\\"")
             let cleanBody = body.replacingOccurrences(of: "\"", with: "\\\"")
             
-            let script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\" subtitle \"\(cleanSubtitle)\""
+            let script: String
+            if cleanSubtitle.isEmpty {
+                script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\""
+            } else {
+                script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\" subtitle \"\(cleanSubtitle)\""
+            }
             var error: NSDictionary?
             NSAppleScript(source: script)?.executeAndReturnError(&error)
         }
@@ -148,10 +153,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         switch state {
         case .playing:
             currentMediaDescription = "Playing: \(app)\(trackStr)"
-            logEvent("🎵 Media Playing: \(app)\(trackStr)", notify: true, subtitle: "Local Media Started")
+            logEvent("🎵 Media Playing: \(app)\(trackStr)", notify: false)
         case .paused:
             currentMediaDescription = "Paused: \(app)\(trackStr)"
-            logEvent("⏸️ Media Paused: \(app)", notify: true, subtitle: "Local Media Paused")
+            logEvent("⏸️ Media Paused: \(app)", notify: false)
         case .stopped, .idle:
             currentMediaDescription = "Idle"
             logEvent("⏹️ Media Idle", notify: false)
@@ -180,7 +185,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let targetAddr = devInfo?.addressString ?? primaryTarget
                 let targetName = devInfo?.nameOrAddress ?? primaryTarget
                 
-                logEvent("📡 Broadcasting REQUEST_AUDIO for '\(targetName)'", notify: true, subtitle: "Mesh Request")
+                logEvent("📡 Broadcasting REQUEST_AUDIO for '\(targetName)'", notify: false)
                 MeshNetworkManager.shared.broadcast(
                     type: "REQUEST_AUDIO",
                     targetHeadphone: targetName,
@@ -221,10 +226,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             let targetsToCheck = !requestedTarget.isEmpty ? [requestedTarget] : (preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name })
             
-            logEvent("📡 Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'", notify: true, subtitle: "Mesh Incoming")
+            logEvent("📡 Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'", notify: false)
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
-                logEvent("Yielding '\(activeDev.name)' to '\(message.sender.name)'...", notify: true, subtitle: "Releasing Audio")
+                logEvent("🎧 Releasing \(activeDev.name) to '\(message.sender.name)'", notify: true, title: "AudioHandoff", subtitle: "")
                 
                 // Pause any local media on Mac
                 MediaRemoteObserver.shared.sendPauseCommand()
@@ -245,7 +250,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "AUDIO_IN_USE":
-            logEvent("📡 Recv AUDIO_IN_USE: '\(message.sender.name)' is playing audio. Suppressed.", notify: true, subtitle: "Mesh Handshake")
+            logEvent("📡 Recv AUDIO_IN_USE: '\(message.sender.name)' is playing audio. Suppressed.", notify: false)
             pendingConnectWorkItem?.cancel()
             pendingConnectWorkItem = nil
             onStateChanged?(statusDescription)
@@ -266,7 +271,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 targetsToConnect = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
             }
             
-            logEvent("📡 Recv RELEASE_AUDIO from '\(message.sender.name)' for '\(reqTarget)'", notify: true, subtitle: "Mesh Handshake")
+            logEvent("📡 Recv RELEASE_AUDIO from '\(message.sender.name)' for '\(reqTarget)'", notify: false)
             
             if !targetsToConnect.isEmpty {
                 pendingConnectWorkItem?.cancel()
@@ -307,7 +312,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         isConnecting = true
         let startTs = Date().timeIntervalSince1970
         let targetToConnect = targets.first!
-        logEvent("🎧 Connecting to '\(targetToConnect)' (Reason: \(reason))...", notify: true, subtitle: "Bluetooth Connecting")
+        logEvent("🎧 Connecting to '\(targetToConnect)' (Reason: \(reason))", notify: false)
         
         BluetoothController.shared.connect(target: targetToConnect) { [weak self] success in
             guard let self = self else { return }
@@ -315,7 +320,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let elapsedMs = (Date().timeIntervalSince1970 - startTs) * 1000.0
             
             if success {
-                self.logEvent("🎧 Successfully connected to '\(targetToConnect)' in \(Int(elapsedMs))ms!", notify: true, subtitle: "Bluetooth Connected")
+                self.logEvent("🎧 Connected to '\(targetToConnect)'", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
                     targetHeadphone: targetToConnect,
@@ -328,7 +333,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     self.performDirectConnection(targets: targets, reason: "Retry after release", retryCount: retryCount - 1)
                 }
             } else {
-                self.logEvent("❌ Failed to connect to '\(targetToConnect)'", notify: true, subtitle: "Bluetooth Failed")
+                self.logEvent("❌ Failed to connect to '\(targetToConnect)'", notify: true, title: "AudioHandoff", subtitle: "")
             }
             self.onStateChanged?(self.statusDescription)
         }

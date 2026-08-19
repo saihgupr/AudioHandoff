@@ -128,6 +128,7 @@ static NSTimeInterval sLastBannerTime = 0;
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
+    NSString *_lastConnectTarget;
     NSTimeInterval _lastConnectTime;
     dispatch_block_t _pendingConnectBlock;
 }
@@ -225,7 +226,7 @@ static NSTimeInterval sLastBannerTime = 0;
                 [weakSelf performConnectionWithReason:@"iOS Playback Started"];
             });
 
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), _pendingConnectBlock);
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), _pendingConnectBlock);
         }
     } else {
         AHLog(@"iOS Playback Paused/Stopped");
@@ -254,10 +255,11 @@ static NSTimeInterval sLastBannerTime = 0;
     if (connectedDev) return;
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    if (_isConnecting || (now - _lastConnectTime) < 1.5) {
+    if (_isConnecting || ([target isEqualToString:_lastConnectTarget] && (now - _lastConnectTime) < 1.5)) {
         return;
     }
     _isConnecting = YES;
+    _lastConnectTarget = [target copy];
     _lastConnectTime = now;
 
     AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
