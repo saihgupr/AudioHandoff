@@ -45,9 +45,9 @@ def broadcast_event(event_type, headphone_name, headphone_addr=None, state="play
         "msg_id": str(uuid.uuid4()),
         "timestamp": time.time(),
         "sender": {
-            "id": socket.gethostname(),
-            "name": f"CLI Simulator ({socket.gethostname()})",
-            "platform": "macos" if sys.platform == "darwin" else "linux"
+            "id": "iphone-remote-test",
+            "name": f"iPhone (Simulator)",
+            "platform": "ios"
         },
         "target_bt": {
             "name": headphone_name,

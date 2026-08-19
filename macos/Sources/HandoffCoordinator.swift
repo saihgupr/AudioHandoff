@@ -71,20 +71,24 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     // MARK: - MediaRemoteObserverDelegate
     
     public func playbackStateDidChange(state: PlaybackState, appBundleId: String?, title: String?) {
-        guard isEnabled, !managedHeadphones.isEmpty else { return }
+        var targets = managedHeadphones
+        if targets.isEmpty {
+            targets = BluetoothController.shared.pairedDevices().map { $0.name }
+        }
+        guard isEnabled, !targets.isEmpty else { return }
         
-        let currentlyConnected = BluetoothController.shared.isAnyConnected(targets: managedHeadphones)
+        let currentlyConnected = BluetoothController.shared.isAnyConnected(targets: targets)
         
         if state == .playing {
-            print("[Coordinator] Local playback started. Already connected to managed device? \(currentlyConnected?.name ?? "None")")
+            print("[Coordinator] Local playback started. Already connected to target? \(currentlyConnected?.name ?? "None")")
             lastPlaybackStartTime = Date().timeIntervalSince1970
             
             if currentlyConnected == nil && !isConnecting {
                 // Check if any remote peer is known to hold one of our managed headphones
-                let peerHolding = peerHolders.values.flatMap { $0 }.first(where: { managedHeadphones.contains($0) })
+                let peerHolding = peerHolders.values.flatMap { $0 }.first(where: { targets.contains($0) })
                 
                 // Broadcast request to other nodes to release audio
-                for target in managedHeadphones {
+                for target in targets {
                     MeshNetworkManager.shared.broadcast(
                         type: "REQUEST_AUDIO",
                         targetHeadphone: target,
@@ -99,14 +103,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     // A peer has it connected: wait a moment (250ms) for release
                     print("[Coordinator] Peer currently holds target. Waiting for peer release handshake...")
                     let item = DispatchWorkItem { [weak self] in
-                        self?.performDirectConnection(targets: self?.managedHeadphones ?? [], reason: "Peer Release Timeout / Direct Hijack")
+                        self?.performDirectConnection(targets: targets, reason: "Peer Release Timeout / Direct Hijack")
                     }
                     pendingConnectWorkItem = item
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: item)
                 } else {
                     // No peer is known to hold it: Direct connect immediately (headphones idle / turned on)!
                     print("[Coordinator] No peer holds target. Attempting immediate direct connect...")
-                    performDirectConnection(targets: managedHeadphones, reason: "Immediate Direct Connect (Idle Headphone)")
+                    performDirectConnection(targets: targets, reason: "Immediate Direct Connect (Idle Headphone)")
                 }
             }
         } else {
@@ -160,11 +164,22 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
             
         case "RELEASE_AUDIO":
-            if pendingConnectWorkItem != nil {
-                print("[Coordinator] Remote node yielded audio. Connecting immediately!")
+            let isLocalPlaying = (MediaRemoteObserver.shared.currentState == .playing)
+            let reqTarget = message.target_bt?.name ?? message.target_bt?.address ?? ""
+            var targetsToConnect = managedHeadphones
+            if !reqTarget.isEmpty && !targetsToConnect.contains(reqTarget) {
+                targetsToConnect.insert(reqTarget, at: 0)
+            }
+            if targetsToConnect.isEmpty {
+                // Fallback to all paired audio devices
+                targetsToConnect = BluetoothController.shared.pairedDevices().map { $0.name }
+            }
+            
+            if !targetsToConnect.isEmpty && (pendingConnectWorkItem != nil || isLocalPlaying) {
+                print("[Coordinator] Remote node yielded audio. Connecting to \(targetsToConnect.first!) immediately! (isLocalPlaying: \(isLocalPlaying))")
                 pendingConnectWorkItem?.cancel()
                 pendingConnectWorkItem = nil
-                performDirectConnection(targets: managedHeadphones, reason: "Peer Released Audio")
+                performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
             }
             
         case "CLAIM_AUDIO":

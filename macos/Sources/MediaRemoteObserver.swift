@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 public enum PlaybackState: String, Codable {
     case playing = "playing"
@@ -20,23 +21,17 @@ public final class MediaRemoteObserver: NSObject {
     public private(set) var currentTrack: String?
     
     private var pollTimer: Timer?
-    private var isRegisteredWithPrivateMR = false
-    
-    // Function pointers for private MediaRemote APIs
-    private typealias MRRegisterFunc = @convention(c) (DispatchQueue) -> Void
-    private typealias MRGetStateFunc = @convention(c) (DispatchQueue, @escaping (UInt32) -> Void) -> Void
-    private var mrGetState: MRGetStateFunc?
+    private var compiledScript: NSAppleScript?
     
     private override init() {
         super.init()
-        setupMediaRemoteBridge()
-        setupDistributedNotifications()
+        setupAppleScript()
     }
     
     public func start() {
-        // Poll every 1.5s as fallback verification
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        // Fast 0.5s poll
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.checkCurrentState()
         }
         checkCurrentState()
@@ -47,91 +42,69 @@ public final class MediaRemoteObserver: NSObject {
         pollTimer = nil
     }
     
-    private func setupMediaRemoteBridge() {
-        let path = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
-        guard let handle = dlopen(path, RTLD_NOW) else {
-            print("[MR] Could not dlopen MediaRemote.framework")
-            return
+    private func setupAppleScript() {
+        let scriptSource = """
+        use framework "AppKit"
+        try
+            set MediaRemote to current application's NSBundle's bundleWithPath:"/System/Library/PrivateFrameworks/MediaRemote.framework/"
+            MediaRemote's load()
+            set MRNowPlayingRequest to current application's NSClassFromString("MRNowPlayingRequest")
+            
+            set appName to "Media App"
+            try
+                set playerPath to MRNowPlayingRequest's localNowPlayingPlayerPath()
+                if playerPath is not missing value then
+                    set client to playerPath's client()
+                    if client is not missing value then
+                        try
+                            set appName to (client's displayName()) as text
+                        end try
+                    end if
+                end if
+            end try
+            
+            set infoDict to MRNowPlayingRequest's localNowPlayingItem()'s nowPlayingInfo()
+            if infoDict is not missing value then
+                set title to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoTitle") as text
+                set playbackRate to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoPlaybackRate") as real
+                if playbackRate = 1 then
+                    return "Playing:" & appName & ":" & title
+                else if title ≠ "" then
+                    return "Paused:" & appName & ":" & title
+                end if
+            end if
+        end try
+        return "Nothing"
+        """
+        compiledScript = NSAppleScript(source: scriptSource)
+        var error: NSDictionary?
+        compiledScript?.compileAndReturnError(&error)
+        if let err = error {
+            print("[MR] AppleScript compile error: \(err)")
+        } else {
+            print("[MR] AppleScript media state engine compiled successfully")
         }
-        
-        if let regSym = dlsym(handle, "MRMediaRemoteRegisterForNowPlayingNotifications") {
-            let regFunc = unsafeBitCast(regSym, to: MRRegisterFunc.self)
-            regFunc(DispatchQueue.main)
-            isRegisteredWithPrivateMR = true
-        }
-        
-        if let stateSym = dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationPlaybackState") {
-            mrGetState = unsafeBitCast(stateSym, to: MRGetStateFunc.self)
-        }
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleMediaRemoteNotification(_:)),
-            name: NSNotification.Name("kMRMediaRemoteNowPlayingApplicationPlaybackStateDidChangeNotification"),
-            object: nil
-        )
-        
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleMediaRemoteNotification(_:)),
-            name: NSNotification.Name("kMRMediaRemoteNowPlayingInfoDidChangeNotification"),
-            object: nil
-        )
-    }
-    
-    private func setupDistributedNotifications() {
-        let dnc = DistributedNotificationCenter.default()
-        
-        // Apple Music
-        dnc.addObserver(
-            self,
-            selector: #selector(handleAppleMusicNotification(_:)),
-            name: NSNotification.Name("com.apple.Music.playerInfo"),
-            object: nil
-        )
-        
-        // Spotify
-        dnc.addObserver(
-            self,
-            selector: #selector(handleSpotifyNotification(_:)),
-            name: NSNotification.Name("com.spotify.client.PlaybackStateChanged"),
-            object: nil
-        )
-    }
-    
-    @objc private func handleMediaRemoteNotification(_ note: Notification) {
-        checkCurrentState()
-    }
-    
-    @objc private func handleAppleMusicNotification(_ note: Notification) {
-        guard let userInfo = note.userInfo else { return }
-        let stateStr = userInfo["Player State"] as? String ?? ""
-        let title = userInfo["Name"] as? String
-        let state: PlaybackState = (stateStr.lowercased() == "playing") ? .playing : .paused
-        updateState(newState: state, app: "com.apple.Music", track: title)
-    }
-    
-    @objc private func handleSpotifyNotification(_ note: Notification) {
-        guard let userInfo = note.userInfo else { return }
-        let stateStr = userInfo["Player State"] as? String ?? ""
-        let title = userInfo["Name"] as? String
-        let state: PlaybackState = (stateStr.lowercased() == "playing") ? .playing : .paused
-        updateState(newState: state, app: "com.spotify.client", track: title)
     }
     
     public func checkCurrentState() {
-        if let mrGetState = mrGetState {
-            mrGetState(DispatchQueue.main) { [weak self] rawState in
-                // 1: Playing, 2: Paused, 3: Stopped, 4: Interrupted
-                let state: PlaybackState
-                switch rawState {
-                case 1: state = .playing
-                case 2: state = .paused
-                case 3: state = .stopped
-                default: state = .idle
-                }
-                self?.updateState(newState: state, app: self?.currentApp ?? "system", track: self?.currentTrack)
-            }
+        guard let script = compiledScript else { return }
+        
+        var error: NSDictionary?
+        let result = script.executeAndReturnError(&error)
+        let output = result.stringValue ?? "Nothing"
+        
+        if output.hasPrefix("Playing:") {
+            let parts = output.components(separatedBy: ":")
+            let app = parts.count > 1 ? parts[1] : "Media"
+            let title = parts.count > 2 ? parts[2] : ""
+            updateState(newState: .playing, app: app, track: title)
+        } else if output.hasPrefix("Paused:") {
+            let parts = output.components(separatedBy: ":")
+            let app = parts.count > 1 ? parts[1] : "Media"
+            let title = parts.count > 2 ? parts[2] : ""
+            updateState(newState: .paused, app: app, track: title)
+        } else {
+            updateState(newState: .idle, app: nil, track: nil)
         }
     }
     
@@ -142,7 +115,8 @@ public final class MediaRemoteObserver: NSObject {
         currentApp = app
         currentTrack = track
         
-        print("[MR] Playback changed: \(oldState.rawValue) -> \(newState.rawValue) (\(app ?? "unknown"))")
+        print("[MR] Playback changed: \(oldState.rawValue) -> \(newState.rawValue) (\(app ?? "unknown")) [\(track ?? "No Title")]")
+        fflush(stdout)
         delegate?.playbackStateDidChange(state: newState, appBundleId: app, title: track)
     }
 }

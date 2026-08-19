@@ -40,7 +40,7 @@ public final class MeshNetworkManager: NSObject {
     public weak var delegate: MeshNetworkDelegate?
     
     private var listenSocket: Int32 = -1
-    private var isListening = false
+    private var readSource: DispatchSourceRead?
     private let queue = DispatchQueue(label: "com.audiohandoff.mesh", qos: .userInitiated)
     
     public let localDeviceId: String
@@ -59,7 +59,8 @@ public final class MeshNetworkManager: NSObject {
     }
     
     public func stop() {
-        isListening = false
+        readSource?.cancel()
+        readSource = nil
         if listenSocket >= 0 {
             Darwin.close(listenSocket)
             listenSocket = -1
@@ -67,19 +68,21 @@ public final class MeshNetworkManager: NSObject {
     }
     
     private func setupSocket() {
-        listenSocket = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        guard listenSocket >= 0 else {
+        stop()
+        
+        let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard sock >= 0 else {
             print("[Mesh] Failed to create socket: \(errno)")
+            fflush(stdout)
             return
         }
         
         var reuse: Int32 = 1
-        Darwin.setsockopt(listenSocket, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        Darwin.setsockopt(listenSocket, SOL_SOCKET, SO_REUSEPORT, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        Darwin.setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+        Darwin.setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, &reuse, socklen_t(MemoryLayout<Int32>.size))
         
         var broadcast: Int32 = 1
-        Darwin.setsockopt(listenSocket, SOL_SOCKET, SO_REUSEPORT, &broadcast, socklen_t(MemoryLayout<Int32>.size))
-        Darwin.setsockopt(listenSocket, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
+        Darwin.setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
         
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -89,54 +92,64 @@ public final class MeshNetworkManager: NSObject {
         
         let bindResult = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(listenSocket, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                Darwin.bind(sock, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
         
         guard bindResult == 0 else {
             print("[Mesh] Failed to bind socket on port \(MeshNetworkManager.port): \(errno)")
-            Darwin.close(listenSocket)
-            listenSocket = -1
+            fflush(stdout)
+            Darwin.close(sock)
             return
         }
         
-        isListening = true
-        print("[Mesh] Listening for AudioHandoff packets on UDP :\(MeshNetworkManager.port)")
+        listenSocket = sock
         
-        receiveLoop()
+        let source = DispatchSource.makeReadSource(fileDescriptor: sock, queue: queue)
+        source.setEventHandler { [weak self] in
+            self?.readIncomingPacket()
+        }
+        source.resume()
+        readSource = source
+        
+        print("[Mesh] DispatchSource UDP listener active on port \(MeshNetworkManager.port)")
+        fflush(stdout)
     }
     
-    private func receiveLoop() {
+    private func readIncomingPacket() {
+        guard listenSocket >= 0 else { return }
+        
         var buffer = [UInt8](repeating: 0, count: 65535)
         var clientAddr = sockaddr_in()
         var addrLen = socklen_t(MemoryLayout<sockaddr_in>.size)
         
-        while isListening {
-            let bytesRead = withUnsafeMutablePointer(to: &clientAddr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    Darwin.recvfrom(listenSocket, &buffer, buffer.count, 0, $0, &addrLen)
-                }
+        let bytesRead = withUnsafeMutablePointer(to: &clientAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.recvfrom(listenSocket, &buffer, buffer.count, 0, $0, &addrLen)
+            }
+        }
+        
+        guard bytesRead > 0 else { return }
+        
+        let data = Data(buffer[0..<bytesRead])
+        let ipStr = String(cString: inet_ntoa(clientAddr.sin_addr))
+        
+        do {
+            let msg = try JSONDecoder().decode(HandoffMessage.self, from: data)
+            
+            // Ignore our own looped back messages
+            if msg.sender.id == localDeviceId {
+                return
             }
             
-            guard bytesRead > 0 else { continue }
+            print("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
+            fflush(stdout)
             
-            let data = Data(buffer[0..<bytesRead])
-            let ipStr = String(cString: inet_ntoa(clientAddr.sin_addr))
-            
-            do {
-                let msg = try JSONDecoder().decode(HandoffMessage.self, from: data)
-                
-                // Ignore our own looped back messages
-                if msg.sender.id == localDeviceId {
-                    continue
-                }
-                
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.didReceiveHandoffMessage(msg, fromAddress: ipStr)
-                }
-            } catch {
-                // Ignore non-json packets
+            DispatchQueue.main.async { [weak self] in
+                self?.delegate?.didReceiveHandoffMessage(msg, fromAddress: ipStr)
             }
+        } catch {
+            // Ignore malformed
         }
     }
     
@@ -146,38 +159,37 @@ public final class MeshNetworkManager: NSObject {
             type: type,
             msg_id: UUID().uuidString,
             timestamp: Date().timeIntervalSince1970,
-            sender: HandoffSender(
-                id: localDeviceId,
-                name: localDeviceName,
-                platform: "macos"
-            ),
-            target_bt: HandoffTargetBT(
-                name: targetHeadphone,
-                address: targetAddress
-            ),
+            sender: HandoffSender(id: localDeviceId, name: localDeviceName, platform: "macos"),
+            target_bt: HandoffTargetBT(name: targetHeadphone, address: targetAddress),
             payload: payload
         )
         
         guard let data = try? JSONEncoder().encode(msg) else { return }
         
-        queue.async { [weak self] in
-            guard let self = self, self.listenSocket >= 0 else { return }
+        queue.async {
+            let sock = Darwin.socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            guard sock >= 0 else { return }
             
-            var destAddr = sockaddr_in()
-            destAddr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            destAddr.sin_family = sa_family_t(AF_INET)
-            destAddr.sin_port = MeshNetworkManager.port.bigEndian
-            destAddr.sin_addr.s_addr = inet_addr("255.255.255.255")
+            var broadcast: Int32 = 1
+            Darwin.setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
             
-            data.withUnsafeBytes { rawBuffer in
-                guard let baseAddr = rawBuffer.baseAddress else { return }
-                withUnsafePointer(to: &destAddr) {
+            var dest = sockaddr_in()
+            dest.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            dest.sin_family = sa_family_t(AF_INET)
+            dest.sin_port = MeshNetworkManager.port.bigEndian
+            dest.sin_addr.s_addr = INADDR_BROADCAST.bigEndian
+            
+            _ = data.withUnsafeBytes { ptr in
+                withUnsafePointer(to: &dest) {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        _ = Darwin.sendto(self.listenSocket, baseAddr, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                     }
                 }
             }
-            print("[Mesh] Broadcasted \(type) -> 255.255.255.255:\(MeshNetworkManager.port)")
+            Darwin.close(sock)
+            
+            print("[Mesh] Broadcasted \(type) for target \(targetHeadphone ?? "all")")
+            fflush(stdout)
         }
     }
 }

@@ -3,6 +3,24 @@
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 #define ROOTLESS_PREFS_PATH @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 
+static void AHLog(NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    NSString *msg = [[NSString alloc] initWithFormat:format arguments:args];
+    va_end(args);
+    
+    NSLog(@"[AudioHandoff] %@", msg);
+    NSString *logLine = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff.log"];
+    if (!handle) {
+        [@"" writeToFile:@"/tmp/audiohandoff.log" atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff.log"];
+    }
+    [handle seekToEndOfFile];
+    [handle writeData:[logLine dataUsingEncoding:NSUTF8StringEncoding]];
+    [handle closeFile];
+}
+
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
@@ -49,7 +67,7 @@
     [self loadPreferences];
     [AHMeshManager sharedInstance].delegate = self;
     [[AHMeshManager sharedInstance] startListening];
-    NSLog(@"[AudioHandoff:Coordinator] Started on iOS. Managed: %@", _managedHeadphones);
+    AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
 }
 
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
@@ -59,7 +77,7 @@
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
 
     if (isPlaying) {
-        NSLog(@"[AudioHandoff:Coordinator] iOS Playback Started (app: %@). Connected: %@", app, connectedDev.name ?: @"None");
+        AHLog(@"iOS Playback Started (app: %@). Connected: %@", app, connectedDev.name ?: @"None");
         if (!connectedDev && !_isConnecting) {
             // Broadcast audio request to mesh for all managed headphones
             for (NSString *target in _managedHeadphones) {
@@ -87,7 +105,7 @@
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), _pendingConnectBlock);
         }
     } else {
-        NSLog(@"[AudioHandoff:Coordinator] iOS Playback Paused/Stopped");
+        AHLog(@"iOS Playback Paused/Stopped");
         if (_pendingConnectBlock) {
             dispatch_block_cancel(_pendingConnectBlock);
             _pendingConnectBlock = nil;
@@ -103,14 +121,14 @@
     _isConnecting = YES;
     NSTimeInterval startTs = [[NSDate date] timeIntervalSince1970];
     NSString *target = _managedHeadphones.firstObject;
-    NSLog(@"[AudioHandoff:Coordinator] Connecting to %@ (reason: %@)...", target, reason);
+    AHLog(@"Connecting to %@ (reason: %@)...", target, reason);
 
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
 
     NSTimeInterval elapsedMs = ([[NSDate date] timeIntervalSince1970] - startTs) * 1000.0;
     if (success) {
-        NSLog(@"[AudioHandoff:Coordinator] Successfully initiated connect in %.0fms", elapsedMs);
+        AHLog(@"Successfully initiated connect in %.0fms", elapsedMs);
         [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
                                       targetHeadphone:target
                                         targetAddress:target
@@ -131,14 +149,16 @@
     NSString *senderName = sender[@"name"] ?: @"Remote";
 
     if ([type isEqualToString:@"REQUEST_AUDIO"]) {
-        NSString *reqTarget = message[@"target_bt"][@"address"] ?: message[@"target_bt"][@"name"];
-        NSArray *checkList = reqTarget.length > 0 ? @[reqTarget] : _managedHeadphones;
+        NSString *addr = message[@"target_bt"][@"address"];
+        NSString *name = message[@"target_bt"][@"name"];
+        NSString *reqTarget = (addr.length > 0) ? addr : ((name.length > 0) ? name : nil);
+        NSArray *checkList = reqTarget ? @[reqTarget] : _managedHeadphones;
         AHBluetoothDevice *activeDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList];
 
         if (activeDev) {
             // If iOS is currently actively playing media, DO NOT yield!
             if (_isCurrentlyPlaying) {
-                NSLog(@"[AudioHandoff:Coordinator] Remote '%@' requested audio, but iOS is actively PLAYING. Denying takeover.", senderName);
+                AHLog(@"Remote '%@' requested audio, but iOS is actively PLAYING. Denying takeover.", senderName);
                 [[AHMeshManager sharedInstance] broadcastType:@"AUDIO_IN_USE"
                                               targetHeadphone:activeDev.name
                                                 targetAddress:activeDev.address
@@ -149,7 +169,7 @@
                 return;
             }
 
-            NSLog(@"[AudioHandoff:Coordinator] Remote node '%@' requested audio (iOS is paused/idle). Disconnecting %@ on iOS...", senderName, activeDev.name);
+            AHLog(@"Remote node '%@' requested audio (iOS is paused/idle). Disconnecting %@ on iOS...", senderName, activeDev.name);
             BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:activeDev.name orAddress:activeDev.address];
 
             [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"

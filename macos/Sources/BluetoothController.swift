@@ -67,17 +67,12 @@ public final class BluetoothController: NSObject {
         
         print("[BT] Connecting to \(dev.nameOrAddress ?? target) (\(dev.addressString ?? "")) ...")
         DispatchQueue.global(qos: .userInitiated).async {
-            // Open baseband connection
             let status = dev.openConnection()
-            let success = (status == kIOReturnSuccess)
-            
-            // Give audio profiles a moment to negotiate
-            if success {
-                Thread.sleep(forTimeInterval: 0.5)
-            }
+            Thread.sleep(forTimeInterval: 1.5)
+            let success = dev.isConnected() || (status == kIOReturnSuccess)
             
             DispatchQueue.main.async {
-                print("[BT] Connect result for \(target): \(success) (code: \(status))")
+                print("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
                 completion?(success)
             }
         }
@@ -99,8 +94,12 @@ public final class BluetoothController: NSObject {
         
         print("[BT] Disconnecting from \(dev.nameOrAddress ?? target) ...")
         DispatchQueue.global(qos: .userInitiated).async {
-            let status = dev.closeConnection()
-            let success = (status == kIOReturnSuccess)
+            _ = dev.closeConnection()
+            if dev.responds(to: NSSelectorFromString("disconnect")) {
+                dev.perform(NSSelectorFromString("disconnect"))
+            }
+            Thread.sleep(forTimeInterval: 0.8)
+            let success = !dev.isConnected()
             
             DispatchQueue.main.async {
                 print("[BT] Disconnect result for \(target): \(success)")
@@ -109,26 +108,37 @@ public final class BluetoothController: NSObject {
         }
     }
     
-    private func findDevice(target: String) -> IOBluetoothDevice? {
-        guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else {
-            return nil
-        }
-        let cleanTarget = target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    /// Finds a paired device by address or friendly name
+    public func findDevice(target: String) -> IOBluetoothDevice? {
+        guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
         
-        // Match by address first (e.g. "cc:98:8b:f4:97:ba" or "cc-98-8b-f4-97-ba")
+        let cleanTarget = target.lowercased()
+            .replacingOccurrences(of: ":", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            
+        // 1. Match by address
         if let match = list.first(where: {
-            let addr = ($0.addressString ?? "").lowercased().replacingOccurrences(of: "-", with: ":")
-            let targetNorm = cleanTarget.replacingOccurrences(of: "-", with: ":")
-            return addr == targetNorm
+            let cleanAddr = ($0.addressString ?? "").lowercased()
+                .replacingOccurrences(of: ":", with: "")
+                .replacingOccurrences(of: "-", with: "")
+            return cleanAddr == cleanTarget
         }) {
             return match
         }
         
-        // Match by exact or partial name
-        if let match = list.first(where: { ($0.nameOrAddress ?? "").lowercased() == cleanTarget }) {
+        // 2. Match by exact name
+        if let match = list.first(where: {
+            let cleanName = ($0.name ?? $0.nameOrAddress ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleanName == cleanTarget
+        }) {
             return match
         }
         
-        return list.first(where: { ($0.nameOrAddress ?? "").lowercased().contains(cleanTarget) })
+        // 3. Match by prefix / containment
+        return list.first(where: {
+            let cleanName = ($0.name ?? $0.nameOrAddress ?? "").lowercased()
+            return cleanName.contains(cleanTarget)
+        })
     }
 }
