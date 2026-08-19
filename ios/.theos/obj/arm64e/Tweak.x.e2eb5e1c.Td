@@ -1,5 +1,5 @@
-/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64/Tweak.x.44a8c5c5.o: \
-  /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64/Tweak.x.m \
+/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64e/Tweak.x.e2eb5e1c.o: \
+  /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64e/Tweak.x.m \
   /opt/theos/Prefix.pch \
   /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/AHCoordinator.h \
   /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/AHMeshManager.h \

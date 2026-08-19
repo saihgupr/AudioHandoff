@@ -42,7 +42,10 @@
 @implementation AHPRootListController
 
 - (NSString *)prefsFilePath {
-    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/var/jb"]) {
+    if ([[NSFileManager defaultManager] fileExistsAtPath:PREFS_PATH]) {
+        return PREFS_PATH;
+    }
+    if ([[NSFileManager defaultManager] fileExistsAtPath:ROOTLESS_PREFS_PATH]) {
         return ROOTLESS_PREFS_PATH;
     }
     return PREFS_PATH;

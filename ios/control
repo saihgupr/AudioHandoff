@@ -2,7 +2,7 @@ Package: com.saihgupr.audiohandoff
 Name: AudioHandoff
 Depends: mobilesubstrate (>= 0.9.5000)
 Version: 1.0.0
-Architecture: iphoneos-arm64
+Architecture: iphoneos-arm
 Description: Automatic Bluetooth headphone switching across iOS, macOS, and Android.
 Maintainer: saihgupr
 Author: saihgupr

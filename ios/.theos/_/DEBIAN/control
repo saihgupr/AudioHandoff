@@ -5,6 +5,6 @@ Description: Automatic Bluetooth headphone switching across iOS, macOS, and Andr
 Maintainer: saihgupr
 Author: saihgupr
 Section: Tweaks
-Architecture: iphoneos-arm64
+Architecture: iphoneos-arm
 Version: 1.0.0
-Installed-Size: 380
+Installed-Size: 376

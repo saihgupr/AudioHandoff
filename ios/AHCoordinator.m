@@ -22,109 +22,6 @@ static void AHLog(NSString *format, ...) {
     [handle closeFile];
 }
 
-@interface AHBannerHUD : NSObject
-+ (void)showBannerWithText:(NSString *)text;
-@end
-
-@implementation AHBannerHUD
-
-static UIWindow *sBannerWindow = nil;
-static UILabel *sBannerLabel = nil;
-static dispatch_block_t sDismissBlock = nil;
-static NSString *sLastBannerText = nil;
-static NSTimeInterval sLastBannerTime = 0;
-
-+ (void)showBannerWithText:(NSString *)text {
-    if (!text.length) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-        if ([text isEqualToString:sLastBannerText] && (now - sLastBannerTime) < 2.0) {
-            return; // Debounce duplicate banner within 2.0 seconds
-        }
-        sLastBannerText = [text copy];
-        sLastBannerTime = now;
-
-        if (sDismissBlock) {
-            dispatch_block_cancel(sDismissBlock);
-            sDismissBlock = nil;
-        }
-
-        if (!sBannerWindow) {
-            if (@available(iOS 13.0, *)) {
-                UIWindowScene *scene = nil;
-                for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
-                    if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
-                        scene = (UIWindowScene *)s;
-                        break;
-                    }
-                }
-                if (scene) {
-                    sBannerWindow = [[UIWindow alloc] initWithWindowScene:scene];
-                } else {
-                    sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-                }
-            } else {
-                sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-            }
-
-            sBannerWindow.windowLevel = UIWindowLevelAlert + 100.0;
-            sBannerWindow.userInteractionEnabled = NO;
-            sBannerWindow.backgroundColor = [UIColor clearColor];
-
-            UIViewController *vc = [[UIViewController alloc] init];
-            vc.view.backgroundColor = [UIColor clearColor];
-            sBannerWindow.rootViewController = vc;
-
-            CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-            UIView *pillView = [[UIView alloc] initWithFrame:CGRectMake((screenWidth - 340) / 2.0, 52, 340, 48)];
-            pillView.tag = 999;
-            pillView.backgroundColor = [UIColor colorWithRed:0.12 green:0.12 blue:0.14 alpha:0.95];
-            pillView.layer.cornerRadius = 24;
-            pillView.layer.masksToBounds = YES;
-            pillView.layer.borderWidth = 1.0;
-            pillView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.8].CGColor;
-            pillView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-
-            UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectInset(pillView.bounds, 14, 4)];
-            lbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-            lbl.textColor = [UIColor whiteColor];
-            lbl.textAlignment = NSTextAlignmentCenter;
-            lbl.numberOfLines = 2;
-            lbl.adjustsFontSizeToFitWidth = YES;
-            [pillView addSubview:lbl];
-            sBannerLabel = lbl;
-
-            [vc.view addSubview:pillView];
-        }
-
-        sBannerLabel.text = text;
-        sBannerWindow.hidden = NO;
-        sBannerWindow.alpha = 0.0;
-
-        UIView *pill = [sBannerWindow.rootViewController.view viewWithTag:999];
-        pill.transform = CGAffineTransformMakeTranslation(0, -35);
-
-        [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-            sBannerWindow.alpha = 1.0;
-            pill.transform = CGAffineTransformIdentity;
-        } completion:nil];
-
-        sDismissBlock = dispatch_block_create(0, ^{
-            [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
-                sBannerWindow.alpha = 0.0;
-                pill.transform = CGAffineTransformMakeTranslation(0, -35);
-            } completion:^(BOOL finished) {
-                if (finished && sBannerWindow.alpha == 0.0) {
-                    sBannerWindow.hidden = YES;
-                }
-            }];
-        });
-
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), sDismissBlock);
-    });
-}
-@end
-
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
@@ -155,9 +52,7 @@ static NSTimeInterval sLastBannerTime = 0;
 }
 
 - (void)showDebugBanner:(NSString *)text {
-    if (_showDebugNotifications) {
-        [AHBannerHUD showBannerWithText:text];
-    }
+    AHLog(@"[Status] %@", text);
 }
 
 - (void)loadPreferences {

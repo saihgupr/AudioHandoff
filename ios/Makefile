@@ -16,8 +16,6 @@ TWEAK_NAME = AudioHandoff
 AudioHandoff_FILES = Tweak.x AHBluetoothManager.m AHMeshManager.m AHCoordinator.m
 AudioHandoff_CFLAGS = -fobjc-arc -Wno-unused-function -Wno-unused-variable
 AudioHandoff_FRAMEWORKS = UIKit Foundation CoreFoundation AudioToolbox AVFoundation
-AudioHandoff_PRIVATE_FRAMEWORKS = MediaRemote BluetoothManager
-AudioHandoff_LDFLAGS += -F/opt/theos/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

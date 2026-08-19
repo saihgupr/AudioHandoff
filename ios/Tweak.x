@@ -3,21 +3,17 @@
 #import <dlfcn.h>
 #import "AHCoordinator.h"
 
-// Private MediaRemote APIs
-extern void MRMediaRemoteRegisterForNowPlayingNotifications(dispatch_queue_t queue);
-extern void MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_queue_t queue, void (^completion)(Boolean isPlaying));
-extern void MRMediaRemoteGetNowPlayingApplicationPlaybackState(dispatch_queue_t queue, void (^completion)(unsigned int state));
-extern void MRMediaRemoteGetNowPlayingInfo(dispatch_queue_t queue, void (^completion)(CFDictionaryRef information));
-extern void MRMediaRemoteGetNowPlayingClient(dispatch_queue_t queue, void (^completion)(void *clientObj));
-extern CFStringRef MRNowPlayingClientGetBundleIdentifier(void *clientObj);
+typedef void (*MRRegisterFunc)(dispatch_queue_t);
+typedef void (*MRIsPlayingFunc)(dispatch_queue_t, void (^)(Boolean));
 
-extern CFStringRef kMRMediaRemoteNowPlayingInfoTitle;
-extern CFStringRef kMRMediaRemoteNowPlayingInfoPlaybackRate;
+static MRIsPlayingFunc sMRGetIsPlaying = NULL;
 
 static void checkPlaybackStateAndNotify() {
-    MRMediaRemoteGetNowPlayingApplicationIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:(BOOL)isPlayingNow app:@"Media"];
-    });
+    if (sMRGetIsPlaying) {
+        sMRGetIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:(BOOL)isPlayingNow app:@"Media"];
+        });
+    }
 }
 
 static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -30,11 +26,25 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
 
 %ctor {
     @autoreleasepool {
-        NSLog(@"[AudioHandoff] SpringBoard tweak loaded.");
+        NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier];
+        NSString *procName = [[NSProcessInfo processInfo] processName];
+        
+        BOOL isSB = [bundleId.lowercaseString isEqualToString:@"com.apple.springboard"] ||
+                    [procName isEqualToString:@"SpringBoard"];
+        if (!isSB) {
+            return;
+        }
+        
+        NSLog(@"[AudioHandoff] SpringBoard tweak loaded in %@", procName);
         
         void *mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
         if (mrHandle) {
-            MRMediaRemoteRegisterForNowPlayingNotifications(dispatch_get_main_queue());
+            MRRegisterFunc regFunc = (MRRegisterFunc)dlsym(mrHandle, "MRMediaRemoteRegisterForNowPlayingNotifications");
+            sMRGetIsPlaying = (MRIsPlayingFunc)dlsym(mrHandle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
+            
+            if (regFunc) {
+                regFunc(dispatch_get_main_queue());
+            }
             
             CFNotificationCenterAddObserver(
                 CFNotificationCenterGetDarwinNotifyCenter(),
@@ -75,3 +85,4 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
         });
     }
 }
+

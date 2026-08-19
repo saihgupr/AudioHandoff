@@ -2,102 +2,90 @@
 triple:          'arm64-apple-darwin'
 binary-path:     '/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64/AudioHandoff.dylib'
 relocations:
-  - { offset: 0x1E, size: 0x8, addend: 0x0, symName: __logosLocalCtor_5c1794ff, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0xE0 }
-  - { offset: 0xB1, size: 0x8, addend: 0x0, symName: __logosLocalCtor_5c1794ff, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0xE0 }
-  - { offset: 0x3F4, size: 0x8, addend: 0x0, symName: _onDarwinPlaybackNotification, symObjAddr: 0xE0, symBinAddr: 0x40E0, symSize: 0x14 }
-  - { offset: 0x444, size: 0x8, addend: 0x0, symName: _onDarwinPlaybackNotification, symObjAddr: 0xE0, symBinAddr: 0x40E0, symSize: 0x14 }
-  - { offset: 0x458, size: 0x8, addend: 0x0, symName: _onDarwinPrefsNotification, symObjAddr: 0xF4, symBinAddr: 0x40F4, symSize: 0x38 }
-  - { offset: 0x4EE, size: 0x8, addend: 0x0, symName: _onDarwinPrefsNotification, symObjAddr: 0xF4, symBinAddr: 0x40F4, symSize: 0x38 }
-  - { offset: 0x53B, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_5c1794ff_block_invoke, symObjAddr: 0x12C, symBinAddr: 0x412C, symSize: 0x60 }
-  - { offset: 0x560, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_5c1794ff_block_invoke_2, symObjAddr: 0x18C, symBinAddr: 0x418C, symSize: 0x14 }
-  - { offset: 0x593, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_5c1794ff_block_invoke_2, symObjAddr: 0x18C, symBinAddr: 0x418C, symSize: 0x14 }
-  - { offset: 0x5A7, size: 0x8, addend: 0x0, symName: ___checkPlaybackStateAndNotify_block_invoke, symObjAddr: 0x1A0, symBinAddr: 0x41A0, symSize: 0x4C }
-  - { offset: 0x5B1, size: 0x8, addend: 0x0, symName: ___checkPlaybackStateAndNotify_block_invoke, symObjAddr: 0x1A0, symBinAddr: 0x41A0, symSize: 0x4C }
-  - { offset: 0x7D7, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice name]', symObjAddr: 0x0, symBinAddr: 0x41EC, symSize: 0x8 }
-  - { offset: 0x7E4, size: 0x8, addend: 0x0, symName: '+[AHBluetoothManager sharedInstance]', symObjAddr: 0x60, symBinAddr: 0x424C, symSize: 0x74 }
-  - { offset: 0x80D, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0x4DE0, symBinAddr: 0x11020, symSize: 0x0 }
-  - { offset: 0x822, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0x4DE8, symBinAddr: 0x11028, symSize: 0x0 }
-  - { offset: 0x9B0, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice name]', symObjAddr: 0x0, symBinAddr: 0x41EC, symSize: 0x8 }
-  - { offset: 0x9E4, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setName:]', symObjAddr: 0x8, symBinAddr: 0x41F4, symSize: 0x8 }
-  - { offset: 0xA1F, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice address]', symObjAddr: 0x10, symBinAddr: 0x41FC, symSize: 0x8 }
-  - { offset: 0xA53, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setAddress:]', symObjAddr: 0x18, symBinAddr: 0x4204, symSize: 0x8 }
-  - { offset: 0xA8E, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice connected]', symObjAddr: 0x20, symBinAddr: 0x420C, symSize: 0x8 }
-  - { offset: 0xAC2, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setConnected:]', symObjAddr: 0x28, symBinAddr: 0x4214, symSize: 0x8 }
-  - { offset: 0xAF9, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice .cxx_destruct]', symObjAddr: 0x30, symBinAddr: 0x421C, symSize: 0x30 }
-  - { offset: 0xBD2, size: 0x8, addend: 0x0, symName: '___36+[AHBluetoothManager sharedInstance]_block_invoke', symObjAddr: 0xD4, symBinAddr: 0x42C0, symSize: 0x28 }
-  - { offset: 0xBF7, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager init]', symObjAddr: 0xFC, symBinAddr: 0x42E8, symSize: 0x50 }
-  - { offset: 0xC2B, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager loadBluetoothManager]', symObjAddr: 0x14C, symBinAddr: 0x4338, symSize: 0x64 }
-  - { offset: 0xCD9, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager findRawDeviceNamed:orAddress:]', symObjAddr: 0x1B0, symBinAddr: 0x439C, symSize: 0x430 }
-  - { offset: 0xD82, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager findDeviceNamed:orAddress:]', symObjAddr: 0x5E0, symBinAddr: 0x47CC, symSize: 0xD4 }
-  - { offset: 0xDF2, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager pairedDevices]', symObjAddr: 0x6B4, symBinAddr: 0x48A0, symSize: 0x1E4 }
-  - { offset: 0xE5F, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager isConnectedToDeviceNamed:orAddress:]', symObjAddr: 0x898, symBinAddr: 0x4A84, symSize: 0x4C }
-  - { offset: 0xEC0, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager anyConnectedDeviceInList:]', symObjAddr: 0x8E4, symBinAddr: 0x4AD0, symSize: 0x4D8 }
-  - { offset: 0xF84, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager connectToDeviceNamed:orAddress:]', symObjAddr: 0xDBC, symBinAddr: 0x4FA8, symSize: 0x184 }
-  - { offset: 0x1052, size: 0x8, addend: 0x0, symName: '___53-[AHBluetoothManager connectToDeviceNamed:orAddress:]_block_invoke', symObjAddr: 0xF40, symBinAddr: 0x512C, symSize: 0x8 }
-  - { offset: 0x1077, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32s, symObjAddr: 0xF48, symBinAddr: 0x5134, symSize: 0x8 }
-  - { offset: 0x109B, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32s, symObjAddr: 0xF50, symBinAddr: 0x513C, symSize: 0x8 }
-  - { offset: 0x10B8, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager disconnectDeviceNamed:orAddress:]', symObjAddr: 0xF58, symBinAddr: 0x5144, symSize: 0x210 }
-  - { offset: 0x1170, size: 0x8, addend: 0x0, symName: '___54-[AHBluetoothManager disconnectDeviceNamed:orAddress:]_block_invoke', symObjAddr: 0x1168, symBinAddr: 0x5354, symSize: 0x8 }
-  - { offset: 0x1195, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager .cxx_destruct]', symObjAddr: 0x1170, symBinAddr: 0x535C, symSize: 0xC }
-  - { offset: 0x13D9, size: 0x8, addend: 0x0, symName: '+[AHMeshManager sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x5368, symSize: 0x74 }
-  - { offset: 0x13E6, size: 0x8, addend: 0x0, symName: '+[AHMeshManager sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x5368, symSize: 0x74 }
-  - { offset: 0x140F, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0x5580, symBinAddr: 0x11030, symSize: 0x0 }
-  - { offset: 0x1424, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0x5588, symBinAddr: 0x11038, symSize: 0x0 }
-  - { offset: 0x17FE, size: 0x8, addend: 0x0, symName: '___31+[AHMeshManager sharedInstance]_block_invoke', symObjAddr: 0x74, symBinAddr: 0x53DC, symSize: 0x28 }
-  - { offset: 0x1823, size: 0x8, addend: 0x0, symName: '-[AHMeshManager init]', symObjAddr: 0x9C, symBinAddr: 0x5404, symSize: 0x168 }
-  - { offset: 0x18AA, size: 0x8, addend: 0x0, symName: '-[AHMeshManager startListening]', symObjAddr: 0x204, symBinAddr: 0x556C, symSize: 0x58 }
-  - { offset: 0x1900, size: 0x8, addend: 0x0, symName: '___31-[AHMeshManager startListening]_block_invoke', symObjAddr: 0x25C, symBinAddr: 0x55C4, symSize: 0x8 }
-  - { offset: 0x1925, size: 0x8, addend: 0x0, symName: '-[AHMeshManager stopListening]', symObjAddr: 0x274, symBinAddr: 0x55CC, symSize: 0x34 }
-  - { offset: 0x1978, size: 0x8, addend: 0x0, symName: '-[AHMeshManager setupSocket]', symObjAddr: 0x2A8, symBinAddr: 0x5600, symSize: 0x144 }
-  - { offset: 0x1B73, size: 0x8, addend: 0x0, symName: '-[AHMeshManager receiveLoop]', symObjAddr: 0x3EC, symBinAddr: 0x5744, symSize: 0x2A4 }
-  - { offset: 0x1D0C, size: 0x8, addend: 0x0, symName: '___28-[AHMeshManager receiveLoop]_block_invoke', symObjAddr: 0x690, symBinAddr: 0x59E8, symSize: 0x3C }
-  - { offset: 0x1D31, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32s40s48s, symObjAddr: 0x6CC, symBinAddr: 0x5A24, symSize: 0x30 }
-  - { offset: 0x1D57, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32s40s48s, symObjAddr: 0x6FC, symBinAddr: 0x5A54, symSize: 0x30 }
-  - { offset: 0x1E98, size: 0x8, addend: 0x0, symName: '-[AHMeshManager broadcastType:targetHeadphone:targetAddress:payload:]', symObjAddr: 0x72C, symBinAddr: 0x5A84, symSize: 0x560 }
-  - { offset: 0x208A, size: 0x8, addend: 0x0, symName: '___69-[AHMeshManager broadcastType:targetHeadphone:targetAddress:payload:]_block_invoke', symObjAddr: 0xC8C, symBinAddr: 0x5FE4, symSize: 0x1C4 }
-  - { offset: 0x2209, size: 0x8, addend: 0x0, symName: '-[AHMeshManager delegate]', symObjAddr: 0xE50, symBinAddr: 0x61A8, symSize: 0x18 }
-  - { offset: 0x223D, size: 0x8, addend: 0x0, symName: '-[AHMeshManager setDelegate:]', symObjAddr: 0xE68, symBinAddr: 0x61C0, symSize: 0xC }
-  - { offset: 0x227A, size: 0x8, addend: 0x0, symName: '-[AHMeshManager deviceId]', symObjAddr: 0xE74, symBinAddr: 0x61CC, symSize: 0x8 }
-  - { offset: 0x22AE, size: 0x8, addend: 0x0, symName: '-[AHMeshManager deviceName]', symObjAddr: 0xE7C, symBinAddr: 0x61D4, symSize: 0x8 }
-  - { offset: 0x22E2, size: 0x8, addend: 0x0, symName: '-[AHMeshManager .cxx_destruct]', symObjAddr: 0xE84, symBinAddr: 0x61DC, symSize: 0x68 }
-  - { offset: 0x2686, size: 0x8, addend: 0x0, symName: '+[AHBannerHUD showBannerWithText:]', symObjAddr: 0x0, symBinAddr: 0x6244, symSize: 0x8C }
-  - { offset: 0x269F, size: 0x8, addend: 0x0, symName: _sBannerWindow, symObjAddr: 0xF830, symBinAddr: 0x11040, symSize: 0x0 }
-  - { offset: 0x44EB, size: 0x8, addend: 0x0, symName: _sBannerLabel, symObjAddr: 0xF838, symBinAddr: 0x11048, symSize: 0x0 }
-  - { offset: 0x4BEF, size: 0x8, addend: 0x0, symName: _sDismissBlock, symObjAddr: 0xF840, symBinAddr: 0x11050, symSize: 0x0 }
-  - { offset: 0x4C70, size: 0x8, addend: 0x0, symName: _sLastBannerText, symObjAddr: 0xF848, symBinAddr: 0x11058, symSize: 0x0 }
-  - { offset: 0x4C79, size: 0x8, addend: 0x0, symName: '+[AHCoordinator sharedInstance]', symObjAddr: 0x950, symBinAddr: 0x6B84, symSize: 0x74 }
-  - { offset: 0x4CA2, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0xF858, symBinAddr: 0x11068, symSize: 0x0 }
-  - { offset: 0x4CB7, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0xF860, symBinAddr: 0x11070, symSize: 0x0 }
-  - { offset: 0x4DD2, size: 0x8, addend: 0x0, symName: _sLastBannerTime, symObjAddr: 0xF850, symBinAddr: 0x11060, symSize: 0x0 }
-  - { offset: 0x4E14, size: 0x8, addend: 0x0, symName: '+[AHBannerHUD showBannerWithText:]', symObjAddr: 0x0, symBinAddr: 0x6244, symSize: 0x8C }
-  - { offset: 0x4E85, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke', symObjAddr: 0x8C, symBinAddr: 0x62D0, symSize: 0x728 }
-  - { offset: 0x505E, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke_2', symObjAddr: 0x7B4, symBinAddr: 0x69F8, symSize: 0x58 }
-  - { offset: 0x5083, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke.10', symObjAddr: 0x81C, symBinAddr: 0x6A50, symSize: 0x8C }
-  - { offset: 0x50A8, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke_2.11', symObjAddr: 0x8A8, symBinAddr: 0x6ADC, symSize: 0x64 }
-  - { offset: 0x50E1, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke_3', symObjAddr: 0x90C, symBinAddr: 0x6B40, symSize: 0x44 }
-  - { offset: 0x514B, size: 0x8, addend: 0x0, symName: '___31+[AHCoordinator sharedInstance]_block_invoke', symObjAddr: 0x9C4, symBinAddr: 0x6BF8, symSize: 0x28 }
-  - { offset: 0x5170, size: 0x8, addend: 0x0, symName: '-[AHCoordinator init]', symObjAddr: 0x9EC, symBinAddr: 0x6C20, symSize: 0x70 }
-  - { offset: 0x51A4, size: 0x8, addend: 0x0, symName: '-[AHCoordinator showDebugBanner:]', symObjAddr: 0xA5C, symBinAddr: 0x6C90, symSize: 0x1C }
-  - { offset: 0x51E1, size: 0x8, addend: 0x0, symName: '-[AHCoordinator loadPreferences]', symObjAddr: 0xA78, symBinAddr: 0x6CAC, symSize: 0x26C }
-  - { offset: 0x522F, size: 0x8, addend: 0x0, symName: '-[AHCoordinator start]', symObjAddr: 0xCE4, symBinAddr: 0x6F18, symSize: 0xAC }
-  - { offset: 0x5282, size: 0x8, addend: 0x0, symName: _AHLog, symObjAddr: 0xD90, symBinAddr: 0x6FC4, symSize: 0x168 }
-  - { offset: 0x528C, size: 0x8, addend: 0x0, symName: _AHLog, symObjAddr: 0xD90, symBinAddr: 0x6FC4, symSize: 0x168 }
-  - { offset: 0x5309, size: 0x8, addend: 0x0, symName: '___22-[AHCoordinator start]_block_invoke', symObjAddr: 0xEF8, symBinAddr: 0x712C, symSize: 0x60 }
-  - { offset: 0x5331, size: 0x8, addend: 0x0, symName: '-[AHCoordinator handlePlaybackStateChanged:app:]', symObjAddr: 0xF58, symBinAddr: 0x718C, symSize: 0x2D8 }
-  - { offset: 0x533B, size: 0x8, addend: 0x0, symName: '-[AHCoordinator handlePlaybackStateChanged:app:]', symObjAddr: 0xF58, symBinAddr: 0x718C, symSize: 0x2D8 }
-  - { offset: 0x544C, size: 0x8, addend: 0x0, symName: '___48-[AHCoordinator handlePlaybackStateChanged:app:]_block_invoke', symObjAddr: 0x1230, symBinAddr: 0x7464, symSize: 0x34 }
-  - { offset: 0x5471, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32w, symObjAddr: 0x1264, symBinAddr: 0x7498, symSize: 0xC }
-  - { offset: 0x5497, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32w, symObjAddr: 0x1270, symBinAddr: 0x74A4, symSize: 0x8 }
-  - { offset: 0x54B4, size: 0x8, addend: 0x0, symName: '-[AHCoordinator performConnectionWithReason:]', symObjAddr: 0x1278, symBinAddr: 0x74AC, symSize: 0x1AC }
-  - { offset: 0x5534, size: 0x8, addend: 0x0, symName: '-[AHCoordinator performConnectionToTarget:reason:]', symObjAddr: 0x1424, symBinAddr: 0x7658, symSize: 0x2F8 }
-  - { offset: 0x55F3, size: 0x8, addend: 0x0, symName: '-[AHCoordinator didReceiveMeshMessage:fromIP:]', symObjAddr: 0x171C, symBinAddr: 0x7950, symSize: 0x688 }
-  - { offset: 0x5804, size: 0x8, addend: 0x0, symName: '___46-[AHCoordinator didReceiveMeshMessage:fromIP:]_block_invoke', symObjAddr: 0x1DA4, symBinAddr: 0x7FD8, symSize: 0x10C }
-  - { offset: 0x587F, size: 0x8, addend: 0x0, symName: '___46-[AHCoordinator didReceiveMeshMessage:fromIP:]_block_invoke_2', symObjAddr: 0x1EB0, symBinAddr: 0x80E4, symSize: 0x158 }
-  - { offset: 0x58A6, size: 0x8, addend: 0x0, symName: '-[AHCoordinator enabled]', symObjAddr: 0x2068, symBinAddr: 0x823C, symSize: 0x8 }
-  - { offset: 0x58DA, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setEnabled:]', symObjAddr: 0x2070, symBinAddr: 0x8244, symSize: 0x8 }
-  - { offset: 0x5911, size: 0x8, addend: 0x0, symName: '-[AHCoordinator showDebugNotifications]', symObjAddr: 0x2078, symBinAddr: 0x824C, symSize: 0x8 }
-  - { offset: 0x5945, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setShowDebugNotifications:]', symObjAddr: 0x2080, symBinAddr: 0x8254, symSize: 0x8 }
-  - { offset: 0x597C, size: 0x8, addend: 0x0, symName: '-[AHCoordinator managedHeadphones]', symObjAddr: 0x2088, symBinAddr: 0x825C, symSize: 0x8 }
-  - { offset: 0x59B0, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setManagedHeadphones:]', symObjAddr: 0x2090, symBinAddr: 0x8264, symSize: 0xC }
-  - { offset: 0x59ED, size: 0x8, addend: 0x0, symName: '-[AHCoordinator .cxx_destruct]', symObjAddr: 0x209C, symBinAddr: 0x8270, symSize: 0x3C }
+  - { offset: 0x1E, size: 0x8, addend: 0x0, symName: __logosLocalCtor_4028b031, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x1EC }
+  - { offset: 0x45, size: 0x8, addend: 0x0, symName: _sMRGetIsPlaying, symObjAddr: 0x2008, symBinAddr: 0x10DE0, symSize: 0x0 }
+  - { offset: 0x1BC, size: 0x8, addend: 0x0, symName: __logosLocalCtor_4028b031, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x1EC }
+  - { offset: 0x528, size: 0x8, addend: 0x0, symName: _onDarwinPlaybackNotification, symObjAddr: 0x1EC, symBinAddr: 0x41EC, symSize: 0x24 }
+  - { offset: 0x578, size: 0x8, addend: 0x0, symName: _onDarwinPlaybackNotification, symObjAddr: 0x1EC, symBinAddr: 0x41EC, symSize: 0x24 }
+  - { offset: 0x594, size: 0x8, addend: 0x0, symName: _onDarwinPrefsNotification, symObjAddr: 0x210, symBinAddr: 0x4210, symSize: 0x38 }
+  - { offset: 0x5E1, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_4028b031_block_invoke, symObjAddr: 0x248, symBinAddr: 0x4248, symSize: 0x60 }
+  - { offset: 0x606, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_4028b031_block_invoke_2, symObjAddr: 0x2A8, symBinAddr: 0x42A8, symSize: 0x24 }
+  - { offset: 0x639, size: 0x8, addend: 0x0, symName: ____logosLocalCtor_4028b031_block_invoke_2, symObjAddr: 0x2A8, symBinAddr: 0x42A8, symSize: 0x24 }
+  - { offset: 0x655, size: 0x8, addend: 0x0, symName: ___checkPlaybackStateAndNotify_block_invoke, symObjAddr: 0x2CC, symBinAddr: 0x42CC, symSize: 0x4C }
+  - { offset: 0x87B, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice name]', symObjAddr: 0x0, symBinAddr: 0x4318, symSize: 0x8 }
+  - { offset: 0x888, size: 0x8, addend: 0x0, symName: '+[AHBluetoothManager sharedInstance]', symObjAddr: 0x60, symBinAddr: 0x4378, symSize: 0x74 }
+  - { offset: 0x8B1, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0x4DE0, symBinAddr: 0x10DE8, symSize: 0x0 }
+  - { offset: 0x8C6, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0x4DE8, symBinAddr: 0x10DF0, symSize: 0x0 }
+  - { offset: 0xA54, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice name]', symObjAddr: 0x0, symBinAddr: 0x4318, symSize: 0x8 }
+  - { offset: 0xA88, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setName:]', symObjAddr: 0x8, symBinAddr: 0x4320, symSize: 0x8 }
+  - { offset: 0xAC3, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice address]', symObjAddr: 0x10, symBinAddr: 0x4328, symSize: 0x8 }
+  - { offset: 0xAF7, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setAddress:]', symObjAddr: 0x18, symBinAddr: 0x4330, symSize: 0x8 }
+  - { offset: 0xB32, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice connected]', symObjAddr: 0x20, symBinAddr: 0x4338, symSize: 0x8 }
+  - { offset: 0xB66, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice setConnected:]', symObjAddr: 0x28, symBinAddr: 0x4340, symSize: 0x8 }
+  - { offset: 0xB9D, size: 0x8, addend: 0x0, symName: '-[AHBluetoothDevice .cxx_destruct]', symObjAddr: 0x30, symBinAddr: 0x4348, symSize: 0x30 }
+  - { offset: 0xC76, size: 0x8, addend: 0x0, symName: '___36+[AHBluetoothManager sharedInstance]_block_invoke', symObjAddr: 0xD4, symBinAddr: 0x43EC, symSize: 0x28 }
+  - { offset: 0xC9B, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager init]', symObjAddr: 0xFC, symBinAddr: 0x4414, symSize: 0x50 }
+  - { offset: 0xCCF, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager loadBluetoothManager]', symObjAddr: 0x14C, symBinAddr: 0x4464, symSize: 0x64 }
+  - { offset: 0xD7D, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager findRawDeviceNamed:orAddress:]', symObjAddr: 0x1B0, symBinAddr: 0x44C8, symSize: 0x430 }
+  - { offset: 0xE26, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager findDeviceNamed:orAddress:]', symObjAddr: 0x5E0, symBinAddr: 0x48F8, symSize: 0xD4 }
+  - { offset: 0xE96, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager pairedDevices]', symObjAddr: 0x6B4, symBinAddr: 0x49CC, symSize: 0x1E4 }
+  - { offset: 0xF03, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager isConnectedToDeviceNamed:orAddress:]', symObjAddr: 0x898, symBinAddr: 0x4BB0, symSize: 0x4C }
+  - { offset: 0xF64, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager anyConnectedDeviceInList:]', symObjAddr: 0x8E4, symBinAddr: 0x4BFC, symSize: 0x4D8 }
+  - { offset: 0x1028, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager connectToDeviceNamed:orAddress:]', symObjAddr: 0xDBC, symBinAddr: 0x50D4, symSize: 0x184 }
+  - { offset: 0x10F6, size: 0x8, addend: 0x0, symName: '___53-[AHBluetoothManager connectToDeviceNamed:orAddress:]_block_invoke', symObjAddr: 0xF40, symBinAddr: 0x5258, symSize: 0x8 }
+  - { offset: 0x111B, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32s, symObjAddr: 0xF48, symBinAddr: 0x5260, symSize: 0x8 }
+  - { offset: 0x113F, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32s, symObjAddr: 0xF50, symBinAddr: 0x5268, symSize: 0x8 }
+  - { offset: 0x115C, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager disconnectDeviceNamed:orAddress:]', symObjAddr: 0xF58, symBinAddr: 0x5270, symSize: 0x210 }
+  - { offset: 0x1214, size: 0x8, addend: 0x0, symName: '___54-[AHBluetoothManager disconnectDeviceNamed:orAddress:]_block_invoke', symObjAddr: 0x1168, symBinAddr: 0x5480, symSize: 0x8 }
+  - { offset: 0x1239, size: 0x8, addend: 0x0, symName: '-[AHBluetoothManager .cxx_destruct]', symObjAddr: 0x1170, symBinAddr: 0x5488, symSize: 0xC }
+  - { offset: 0x147D, size: 0x8, addend: 0x0, symName: '+[AHMeshManager sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x5494, symSize: 0x74 }
+  - { offset: 0x148A, size: 0x8, addend: 0x0, symName: '+[AHMeshManager sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x5494, symSize: 0x74 }
+  - { offset: 0x14B3, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0x5580, symBinAddr: 0x10DF8, symSize: 0x0 }
+  - { offset: 0x14C8, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0x5588, symBinAddr: 0x10E00, symSize: 0x0 }
+  - { offset: 0x18A2, size: 0x8, addend: 0x0, symName: '___31+[AHMeshManager sharedInstance]_block_invoke', symObjAddr: 0x74, symBinAddr: 0x5508, symSize: 0x28 }
+  - { offset: 0x18C7, size: 0x8, addend: 0x0, symName: '-[AHMeshManager init]', symObjAddr: 0x9C, symBinAddr: 0x5530, symSize: 0x168 }
+  - { offset: 0x194E, size: 0x8, addend: 0x0, symName: '-[AHMeshManager startListening]', symObjAddr: 0x204, symBinAddr: 0x5698, symSize: 0x58 }
+  - { offset: 0x19A4, size: 0x8, addend: 0x0, symName: '___31-[AHMeshManager startListening]_block_invoke', symObjAddr: 0x25C, symBinAddr: 0x56F0, symSize: 0x8 }
+  - { offset: 0x19C9, size: 0x8, addend: 0x0, symName: '-[AHMeshManager stopListening]', symObjAddr: 0x274, symBinAddr: 0x56F8, symSize: 0x34 }
+  - { offset: 0x1A1C, size: 0x8, addend: 0x0, symName: '-[AHMeshManager setupSocket]', symObjAddr: 0x2A8, symBinAddr: 0x572C, symSize: 0x144 }
+  - { offset: 0x1C17, size: 0x8, addend: 0x0, symName: '-[AHMeshManager receiveLoop]', symObjAddr: 0x3EC, symBinAddr: 0x5870, symSize: 0x2A4 }
+  - { offset: 0x1DB0, size: 0x8, addend: 0x0, symName: '___28-[AHMeshManager receiveLoop]_block_invoke', symObjAddr: 0x690, symBinAddr: 0x5B14, symSize: 0x3C }
+  - { offset: 0x1DD5, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32s40s48s, symObjAddr: 0x6CC, symBinAddr: 0x5B50, symSize: 0x30 }
+  - { offset: 0x1DFB, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32s40s48s, symObjAddr: 0x6FC, symBinAddr: 0x5B80, symSize: 0x30 }
+  - { offset: 0x1F3C, size: 0x8, addend: 0x0, symName: '-[AHMeshManager broadcastType:targetHeadphone:targetAddress:payload:]', symObjAddr: 0x72C, symBinAddr: 0x5BB0, symSize: 0x560 }
+  - { offset: 0x212E, size: 0x8, addend: 0x0, symName: '___69-[AHMeshManager broadcastType:targetHeadphone:targetAddress:payload:]_block_invoke', symObjAddr: 0xC8C, symBinAddr: 0x6110, symSize: 0x1C4 }
+  - { offset: 0x22AD, size: 0x8, addend: 0x0, symName: '-[AHMeshManager delegate]', symObjAddr: 0xE50, symBinAddr: 0x62D4, symSize: 0x18 }
+  - { offset: 0x22E1, size: 0x8, addend: 0x0, symName: '-[AHMeshManager setDelegate:]', symObjAddr: 0xE68, symBinAddr: 0x62EC, symSize: 0xC }
+  - { offset: 0x231E, size: 0x8, addend: 0x0, symName: '-[AHMeshManager deviceId]', symObjAddr: 0xE74, symBinAddr: 0x62F8, symSize: 0x8 }
+  - { offset: 0x2352, size: 0x8, addend: 0x0, symName: '-[AHMeshManager deviceName]', symObjAddr: 0xE7C, symBinAddr: 0x6300, symSize: 0x8 }
+  - { offset: 0x2386, size: 0x8, addend: 0x0, symName: '-[AHMeshManager .cxx_destruct]', symObjAddr: 0xE84, symBinAddr: 0x6308, symSize: 0x68 }
+  - { offset: 0x272A, size: 0x8, addend: 0x0, symName: '+[AHCoordinator sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x6370, symSize: 0x74 }
+  - { offset: 0x2737, size: 0x8, addend: 0x0, symName: '+[AHCoordinator sharedInstance]', symObjAddr: 0x0, symBinAddr: 0x6370, symSize: 0x74 }
+  - { offset: 0x2760, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0x7308, symBinAddr: 0x10E08, symSize: 0x0 }
+  - { offset: 0x2775, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0x7310, symBinAddr: 0x10E10, symSize: 0x0 }
+  - { offset: 0x2A20, size: 0x8, addend: 0x0, symName: '___31+[AHCoordinator sharedInstance]_block_invoke', symObjAddr: 0x74, symBinAddr: 0x63E4, symSize: 0x28 }
+  - { offset: 0x2A45, size: 0x8, addend: 0x0, symName: '-[AHCoordinator init]', symObjAddr: 0x9C, symBinAddr: 0x640C, symSize: 0x70 }
+  - { offset: 0x2A79, size: 0x8, addend: 0x0, symName: '-[AHCoordinator showDebugBanner:]', symObjAddr: 0x10C, symBinAddr: 0x647C, symSize: 0x28 }
+  - { offset: 0x2AC1, size: 0x8, addend: 0x0, symName: _AHLog, symObjAddr: 0x134, symBinAddr: 0x64A4, symSize: 0x168 }
+  - { offset: 0x2B3E, size: 0x8, addend: 0x0, symName: '-[AHCoordinator loadPreferences]', symObjAddr: 0x29C, symBinAddr: 0x660C, symSize: 0x26C }
+  - { offset: 0x2B8C, size: 0x8, addend: 0x0, symName: '-[AHCoordinator start]', symObjAddr: 0x508, symBinAddr: 0x6878, symSize: 0xAC }
+  - { offset: 0x2BDF, size: 0x8, addend: 0x0, symName: '___22-[AHCoordinator start]_block_invoke', symObjAddr: 0x5B4, symBinAddr: 0x6924, symSize: 0x60 }
+  - { offset: 0x2C44, size: 0x8, addend: 0x0, symName: '___22-[AHCoordinator start]_block_invoke', symObjAddr: 0x5B4, symBinAddr: 0x6924, symSize: 0x60 }
+  - { offset: 0x2C6C, size: 0x8, addend: 0x0, symName: '-[AHCoordinator handlePlaybackStateChanged:app:]', symObjAddr: 0x614, symBinAddr: 0x6984, symSize: 0x2D8 }
+  - { offset: 0x2C76, size: 0x8, addend: 0x0, symName: '-[AHCoordinator handlePlaybackStateChanged:app:]', symObjAddr: 0x614, symBinAddr: 0x6984, symSize: 0x2D8 }
+  - { offset: 0x2DB6, size: 0x8, addend: 0x0, symName: '___48-[AHCoordinator handlePlaybackStateChanged:app:]_block_invoke', symObjAddr: 0x8EC, symBinAddr: 0x6C5C, symSize: 0x34 }
+  - { offset: 0x2DDB, size: 0x8, addend: 0x0, symName: ___copy_helper_block_e8_32w, symObjAddr: 0x920, symBinAddr: 0x6C90, symSize: 0xC }
+  - { offset: 0x2E01, size: 0x8, addend: 0x0, symName: ___destroy_helper_block_e8_32w, symObjAddr: 0x92C, symBinAddr: 0x6C9C, symSize: 0x8 }
+  - { offset: 0x2E1E, size: 0x8, addend: 0x0, symName: '-[AHCoordinator performConnectionWithReason:]', symObjAddr: 0x934, symBinAddr: 0x6CA4, symSize: 0x1AC }
+  - { offset: 0x2E9E, size: 0x8, addend: 0x0, symName: '-[AHCoordinator performConnectionToTarget:reason:]', symObjAddr: 0xAE0, symBinAddr: 0x6E50, symSize: 0x2F8 }
+  - { offset: 0x2F5A, size: 0x8, addend: 0x0, symName: '-[AHCoordinator didReceiveMeshMessage:fromIP:]', symObjAddr: 0xDD8, symBinAddr: 0x7148, symSize: 0x688 }
+  - { offset: 0x316D, size: 0x8, addend: 0x0, symName: '___46-[AHCoordinator didReceiveMeshMessage:fromIP:]_block_invoke', symObjAddr: 0x1460, symBinAddr: 0x77D0, symSize: 0x10C }
+  - { offset: 0x31E5, size: 0x8, addend: 0x0, symName: '___46-[AHCoordinator didReceiveMeshMessage:fromIP:]_block_invoke_2', symObjAddr: 0x156C, symBinAddr: 0x78DC, symSize: 0x158 }
+  - { offset: 0x320A, size: 0x8, addend: 0x0, symName: '-[AHCoordinator enabled]', symObjAddr: 0x1724, symBinAddr: 0x7A34, symSize: 0x8 }
+  - { offset: 0x323E, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setEnabled:]', symObjAddr: 0x172C, symBinAddr: 0x7A3C, symSize: 0x8 }
+  - { offset: 0x3275, size: 0x8, addend: 0x0, symName: '-[AHCoordinator showDebugNotifications]', symObjAddr: 0x1734, symBinAddr: 0x7A44, symSize: 0x8 }
+  - { offset: 0x32A9, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setShowDebugNotifications:]', symObjAddr: 0x173C, symBinAddr: 0x7A4C, symSize: 0x8 }
+  - { offset: 0x32E0, size: 0x8, addend: 0x0, symName: '-[AHCoordinator managedHeadphones]', symObjAddr: 0x1744, symBinAddr: 0x7A54, symSize: 0x8 }
+  - { offset: 0x3314, size: 0x8, addend: 0x0, symName: '-[AHCoordinator setManagedHeadphones:]', symObjAddr: 0x174C, symBinAddr: 0x7A5C, symSize: 0xC }
+  - { offset: 0x3351, size: 0x8, addend: 0x0, symName: '-[AHCoordinator .cxx_destruct]', symObjAddr: 0x1758, symBinAddr: 0x7A68, symSize: 0x3C }
 ...
