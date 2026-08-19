@@ -23,115 +23,238 @@ static void AHLog(NSString *format, ...) {
 }
 
 @interface AHBannerHUD : NSObject
++ (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)iconSymbol;
 + (void)showBannerWithText:(NSString *)text;
 @end
 
 @implementation AHBannerHUD
 
-static UIWindow *sBannerWindow = nil;
-static UILabel *sBannerLabel = nil;
-static dispatch_block_t sDismissBlock = nil;
-static NSString *sLastBannerText = nil;
-static NSTimeInterval sLastBannerTime = 0;
+static UIWindow *sHUDWindow = nil;
+static NSString *sLastHUDKey = nil;
+static NSTimeInterval sLastHUDTime = 0;
 
 + (void)showBannerWithText:(NSString *)text {
     if (!text.length) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-        if ([text isEqualToString:sLastBannerText] && (now - sLastBannerTime) < 2.0) {
-            return; // Debounce duplicate banner within 2.0 seconds
-        }
-        sLastBannerText = [text copy];
-        sLastBannerTime = now;
-
-        if (sDismissBlock) {
-            dispatch_block_cancel(sDismissBlock);
-            sDismissBlock = nil;
-        }
-
-        if (!sBannerWindow) {
-            if (@available(iOS 13.0, *)) {
-                UIWindowScene *scene = nil;
-                for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
-                    if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
-                        scene = (UIWindowScene *)s;
-                        break;
-                    }
-                }
-                if (scene) {
-                    sBannerWindow = [[UIWindow alloc] initWithWindowScene:scene];
-                } else {
-                    sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-                }
-            } else {
-                sBannerWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-            }
-
-            sBannerWindow.windowLevel = UIWindowLevelAlert + 100.0;
-            sBannerWindow.userInteractionEnabled = NO;
-            sBannerWindow.backgroundColor = [UIColor clearColor];
-
-            UIViewController *vc = [[UIViewController alloc] init];
-            vc.view.backgroundColor = [UIColor clearColor];
-            sBannerWindow.rootViewController = vc;
-
-            CGFloat screenWidth = [UIScreen mainScreen].bounds.size.width;
-            UIView *pillView = [[UIView alloc] initWithFrame:CGRectMake((screenWidth - 340) / 2.0, 52, 340, 48)];
-            pillView.tag = 999;
-            pillView.backgroundColor = [UIColor colorWithRed:0.12 green:0.12 blue:0.14 alpha:0.95];
-            pillView.layer.cornerRadius = 24;
-            pillView.layer.masksToBounds = YES;
-            pillView.layer.borderWidth = 1.0;
-            pillView.layer.borderColor = [UIColor colorWithWhite:0.35 alpha:0.8].CGColor;
-            pillView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-
-            UILabel *lbl = [[UILabel alloc] initWithFrame:CGRectInset(pillView.bounds, 14, 4)];
-            lbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-            lbl.textColor = [UIColor whiteColor];
-            lbl.textAlignment = NSTextAlignmentCenter;
-            lbl.numberOfLines = 2;
-            lbl.adjustsFontSizeToFitWidth = YES;
-            [pillView addSubview:lbl];
-            sBannerLabel = lbl;
-
-            [vc.view addSubview:pillView];
-        }
-
-        sBannerLabel.text = text;
-        sBannerWindow.hidden = NO;
-        sBannerWindow.alpha = 0.0;
-
-        UIView *pill = [sBannerWindow.rootViewController.view viewWithTag:999];
-        pill.transform = CGAffineTransformMakeTranslation(0, -35);
-
-        [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-            sBannerWindow.alpha = 1.0;
-            pill.transform = CGAffineTransformIdentity;
-        } completion:nil];
-
-        sDismissBlock = dispatch_block_create(0, ^{
-            [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
-                sBannerWindow.alpha = 0.0;
-                pill.transform = CGAffineTransformMakeTranslation(0, -35);
-            } completion:^(BOOL finished) {
-                if (finished && sBannerWindow.alpha == 0.0) {
-                    sBannerWindow.hidden = YES;
-                }
-            }];
-        });
-
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), sDismissBlock);
-    });
+    [self showHUDWithTitle:@"AudioHandoff" subtitle:text icon:@"headphones"];
 }
 
++ (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)iconSymbol {
+    if (!title.length && !subtitle.length) return;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *key = [NSString stringWithFormat:@"%@|%@|%@", title ?: @"", subtitle ?: @"", iconSymbol ?: @""];
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if ([key isEqualToString:sLastHUDKey] && (now - sLastHUDTime) < 1.5) {
+            return;
+        }
+        sLastHUDKey = [key copy];
+        sLastHUDTime = now;
+
+        if (sHUDWindow) {
+            [sHUDWindow.layer removeAllAnimations];
+            sHUDWindow.hidden = YES;
+            sHUDWindow = nil;
+        }
+
+        CGRect screenBounds = [UIScreen mainScreen].bounds;
+        CGFloat screenWidth = screenBounds.size.width;
+
+        // Fonts matching native iOS Ringer / Dynamic HUD
+        UIFont *titleFont = [UIFont systemFontOfSize:13.0 weight:UIFontWeightMedium];
+        UIFont *subtitleFont = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
+
+        CGFloat maxTextWidth = 0;
+        if (title.length) {
+            CGSize titleSize = [title sizeWithAttributes:@{NSFontAttributeName: titleFont}];
+            maxTextWidth = titleSize.width;
+        }
+        if (subtitle.length) {
+            CGSize subSize = [subtitle sizeWithAttributes:@{NSFontAttributeName: subtitleFont}];
+            if (subSize.width > maxTextWidth) {
+                maxTextWidth = subSize.width;
+            }
+        }
+
+        BOOL hasIcon = NO;
+        if (iconSymbol && ![iconSymbol isEqualToString:@""] && ![iconSymbol isEqualToString:@"none"]) {
+            if (@available(iOS 13.0, *)) {
+                if ([UIImage systemImageNamed:iconSymbol]) {
+                    hasIcon = YES;
+                }
+            }
+        }
+
+        CGFloat leftPadding = 16.0;
+        CGFloat iconWidth = hasIcon ? 20.0 : 0.0;
+        CGFloat iconGap = hasIcon ? 10.0 : 0.0;
+        CGFloat leftMargin = leftPadding + iconWidth + iconGap;
+
+        CGFloat pillWidth = maxTextWidth + 2 * leftMargin;
+        pillWidth = MAX(150.0, MIN(pillWidth, screenWidth - 32.0));
+
+        BOOL hasSubtitle = (subtitle && ![subtitle isEqualToString:@""]);
+        CGFloat pillHeight = hasSubtitle ? 50.0 : 40.0;
+
+        CGFloat pillX = (screenWidth - pillWidth) / 2.0;
+        CGFloat startY = -pillHeight - 20.0;
+
+        CGFloat statusBarHeight = 20.0;
+        if (@available(iOS 13.0, *)) {
+            UIWindowScene *activeScene = nil;
+            for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+                if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
+                    activeScene = (UIWindowScene *)s;
+                    break;
+                }
+            }
+            if (activeScene && activeScene.statusBarManager) {
+                statusBarHeight = activeScene.statusBarManager.statusBarFrame.size.height;
+            }
+        }
+        if (statusBarHeight == 0) {
+            #pragma clang diagnostic push
+            #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            statusBarHeight = [UIApplication sharedApplication].statusBarFrame.size.height;
+            #pragma clang diagnostic pop
+        }
+
+        CGFloat targetY = (statusBarHeight > 24.0) ? 15.0 : 12.0;
+
+        UIWindow *hudWindow = nil;
+        if (@available(iOS 13.0, *)) {
+            UIWindowScene *activeScene = nil;
+            for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+                if ([s isKindOfClass:[UIWindowScene class]] && s.activationState == UISceneActivationStateForegroundActive) {
+                    activeScene = (UIWindowScene *)s;
+                    break;
+                }
+            }
+            if (activeScene) {
+                hudWindow = [[UIWindow alloc] initWithWindowScene:activeScene];
+                hudWindow.frame = CGRectMake(pillX, startY, pillWidth, pillHeight);
+            } else {
+                hudWindow = [[UIWindow alloc] initWithFrame:CGRectMake(pillX, startY, pillWidth, pillHeight)];
+            }
+        } else {
+            hudWindow = [[UIWindow alloc] initWithFrame:CGRectMake(pillX, startY, pillWidth, pillHeight)];
+        }
+
+        sHUDWindow = hudWindow;
+        hudWindow.windowLevel = UIWindowLevelAlert + 3000.0;
+        hudWindow.backgroundColor = [UIColor clearColor];
+        hudWindow.userInteractionEnabled = NO;
+
+        UIViewController *rootVC = [[UIViewController alloc] init];
+        rootVC.view.frame = CGRectMake(0, 0, pillWidth, pillHeight);
+        rootVC.view.backgroundColor = [UIColor clearColor];
+        hudWindow.rootViewController = rootVC;
+
+        BOOL isDarkMode = YES;
+        if (@available(iOS 12.0, *)) {
+            if ([UIScreen mainScreen].traitCollection.userInterfaceStyle == UIUserInterfaceStyleLight) {
+                isDarkMode = NO;
+            }
+        }
+
+        UIBlurEffectStyle blurStyle = UIBlurEffectStyleDark;
+        if (@available(iOS 13.0, *)) {
+            blurStyle = isDarkMode ? UIBlurEffectStyleSystemMaterialDark : UIBlurEffectStyleSystemMaterialLight;
+        }
+
+        UIColor *titleColor = isDarkMode ? [UIColor whiteColor] : [UIColor colorWithWhite:0.0 alpha:0.85];
+        UIColor *subColor = isDarkMode ? [UIColor colorWithWhite:1.0 alpha:0.65] : [UIColor colorWithWhite:0.0 alpha:0.5];
+        UIColor *iconColor = isDarkMode ? [UIColor whiteColor] : [UIColor colorWithWhite:0.0 alpha:0.75];
+
+        UIBlurEffect *blurEffect = [UIBlurEffect effectWithStyle:blurStyle];
+        UIVisualEffectView *blurView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
+        blurView.frame = CGRectMake(0, 0, pillWidth, pillHeight);
+        blurView.layer.cornerRadius = pillHeight / 2.0;
+        blurView.layer.masksToBounds = YES;
+        [rootVC.view addSubview:blurView];
+
+        if (hasIcon) {
+            UIImage *iconImage = nil;
+            if (@available(iOS 13.0, *)) {
+                UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
+                iconImage = [UIImage systemImageNamed:iconSymbol withConfiguration:config];
+            } else {
+                iconImage = [UIImage systemImageNamed:iconSymbol];
+            }
+
+            if (iconImage) {
+                UIImageView *iconView = [[UIImageView alloc] initWithImage:iconImage];
+                iconView.tintColor = iconColor;
+                iconView.contentMode = UIViewContentModeScaleAspectFit;
+                iconView.frame = CGRectMake(leftPadding, (pillHeight - 20) / 2.0, 20, 20);
+                [rootVC.view addSubview:iconView];
+            }
+        }
+
+        NSTextAlignment alignment = NSTextAlignmentCenter;
+        if (hasSubtitle) {
+            UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 8.0, pillWidth, 18.0)];
+            titleLabel.text = title;
+            titleLabel.textColor = titleColor;
+            titleLabel.font = titleFont;
+            titleLabel.textAlignment = alignment;
+            [rootVC.view addSubview:titleLabel];
+
+            UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 26.0, pillWidth, 16.0)];
+            subLabel.text = subtitle;
+            subLabel.textColor = subColor;
+            subLabel.font = subtitleFont;
+            subLabel.textAlignment = alignment;
+            [rootVC.view addSubview:subLabel];
+        } else {
+            UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, pillWidth, pillHeight)];
+            titleLabel.text = title;
+            titleLabel.textColor = titleColor;
+            titleLabel.font = titleFont;
+            titleLabel.textAlignment = alignment;
+            [rootVC.view addSubview:titleLabel];
+        }
+
+        hudWindow.hidden = NO;
+
+        [UIView animateWithDuration:0.5
+                              delay:0.0
+             usingSpringWithDamping:0.75
+              initialSpringVelocity:1.0
+                            options:UIViewAnimationOptionCurveEaseInOut
+                         animations:^{
+                             hudWindow.frame = CGRectMake(pillX, targetY, pillWidth, pillHeight);
+                         }
+                         completion:^(BOOL finished) {
+                             if (sHUDWindow != hudWindow) {
+                                 hudWindow.hidden = YES;
+                                 return;
+                             }
+                             [UIView animateWithDuration:0.4
+                                                   delay:2.2
+                                                 options:UIViewAnimationOptionCurveEaseInOut
+                                              animations:^{
+                                                  hudWindow.frame = CGRectMake(pillX, startY, pillWidth, pillHeight);
+                                              }
+                                              completion:^(BOOL finished2) {
+                                                  hudWindow.hidden = YES;
+                                                  if (sHUDWindow == hudWindow) {
+                                                      sHUDWindow = nil;
+                                                  }
+                                              }];
+                         }];
+    });
+}
 @end
 
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
+    NSArray *_managedHeadphones;
+    dispatch_block_t _pendingConnectBlock;
     NSString *_lastConnectTarget;
     NSTimeInterval _lastConnectTime;
-    dispatch_block_t _pendingConnectBlock;
+    NSString *_lastYieldTarget;
+    NSTimeInterval _lastYieldTime;
 }
 
 + (instancetype)sharedInstance {
@@ -155,11 +278,31 @@ static NSTimeInterval sLastBannerTime = 0;
     return self;
 }
 
-- (void)showBanner:(NSString *)text {
-    AHLog(@"[Status] %@", text);
+- (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)icon {
+    AHLog(@"[HUD] %@ - %@ (%@)", title, subtitle, icon);
     if (_enabled && _showNotifications) {
-        [AHBannerHUD showBannerWithText:text];
+        [AHBannerHUD showHUDWithTitle:title subtitle:subtitle icon:icon];
     }
+}
+
+- (void)showBanner:(NSString *)text {
+    if (!text.length) return;
+    NSString *clean = text;
+    NSString *icon = @"headphones";
+    if ([clean hasPrefix:@"🎧 "]) {
+        clean = [clean substringFromIndex:3];
+        icon = @"headphones";
+    } else if ([clean hasPrefix:@"❌ "]) {
+        clean = [clean substringFromIndex:3];
+        icon = @"xmark.circle";
+    } else if ([clean hasPrefix:@"⚠️ "]) {
+        clean = [clean substringFromIndex:3];
+        icon = @"exclamationmark.triangle";
+    } else if ([clean hasPrefix:@"📡 "]) {
+        clean = [clean substringFromIndex:3];
+        icon = @"antenna.radiowaves.left.and.right";
+    }
+    [self showHUDWithTitle:@"AudioHandoff" subtitle:clean icon:icon];
 }
 
 - (void)showDebugBanner:(NSString *)text {
@@ -181,6 +324,7 @@ static NSTimeInterval sLastBannerTime = 0;
             _managedHeadphones = @[prefs[@"targetHeadphone"]];
         }
     }
+    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, managedHeadphones=%@", _enabled, _showNotifications, _managedHeadphones);
 }
 
 - (void)start {
@@ -188,14 +332,15 @@ static NSTimeInterval sLastBannerTime = 0;
     [AHMeshManager sharedInstance].delegate = self;
     [[AHMeshManager sharedInstance] startListening];
     AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
-    
-    // Announce our presence so peers learn our IP for unicast fallback
+
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        NSString *primaryTarget = self->_managedHeadphones.firstObject ?: @"";
         [[AHMeshManager sharedInstance] broadcastType:@"ANNOUNCE"
-                                      targetHeadphone:@""
+                                      targetHeadphone:primaryTarget
                                         targetAddress:@""
-                                              payload:@{@"platform": @"ios"}];
-        AHLog(@"Sent ANNOUNCE to peers");
+                                              payload:@{
+                                                  @"playback_state": self->_isCurrentlyPlaying ? @"playing" : @"idle"
+                                              }];
     });
 }
 
@@ -270,16 +415,17 @@ static NSTimeInterval sLastBannerTime = 0;
     NSString *displayName = dev.name.length ? dev.name : target;
 
     AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
-    [self showBanner:[NSString stringWithFormat:@"🎧 Connecting to %@", displayName]];
+    [self showHUDWithTitle:@"Connecting..." subtitle:displayName icon:@"headphones"];
 
     BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
     _isConnecting = NO;
 
     if (success) {
         AHLog(@"Initiated connect to %@ (%@)", displayName, target);
+        [self showHUDWithTitle:@"Connected" subtitle:displayName icon:@"headphones.circle.fill"];
     } else {
         AHLog(@"Failed to initiate connect to %@ (%@)", displayName, target);
-        [self showBanner:[NSString stringWithFormat:@"❌ Failed to connect to %@", displayName]];
+        [self showHUDWithTitle:@"Connection Failed" subtitle:displayName icon:@"xmark.circle"];
     }
 }
 
@@ -309,7 +455,9 @@ static NSTimeInterval sLastBannerTime = 0;
         if (activeDev) {
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
                   activeDev.name, activeDev.address, senderName);
-            [self showBanner:[NSString stringWithFormat:@"🎧 Releasing %@ to '%@'", activeDev.name, senderName]];
+            [self showHUDWithTitle:@"Releasing Audio"
+                          subtitle:[NSString stringWithFormat:@"%@ → %@", activeDev.name, senderName]
+                              icon:@"arrow.triangle.swap"];
 
             // Dispatch to background so the mesh callback returns immediately.
             NSString *devName = activeDev.name;
@@ -320,7 +468,7 @@ static NSTimeInterval sLastBannerTime = 0;
 
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                     if (!disconn) {
-                        [self showBanner:[NSString stringWithFormat:@"⚠️ Failed to release %@", devName]];
+                        [self showHUDWithTitle:@"Failed to Release" subtitle:devName icon:@"exclamationmark.triangle"];
                     }
                     [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
                                                   targetHeadphone:devName

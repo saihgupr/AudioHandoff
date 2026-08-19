@@ -21,7 +21,15 @@ class DeviceAdapter(
 
     fun submitList(newDevices: List<BluetoothDevice>) {
         devices.clear()
-        devices.addAll(newDevices)
+        // Sort so that checked/managed devices appear at the top of the list
+        val sorted = newDevices.sortedWith(
+            compareByDescending<BluetoothDevice> {
+                val name = it.name ?: ""
+                val address = it.address ?: ""
+                Prefs.isHeadphoneManaged(context, name, address)
+            }.thenBy { it.name ?: "" }
+        )
+        devices.addAll(sorted)
         notifyDataSetChanged()
     }
 

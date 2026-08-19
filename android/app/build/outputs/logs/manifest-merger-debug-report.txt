@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-85:12
-INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-85:12
-INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-85:12
-INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-85:12
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-86:12
+INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-86:12
+INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-86:12
+INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:2:1-86:12
 MERGED from [com.google.android.material:material:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/52f0a2bfe4b359d50900748b7733608f/transformed/material-1.9.0/AndroidManifest.xml:17:1-26:12
 MERGED from [androidx.appcompat:appcompat-resources:1.6.1] /Users/chrislapointe/.gradle/caches/transforms-4/6278e7548acceeae9d39dcadfe1e1c2b/transformed/jetified-appcompat-resources-1.6.1/AndroidManifest.xml:17:1-22:12
 MERGED from [androidx.constraintlayout:constraintlayout:2.0.1] /Users/chrislapointe/.gradle/caches/transforms-4/d46b45c0c5b28de40d3cc95b258103ba/transformed/constraintlayout-2.0.1/AndroidManifest.xml:2:1-11:12
@@ -109,27 +109,31 @@ uses-permission#android.permission.POST_NOTIFICATIONS
 ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:23:5-77
 	android:name
 		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:23:22-74
+uses-permission#android.permission.SYSTEM_ALERT_WINDOW
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:5-78
+	android:name
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:22-75
 uses-feature#android.software.leanback
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:26:5-28:36
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:27:5-29:36
 	android:required
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:28:9-33
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:29:9-33
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:27:9-49
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:28:9-49
 uses-feature#android.hardware.touchscreen
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:29:5-31:36
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:30:5-32:36
 	android:required
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:31:9-33
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:32:9-33
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:30:9-52
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:31:9-52
 uses-feature#android.hardware.bluetooth
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:32:5-34:35
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:33:5-35:35
 	android:required
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:34:9-32
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:35:9-32
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:33:9-50
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:34:9-50
 application
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:36:5-83:19
-INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:36:5-83:19
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:37:5-84:19
+INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:37:5-84:19
 MERGED from [com.google.android.material:material:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/52f0a2bfe4b359d50900748b7733608f/transformed/material-1.9.0/AndroidManifest.xml:24:5-20
 MERGED from [com.google.android.material:material:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/52f0a2bfe4b359d50900748b7733608f/transformed/material-1.9.0/AndroidManifest.xml:24:5-20
 MERGED from [androidx.constraintlayout:constraintlayout:2.0.1] /Users/chrislapointe/.gradle/caches/transforms-4/d46b45c0c5b28de40d3cc95b258103ba/transformed/constraintlayout-2.0.1/AndroidManifest.xml:9:5-20
@@ -151,77 +155,77 @@ MERGED from [androidx.startup:startup-runtime:1.1.1] /Users/chrislapointe/.gradl
 	android:appComponentFactory
 		ADDED from [androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
 	android:supportsRtl
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-35
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:43:9-35
 	android:label
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-41
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-41
 	android:roundIcon
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-61
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-61
 	android:icon
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-56
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-56
 	android:allowBackup
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:37:9-35
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:9-35
 	android:banner
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:9-42
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-42
 	android:theme
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:43:9-50
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:44:9-50
 activity#com.saihgupr.audiohandoff.MainActivity
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:46:9-56:20
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:47:9-57:20
 	android:screenOrientation
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:49:13-50
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-50
 	android:exported
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:48:13-36
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:49:13-36
 	android:configChanges
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-71
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-71
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:47:13-41
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:48:13-41
 intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER+category:name:android.intent.category.LEANBACK_LAUNCHER
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-55:29
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:13-56:29
 action#android.intent.action.MAIN
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:17-69
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:17-69
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:25-66
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:25-66
 category#android.intent.category.LAUNCHER
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:17-77
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:17-77
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:27-74
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:27-74
 category#android.intent.category.LEANBACK_LAUNCHER
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:17-86
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:17-86
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:27-83
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:27-83
 service#com.saihgupr.audiohandoff.AudioHandoffService
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:59:9-62:63
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:60:9-63:63
 	android:exported
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:61:13-37
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:62:13-37
 	android:foregroundServiceType
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:62:13-60
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:63:13-60
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:60:13-48
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:61:13-48
 service#com.saihgupr.audiohandoff.MediaSessionListenerService
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:65:9-72:19
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:66:9-73:19
 	android:exported
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:67:13-36
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:68:13-36
 	android:permission
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:68:13-87
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:69:13-87
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:66:13-56
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:67:13-56
 intent-filter#action:name:android.service.notification.NotificationListenerService
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:69:13-71:29
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:70:13-72:29
 action#android.service.notification.NotificationListenerService
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:70:17-99
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:71:17-99
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:70:25-96
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:71:25-96
 receiver#com.saihgupr.audiohandoff.BootReceiver
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:75:9-81:20
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:76:9-82:20
 	android:exported
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:77:13-36
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:78:13-36
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:76:13-41
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:77:13-41
 intent-filter#action:name:android.intent.action.BOOT_COMPLETED
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:78:13-80:29
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:79:13-81:29
 action#android.intent.action.BOOT_COMPLETED
-ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:79:17-79
+ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:80:17-79
 	android:name
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:79:25-76
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:80:25-76
 uses-sdk
 INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml

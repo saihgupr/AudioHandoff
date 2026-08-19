@@ -211,13 +211,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = dev?.name ?: target
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        showToast("🎧 Connecting to $displayName")
+        showToast("Connecting to $displayName")
 
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
                 logEvent("CONNECT", "Local", "Successfully connected to $displayName")
-                showToast("🎧 Connected to $displayName")
+                // Suppress custom toast: Android TV displays native connected banner
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
@@ -226,7 +226,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 )
             } else {
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
-                showToast("❌ Failed to connect to $displayName")
+                showToast("Failed to connect to $displayName")
             }
             notifyStateChanged()
         }
@@ -242,7 +242,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         logEvent("DISCONNECT", "Local", "Disconnecting $name...")
         bluetoothController.disconnect(target) { success ->
             logEvent("DISCONNECT", "Local", "Disconnected $name (success: $success)")
-            showToast("🎧 Disconnected from $name")
+            showToast("Disconnected from $name")
             notifyStateChanged()
         }
     }
@@ -268,7 +268,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
                     val devName = activeDev.name ?: "Headphones"
                     logEvent("YIELD", "Local", "Releasing $devName to '${message.senderName}'")
-                    showToast("🎧 Releasing $devName to '${message.senderName}'")
+                    showToast("Releasing $devName to '${message.senderName}'")
 
                     // Pause active playback on Android TV
                     MediaSessionListenerService.pauseActiveMedia()

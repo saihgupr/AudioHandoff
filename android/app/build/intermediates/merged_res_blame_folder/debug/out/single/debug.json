@@ -36,7 +36,7 @@
         "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/badge_background.xml"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/layout_activity_main.xml.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/layout/activity_main.xml"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_transparent.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/ic_transparent.xml"
     }
 ]

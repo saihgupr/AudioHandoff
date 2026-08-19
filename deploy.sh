@@ -24,6 +24,7 @@ if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
     adb -s "$ATV_HOST" shell pm grant com.saihgupr.audiohandoff android.permission.BLUETOOTH_SCAN 2>/dev/null || true
     adb -s "$ATV_HOST" shell pm grant com.saihgupr.audiohandoff android.permission.POST_NOTIFICATIONS 2>/dev/null || true
     adb -s "$ATV_HOST" shell cmd notification allow_listener com.saihgupr.audiohandoff/.MediaSessionListenerService 2>/dev/null || true
+    adb -s "$ATV_HOST" shell appops set com.saihgupr.audiohandoff SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
 
     echo "🚀 Launching AudioHandoff on Android TV..."
     adb -s "$ATV_HOST" shell am start -n com.saihgupr.audiohandoff/.MainActivity
