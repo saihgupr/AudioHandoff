@@ -61,12 +61,12 @@ relocations:
   - { offset: 0x24EA, size: 0x8, addend: 0x0, symName: '-[AHMeshManager deviceName]', symObjAddr: 0xE24, symBinAddr: 0x5F68, symSize: 0x8 }
   - { offset: 0x251E, size: 0x8, addend: 0x0, symName: '-[AHMeshManager .cxx_destruct]', symObjAddr: 0xE2C, symBinAddr: 0x5F70, symSize: 0x64 }
   - { offset: 0x28C2, size: 0x8, addend: 0x0, symName: '+[AHBannerHUD showBannerWithText:]', symObjAddr: 0x0, symBinAddr: 0x5FD4, symSize: 0x9C }
-  - { offset: 0x28DB, size: 0x8, addend: 0x0, symName: _sBannerWindow, symObjAddr: 0xEAF8, symBinAddr: 0x10F68, symSize: 0x0 }
-  - { offset: 0x4727, size: 0x8, addend: 0x0, symName: _sBannerLabel, symObjAddr: 0xEB00, symBinAddr: 0x10F70, symSize: 0x0 }
-  - { offset: 0x4E2B, size: 0x8, addend: 0x0, symName: _sDismissBlock, symObjAddr: 0xEB08, symBinAddr: 0x10F78, symSize: 0x0 }
+  - { offset: 0x28DB, size: 0x8, addend: 0x0, symName: _sBannerWindow, symObjAddr: 0xEAE8, symBinAddr: 0x10F68, symSize: 0x0 }
+  - { offset: 0x4727, size: 0x8, addend: 0x0, symName: _sBannerLabel, symObjAddr: 0xEAF0, symBinAddr: 0x10F70, symSize: 0x0 }
+  - { offset: 0x4E2B, size: 0x8, addend: 0x0, symName: _sDismissBlock, symObjAddr: 0xEAF8, symBinAddr: 0x10F78, symSize: 0x0 }
   - { offset: 0x4EA0, size: 0x8, addend: 0x0, symName: '+[AHCoordinator sharedInstance]', symObjAddr: 0x964, symBinAddr: 0x6928, symSize: 0xA0 }
-  - { offset: 0x4EC9, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0xEB10, symBinAddr: 0x10F80, symSize: 0x0 }
-  - { offset: 0x4EDE, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0xEB18, symBinAddr: 0x10F88, symSize: 0x0 }
+  - { offset: 0x4EC9, size: 0x8, addend: 0x0, symName: _sharedInstance.sharedInstance, symObjAddr: 0xEB00, symBinAddr: 0x10F80, symSize: 0x0 }
+  - { offset: 0x4EDE, size: 0x8, addend: 0x0, symName: _sharedInstance.onceToken, symObjAddr: 0xEB08, symBinAddr: 0x10F88, symSize: 0x0 }
   - { offset: 0x500C, size: 0x8, addend: 0x0, symName: '+[AHBannerHUD showBannerWithText:]', symObjAddr: 0x0, symBinAddr: 0x5FD4, symSize: 0x9C }
   - { offset: 0x507D, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke', symObjAddr: 0x9C, symBinAddr: 0x6070, symSize: 0x6F4 }
   - { offset: 0x5247, size: 0x8, addend: 0x0, symName: '___34+[AHBannerHUD showBannerWithText:]_block_invoke_2', symObjAddr: 0x790, symBinAddr: 0x6764, symSize: 0x5C }

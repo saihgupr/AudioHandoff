@@ -1,6 +1,6 @@
 import AppKit
 
-public final class AppDelegate: NSObject, NSApplicationDelegate {
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var statusMenuItem: NSMenuItem!
     private var mediaMenuItem: NSMenuItem!
@@ -26,11 +26,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         
         if let button = statusItem.button {
-            if #available(macOS 11.0, *) {
-                button.image = NSImage(systemSymbolName: "headphones", accessibilityDescription: "AudioHandoff")
+            if let img = NSImage(systemSymbolName: "headphones", accessibilityDescription: "AudioHandoff") {
+                img.isTemplate = true
+                button.image = img
             } else {
                 button.title = "🎧"
             }
@@ -97,7 +98,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.target = self
         menu.addItem(quitItem)
         
+        menu.delegate = self
         statusItem.menu = menu
+    }
+    
+    public func menuWillOpen(_ menu: NSMenu) {
+        updateMenuState()
     }
     
     public func updateMenuState() {

@@ -61,6 +61,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         self.isEnabled = UserDefaults.standard.object(forKey: "AH_Enabled") as? Bool ?? true
         self.showDebugNotifications = UserDefaults.standard.object(forKey: "AH_DebugNotifications") as? Bool ?? true
         self.managedHeadphones = UserDefaults.standard.stringArray(forKey: "AH_ManagedHeadphones") ?? []
+        
+        if self.managedHeadphones.isEmpty {
+            let paired = BluetoothController.shared.pairedDevices()
+            let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+            let preferred = paired.filter { dev in
+                let n = dev.name.lowercased()
+                return audioKeywords.contains { n.contains($0) }
+            }
+            if !preferred.isEmpty {
+                self.managedHeadphones = preferred.map { $0.name }
+                UserDefaults.standard.set(self.managedHeadphones, forKey: "AH_ManagedHeadphones")
+            }
+        }
     }
     
     public func start() {
@@ -185,6 +198,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             pendingConnectWorkItem?.cancel()
             pendingConnectWorkItem = nil
         }
+        
+        onStateChanged?(statusDescription)
     }
     
     // MARK: - MeshNetworkDelegate

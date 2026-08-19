@@ -267,7 +267,7 @@ static dispatch_block_t sDismissBlock = nil;
         NSArray *checkList = reqTarget ? @[reqTarget] : _managedHeadphones;
         AHBluetoothDevice *activeDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList];
 
-        [self showDebugBanner:[NSString stringWithFormat:@"📡 Recv REQUEST_AUDIO from '%@'", senderName]];
+        [self showDebugBanner:[NSString stringWithFormat:@"📡 '%@' started playing!", senderName]];
 
         if (activeDev) {
             AHLog(@"Remote node '%@' requested audio. Disconnecting %@ on iOS...", senderName, activeDev.name);
