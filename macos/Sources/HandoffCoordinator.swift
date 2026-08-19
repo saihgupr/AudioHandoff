@@ -100,8 +100,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public func logEvent(_ text: String, notify: Bool = true, title: String = "AudioHandoff 🎧", subtitle: String = "") {
         let ts = dateFormatter.string(from: Date())
         let formatted = "[\(ts)] \(text)"
-        print("[Coordinator] \(formatted)")
-        fflush(stdout)
+        AHLogMac("[Coordinator] \(formatted)")
         
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -233,19 +232,26 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         switch message.type {
         case "REQUEST_AUDIO":
             let requestedTarget = message.target_bt?.address ?? message.target_bt?.name ?? ""
-            let paired = BluetoothController.shared.pairedDevices()
-            let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
-            let preferred = paired.filter { dev in
-                let n = dev.name.lowercased()
-                return audioKeywords.contains { n.contains($0) }
+            let targetsToCheck: [String]
+            if !requestedTarget.isEmpty {
+                targetsToCheck = [requestedTarget]
+            } else if !managedHeadphones.isEmpty {
+                targetsToCheck = managedHeadphones
+            } else {
+                let paired = BluetoothController.shared.pairedDevices()
+                let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+                let preferred = paired.filter { dev in
+                    let n = dev.name.lowercased()
+                    return audioKeywords.contains { n.contains($0) }
+                }
+                targetsToCheck = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
             }
-            let targetsToCheck = !requestedTarget.isEmpty ? [requestedTarget] : (preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name })
             
-            logEvent("📡 Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'", notify: false)
+            AHLogMac("[Coordinator] Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'")
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
                 let now = Date().timeIntervalSince1970
-                if activeDev.name == lastYieldDevice && (now - lastYieldTime) < 2.0 {
+                if activeDev.name == lastYieldDevice && (now - lastYieldTime) < 1.5 {
                     return
                 }
                 lastYieldDevice = activeDev.name
@@ -259,13 +265,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
                     self.logEvent("🎧 Disconnected '\(activeDev.name)' (success: \(success))", notify: false)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    
+                    let sendRelease = {
                         MeshNetworkManager.shared.broadcast(
                             type: "RELEASE_AUDIO",
                             targetHeadphone: activeDev.name,
                             targetAddress: activeDev.address,
                             payload: HandoffPayload(playback_state: "paused", app_id: nil, priority: nil, success: success, latency_ms: nil)
                         )
+                    }
+                    sendRelease()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        sendRelease()
                     }
                     self.onStateChanged?(self.statusDescription)
                 }
@@ -334,7 +345,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         isConnecting = true
         let startTs = Date().timeIntervalSince1970
         let targetToConnect = targets.first!
-        logEvent("🎧 Connecting to '\(targetToConnect)' (Reason: \(reason))", notify: false)
+        let devInfo = BluetoothController.shared.findDevice(target: targetToConnect)
+        let displayName = devInfo?.nameOrAddress ?? devInfo?.name ?? targetToConnect
+        
+        logEvent("🎧 Connecting to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
         
         BluetoothController.shared.connect(target: targetToConnect) { [weak self] success in
             guard let self = self else { return }
@@ -342,20 +356,20 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let elapsedMs = (Date().timeIntervalSince1970 - startTs) * 1000.0
             
             if success {
-                self.logEvent("🎧 Connected to '\(targetToConnect)'", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent("🎧 Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
-                    targetHeadphone: targetToConnect,
-                    targetAddress: targetToConnect,
+                    targetHeadphone: displayName,
+                    targetAddress: devInfo?.addressString ?? targetToConnect,
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: elapsedMs)
                 )
             } else if retryCount > 0 {
-                self.logEvent("Retrying connection to '\(targetToConnect)'...", notify: false)
+                self.logEvent("Retrying connection to \(displayName)...", notify: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     self.performDirectConnection(targets: targets, reason: "Retry after release", retryCount: retryCount - 1)
                 }
             } else {
-                self.logEvent("❌ Failed to connect to '\(targetToConnect)'", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent("❌ Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
             }
             self.onStateChanged?(self.statusDescription)
         }

@@ -64,14 +64,14 @@ public final class BluetoothController: NSObject {
     /// Connects to a device by MAC address or name
     public func connect(target: String, completion: ((Bool) -> Void)? = nil) {
         guard let dev = findDevice(target: target) else {
-            print("[BT] Device not found: \(target)")
+            AHLogMac("[BT] Device not found: \(target)")
             completion?(false)
             return
         }
         
         let addr = dev.addressString ?? target
         let name = dev.nameOrAddress ?? target
-        print("[BT] Connecting to \(name) (\(addr)) ...")
+        AHLogMac("[BT] Connecting to \(name) (\(addr)) ...")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let blueutil = self?.blueutilPath {
@@ -91,8 +91,7 @@ public final class BluetoothController: NSObject {
             let success = dev.isConnected()
             
             DispatchQueue.main.async {
-                print("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
-                fflush(stdout)
+                AHLogMac("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
                 completion?(success)
             }
         }
@@ -101,13 +100,13 @@ public final class BluetoothController: NSObject {
     /// Disconnects from a device by MAC address or name
     public func disconnect(target: String, completion: ((Bool) -> Void)? = nil) {
         guard let dev = findDevice(target: target) else {
-            print("[BT] Device not found: \(target)")
+            AHLogMac("[BT] Disconnect: device not found: \(target)")
             completion?(false)
             return
         }
         
         let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
-        print("[BT] Disconnecting from \(dev.nameOrAddress ?? target) (\(addr)) ...")
+        AHLogMac("[BT] Disconnecting from \(dev.nameOrAddress ?? target) (\(addr)) ...")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let blueutil = self?.blueutilPath {
@@ -119,15 +118,11 @@ public final class BluetoothController: NSObject {
             }
             
             _ = dev.closeConnection()
-            if dev.responds(to: NSSelectorFromString("disconnect")) {
-                dev.perform(NSSelectorFromString("disconnect"))
-            }
-            Thread.sleep(forTimeInterval: 0.5)
+            Thread.sleep(forTimeInterval: 0.3)
             let success = !dev.isConnected()
             
             DispatchQueue.main.async {
-                print("[BT] Disconnect result for \(target): \(success)")
-                fflush(stdout)
+                AHLogMac("[BT] Disconnect result for \(target): \(success)")
                 completion?(success)
             }
         }
