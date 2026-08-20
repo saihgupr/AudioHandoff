@@ -46,7 +46,6 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     val recentLogs = CopyOnWriteArrayList<LogItem>()
     private val stateListeners = CopyOnWriteArrayList<() -> Unit>()
 
-    private var pendingConnectRunnable: Runnable? = null
     private var lastConnectTarget: String = ""
     private var lastConnectTime: Long = 0L
     private var lastYieldTarget: String = ""
@@ -174,18 +173,6 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     appId = app,
                     priority = 10
                 )
-
-                pendingConnectRunnable?.let { mainHandler.removeCallbacks(it) }
-                val fallback = Runnable {
-                    performConnection(targets, "Playback Fallback Timeout")
-                }
-                pendingConnectRunnable = fallback
-                mainHandler.postDelayed(fallback, 2000L)
-            }
-        } else {
-            pendingConnectRunnable?.let {
-                mainHandler.removeCallbacks(it)
-                pendingConnectRunnable = null
             }
         }
 
@@ -294,11 +281,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "AUDIO_IN_USE" -> {
-                logEvent("RECV", message.senderName, "Recv AUDIO_IN_USE: Remote peer is playing audio. Suppressing connection.")
-                pendingConnectRunnable?.let {
-                    mainHandler.removeCallbacks(it)
-                    pendingConnectRunnable = null
-                }
+                logEvent("RECV", message.senderName, "Recv AUDIO_IN_USE: Remote peer is playing audio.")
             }
 
             "RELEASE_AUDIO" -> {
@@ -311,11 +294,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
                 logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO for ${reqTarget.ifBlank { "managed" }}")
 
-                if ((isCurrentlyPlaying || pendingConnectRunnable != null) && targetsToConnect.isNotEmpty()) {
-                    pendingConnectRunnable?.let {
-                        mainHandler.removeCallbacks(it)
-                        pendingConnectRunnable = null
-                    }
+                if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
                     logEvent("CONNECT", "Local", "Remote released audio. Connecting on Android TV...")
                     mainHandler.postDelayed({
                         performConnection(targetsToConnect, "Peer Released Audio")

@@ -21,7 +21,6 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
   - **Android TV**: Clean on-screen bottom toasts with custom white headphone branding.
   - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
 - **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
-- **Standby Auto-Connect**: If your headphones are powered on but not connected to any device, playing media will automatically connect to them after a short fallback timeout.
 - **Persistent Background Services**: Starts on boot on Android TV (`BOOT_COMPLETED`) and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
 
 ---

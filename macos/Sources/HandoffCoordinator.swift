@@ -46,7 +46,6 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     }
     
     private var lastPlaybackStartTime: TimeInterval = 0
-    private var pendingConnectWorkItem: DispatchWorkItem?
     private var isConnecting = false
     private var lastYieldDevice: String = ""
     private var lastYieldTime: TimeInterval = 0
@@ -212,18 +211,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     targetAddress: targetAddr,
                     payload: HandoffPayload(playback_state: "playing", app_id: appBundleId, priority: 10, success: nil, latency_ms: nil)
                 )
-                
-                // Cancel any pending fallback and schedule timeout connect after 2s
-                pendingConnectWorkItem?.cancel()
-                let item = DispatchWorkItem { [weak self] in
-                    self?.performDirectConnection(targets: targets, reason: "Playback Fallback Timeout")
-                }
-                pendingConnectWorkItem = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: item)
             }
-        } else {
-            pendingConnectWorkItem?.cancel()
-            pendingConnectWorkItem = nil
         }
         
         onStateChanged?(statusDescription)
@@ -289,13 +277,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "AUDIO_IN_USE":
-            logEvent("📡 Recv AUDIO_IN_USE: \(message.sender.name) is playing audio. Suppressed.", notify: false)
-            pendingConnectWorkItem?.cancel()
-            pendingConnectWorkItem = nil
+            logEvent("📡 Recv AUDIO_IN_USE: \(message.sender.name) is playing audio.", notify: false)
             onStateChanged?(statusDescription)
             
         case "RELEASE_AUDIO":
-            guard currentMediaDescription.starts(with: "Playing") || pendingConnectWorkItem != nil else {
+            guard currentMediaDescription.starts(with: "Playing") else {
                 AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac is not playing media. Ignoring.")
                 return
             }
@@ -318,9 +304,6 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent("📡 Recv RELEASE_AUDIO from \(message.sender.name) for \(reqTarget)", notify: false)
             
             if !targetsToConnect.isEmpty {
-                pendingConnectWorkItem?.cancel()
-                pendingConnectWorkItem = nil
-                
                 // Allow Bluetooth radio 150ms to settle after peer disconnects
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     self?.performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
