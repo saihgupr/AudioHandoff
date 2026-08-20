@@ -190,52 +190,6 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- Action Buttons -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btn_simulate_request"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_selector"
-                android:focusable="true"
-                android:text="Request Audio"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btn_send_announce"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/btn_selector"
-                android:focusable="true"
-                android:text="Announce"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btn_clear_logs"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/btn_selector"
-                android:focusable="true"
-                android:paddingHorizontal="14dp"
-                android:text="Clear"
-                android:textAllCaps="false"
-                android:textColor="@color/text_secondary"
-                android:textSize="13sp" />
-        </LinearLayout>
-
         <!-- Managed Devices Section Header -->
         <LinearLayout
             android:layout_width="match_parent"

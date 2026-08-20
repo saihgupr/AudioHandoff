@@ -33,9 +33,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
     private lateinit var tvDeviceCount: TextView
-    private lateinit var btnSimulateRequest: Button
-    private lateinit var btnSendAnnounce: Button
-    private lateinit var btnClearLogs: Button
     private lateinit var recyclerDevices: RecyclerView
     private lateinit var recyclerLogs: RecyclerView
 
@@ -78,9 +75,6 @@ class MainActivity : AppCompatActivity() {
         tvStatusTitle = findViewById(R.id.tv_status_title)
         tvStatusDetail = findViewById(R.id.tv_status_detail)
         tvDeviceCount = findViewById(R.id.tv_device_count)
-        btnSimulateRequest = findViewById(R.id.btn_simulate_request)
-        btnSendAnnounce = findViewById(R.id.btn_send_announce)
-        btnClearLogs = findViewById(R.id.btn_clear_logs)
         recyclerDevices = findViewById(R.id.recycler_devices)
         recyclerLogs = findViewById(R.id.recycler_logs)
 
@@ -103,41 +97,6 @@ class MainActivity : AppCompatActivity() {
             Prefs.setShowNotifications(this, newState)
             coordinator.logEvent("SYS", "User", "Toast notifications ${if (newState) "ENABLED" else "DISABLED"}")
             updateUi()
-        }
-
-        btnSimulateRequest.setOnClickListener {
-            val targets = coordinator.getTargetHeadphones()
-            val primary = targets.firstOrNull() ?: "Sony WH-1000XM3"
-            val dev = bluetoothController.findDevice(primary)
-            val name = dev?.name ?: primary
-            val addr = dev?.address ?: primary
-
-            coordinator.logEvent("TEST", "User", "Simulating REQUEST_AUDIO for '$name'")
-            MeshNetworkManager.getInstance(this).broadcast(
-                type = "REQUEST_AUDIO",
-                targetHeadphone = name,
-                targetAddress = addr,
-                playbackState = "playing",
-                appId = "com.saihgupr.audiohandoff",
-                priority = 10
-            )
-            Toast.makeText(this, "Broadcasted REQUEST_AUDIO for $name", Toast.LENGTH_SHORT).show()
-        }
-
-        btnSendAnnounce.setOnClickListener {
-            val targets = coordinator.getTargetHeadphones()
-            val target = targets.firstOrNull() ?: ""
-            MeshNetworkManager.getInstance(this).broadcast(
-                type = "ANNOUNCE",
-                targetHeadphone = target,
-                playbackState = if (coordinator.isCurrentlyPlaying) "playing" else "idle"
-            )
-            coordinator.logEvent("ANNOUNCE", "User", "Broadcasted manual ANNOUNCE")
-            Toast.makeText(this, "Sent ANNOUNCE to mesh", Toast.LENGTH_SHORT).show()
-        }
-
-        btnClearLogs.setOnClickListener {
-            coordinator.clearLogs()
         }
     }
 

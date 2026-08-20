@@ -28,16 +28,16 @@
         "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/ic_launcher_background.xml"
     },
     {
-        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_device.xml.flat",
-        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/layout/item_device.xml"
-    },
-    {
         "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/mipmap-xxxhdpi_ic_launcher.png.flat",
         "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/mipmap-xxxhdpi/ic_launcher.png"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_banner.png.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/banner.png"
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/layout_item_device.xml.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/layout/item_device.xml"
+    },
+    {
+        "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_tv_banner.png.flat",
+        "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/tv_banner.png"
     },
     {
         "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/mipmap-xhdpi_ic_launcher.png.flat",
@@ -68,8 +68,8 @@
         "source": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-main-35:/drawable/banner.png"
     },
     {
-        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/drawable_tv_banner.png.flat",
-        "source": "com.saihgupr.audiohandoff.app-main-35:/drawable/tv_banner.png"
+        "merged": "com.saihgupr.audiohandoff.app-merged_res-33:/layout_activity_main.xml.flat",
+        "source": "com.saihgupr.audiohandoff.app-main-35:/layout/activity_main.xml"
     },
     {
         "merged": "/Users/chrislapointe/.gradle/daemon/8.7/com.saihgupr.audiohandoff.app-merged_res-33:/drawable_ic_transparent.xml.flat",

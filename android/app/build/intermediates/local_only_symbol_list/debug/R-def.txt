@@ -32,9 +32,6 @@ drawable card_bg_selector
 drawable ic_launcher_background
 drawable ic_launcher_foreground
 drawable tv_banner
-id btn_clear_logs
-id btn_send_announce
-id btn_simulate_request
 id card_status
 id card_toggle
 id card_toggle_notifications

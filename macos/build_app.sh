@@ -18,6 +18,9 @@ cp "$DIR/Sources/getMediaInfo.scpt" "$APP_DIR/Contents/Resources/getMediaInfo.sc
 if [ -f "$DIR/Resources/AppIcon.icns" ]; then
     cp "$DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi
+if [ -f "$DIR/Resources/MenuBarIcon.png" ]; then
+    cp "$DIR/Resources/MenuBarIcon"*.png "$APP_DIR/Contents/Resources/" 2>/dev/null || true
+fi
 
 cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>

@@ -28,14 +28,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
     
     private func setupMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
-            if let img = NSImage(systemSymbolName: "headphones", accessibilityDescription: "AudioHandoff") {
-                img.isTemplate = true
-                button.image = img
+            let img: NSImage? = {
+                if let named = NSImage(named: NSImage.Name("MenuBarIcon")) {
+                    return named
+                }
+                if let resPath = Bundle.main.path(forResource: "MenuBarIcon", ofType: "png"),
+                   let direct = NSImage(contentsOfFile: resPath) {
+                    return direct
+                }
+                return nil
+            }()
+            
+            if let icon = img {
+                icon.size = NSSize(width: 18, height: 18)
+                icon.isTemplate = true
+                button.image = icon
+            } else if let sysImg = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "AudioHandoff") {
+                sysImg.isTemplate = true
+                button.image = sysImg
             } else {
-                button.title = "🎧"
+                button.title = "AudioHandoff"
             }
         }
         

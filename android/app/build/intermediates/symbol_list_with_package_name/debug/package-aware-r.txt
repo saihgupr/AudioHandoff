@@ -3031,9 +3031,6 @@ id beginning
 id blocking
 id bottom
 id bounce
-id btn_clear_logs
-id btn_send_announce
-id btn_simulate_request
 id buttonPanel
 id cancel_button
 id card_status

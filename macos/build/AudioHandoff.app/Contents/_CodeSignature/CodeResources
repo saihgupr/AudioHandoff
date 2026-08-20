@@ -8,6 +8,30 @@
 		<data>
 		1ldqk1nbQ124G+nBHcICrKCvMag=
 		</data>
+		<key>Resources/MenuBarIcon.png</key>
+		<data>
+		HLDS15UZ5+y6DwsYiyFMSZq9tzs=
+		</data>
+		<key>Resources/MenuBarIcon@2x.png</key>
+		<data>
+		pw5veYhlRP6IwmFT5FnlGpErzy0=
+		</data>
+		<key>Resources/MenuBarIcon@2x_white.png</key>
+		<data>
+		Z/ae5al7g4+1qR2zKBcgiXqCBaU=
+		</data>
+		<key>Resources/MenuBarIcon@3x.png</key>
+		<data>
+		7wC2HLrMeOs5mg90Z35wiZMoIKs=
+		</data>
+		<key>Resources/MenuBarIcon@3x_white.png</key>
+		<data>
+		pmbLgKwOSLjN5SzEdsacIoDIEAQ=
+		</data>
+		<key>Resources/MenuBarIcon_white.png</key>
+		<data>
+		FuCt0TQOr3DUXsSjWK6PrwgQ1X8=
+		</data>
 		<key>Resources/getMediaInfo.scpt</key>
 		<data>
 		4+1GDwge9ddzmnuexUbSli4vF/g=
@@ -20,6 +44,48 @@
 			<key>hash2</key>
 			<data>
 			qcpKaH0AzkAQMYHhrK/Kr+S/dslsO8JNXNXic/JmG+0=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			vhL6pVR+YdDM495Nzmwt908sSNRTxoIo4o4wyKnVm/g=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon@2x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			LCvhbF6lGVFdk6JTJPbB8ByD0xMfeRIb6tMC/t8KIsg=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon@2x_white.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			wqnMbtKescZpuAvdWQdlKKYEnpN/ffPPcs3MTPphBx0=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon@3x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			+xHMrA8rv3WECy5pbbsrgMpxZHyrhmb3aDxNlqXcsGw=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon@3x_white.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			WIalJdkYBZJi4az62pVLzCpysyi6UXtEDq6AlmWMqg8=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon_white.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			DZhLCYzU6FdR5uJTRD8u11oKdM3Qej26fsor9E1PO8A=
 			</data>
 		</dict>
 		<key>Resources/getMediaInfo.scpt</key>
