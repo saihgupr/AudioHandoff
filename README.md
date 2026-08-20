@@ -1,4 +1,4 @@
-# AudioHandoff 🎧⚡
+# <img src="assets/icon.png" width="38" height="38" alt="AudioHandoff" align="left" style="margin-right: 10px; border-radius: 8px;" /> AudioHandoff
 
 **Seamless AirPods-style Automatic Bluetooth Headphone Switching across macOS, iOS, and Android TV / Google TV.**
 
