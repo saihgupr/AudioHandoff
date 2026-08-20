@@ -24,12 +24,14 @@ color status_idle
 color status_playing
 color text_secondary
 color white
+drawable app_banner
 drawable badge_background
 drawable banner
 drawable btn_selector
 drawable card_bg_selector
 drawable ic_launcher_background
 drawable ic_launcher_foreground
+drawable tv_banner
 id btn_clear_logs
 id btn_send_announce
 id btn_simulate_request
@@ -57,6 +59,8 @@ id view_status_dot
 layout activity_main
 layout item_device
 layout item_log
+mipmap ic_launcher
+mipmap ic_launcher_round
 string app_name
 string btn_clear_logs
 string btn_test_announce

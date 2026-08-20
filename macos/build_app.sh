@@ -42,6 +42,12 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>AudioHandoff needs Bluetooth access to detect and switch audio output between your headphones and devices.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key>
+    <string>AudioHandoff needs Bluetooth access to detect and switch audio output between your headphones and devices.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>AudioHandoff uses local network UDP multicast to synchronize audio handoff states across your Apple and Android devices.</string>
 </dict>
 </plist>
 EOF

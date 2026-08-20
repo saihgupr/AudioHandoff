@@ -159,13 +159,13 @@ MERGED from [androidx.startup:startup-runtime:1.1.1] /Users/chrislapointe/.gradl
 	android:label
 		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-41
 	android:roundIcon
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-61
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-54
 	android:icon
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-56
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-43
 	android:allowBackup
 		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:9-35
 	android:banner
-		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-42
+		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-45
 	android:theme
 		ADDED from /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:44:9-50
 activity#com.saihgupr.audiohandoff.MainActivity

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
@@ -7,6 +8,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     private var meshMenuItem: NSMenuItem!
     private var enabledMenuItem: NSMenuItem!
     private var notificationsMenuItem: NSMenuItem!
+    private var launchAtLoginMenuItem: NSMenuItem!
     private var devicesMenu: NSMenu!
     private var recentActivityMenu: NSMenu!
     private var recentActivityItem: NSMenuItem!
@@ -66,6 +68,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         notificationsMenuItem.target = self
         menu.addItem(notificationsMenuItem)
         
+        // Launch at Login toggle
+        launchAtLoginMenuItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "l")
+        launchAtLoginMenuItem.target = self
+        menu.addItem(launchAtLoginMenuItem)
+        
         menu.addItem(NSMenuItem.separator())
         
         // Headphone device picker submenu (Multi-select checklist)
@@ -111,6 +118,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             self.meshMenuItem.title = "📡 Mesh: \(coord.lastMeshEventDescription)"
             self.enabledMenuItem.state = coord.isEnabled ? .on : .off
             self.notificationsMenuItem.state = coord.showNotifications ? .on : .off
+            self.launchAtLoginMenuItem.state = self.isLaunchAtLoginEnabled ? .on : .off
             
             // Rebuild devices submenu with checkboxes
             self.devicesMenu.removeAllItems()
@@ -168,6 +176,60 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     
     @objc private func toggleNotifications() {
         HandoffCoordinator.shared.showNotifications.toggle()
+        updateMenuState()
+    }
+    
+    private var isLaunchAtLoginEnabled: Bool {
+        if #available(macOS 13.0, *) {
+            if SMAppService.mainApp.status == .enabled {
+                return true
+            }
+        }
+        let plistPath = ("~/Library/LaunchAgents/com.saihgupr.AudioHandoffMac.plist" as NSString).expandingTildeInPath
+        return FileManager.default.fileExists(atPath: plistPath)
+    }
+    
+    private func setLaunchAtLogin(enabled: Bool) {
+        if #available(macOS 13.0, *) {
+            do {
+                if enabled {
+                    if SMAppService.mainApp.status != .enabled {
+                        try SMAppService.mainApp.register()
+                    }
+                } else {
+                    if SMAppService.mainApp.status == .enabled {
+                        try SMAppService.mainApp.unregister()
+                    }
+                }
+            } catch {
+                NSLog("[AudioHandoff] SMAppService note: \(error)")
+            }
+        }
+        
+        // Ensure LaunchAgents plist is managed for ad-hoc / standalone installs
+        let launchAgentsDir = ("~/Library/LaunchAgents" as NSString).expandingTildeInPath
+        let plistPath = (launchAgentsDir as NSString).appendingPathComponent("com.saihgupr.AudioHandoffMac.plist")
+        let fm = FileManager.default
+        
+        if enabled {
+            try? fm.createDirectory(atPath: launchAgentsDir, withIntermediateDirectories: true, attributes: nil)
+            let targetExec = "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac"
+            let dict: [String: Any] = [
+                "Label": "com.saihgupr.AudioHandoffMac",
+                "ProgramArguments": [targetExec],
+                "RunAtLoad": true,
+                "ProcessType": "Interactive"
+            ]
+            let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+            try? data?.write(to: URL(fileURLWithPath: plistPath))
+        } else {
+            try? fm.removeItem(atPath: plistPath)
+        }
+    }
+    
+    @objc private func toggleLaunchAtLogin() {
+        let newState = !isLaunchAtLoginEnabled
+        setLaunchAtLogin(enabled: newState)
         updateMenuState()
     }
     

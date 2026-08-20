@@ -1,8 +1,8 @@
 1<?xml version="1.0" encoding="utf-8"?>
 2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
 3    package="com.saihgupr.audiohandoff"
-4    android:versionCode="1"
-5    android:versionName="1.0.0" >
+4    android:versionCode="3"
+5    android:versionName="1.0.2" >
 6
 7    <uses-sdk
 8        android:minSdkVersion="26"
@@ -93,16 +93,16 @@
 50-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:9-35
 51        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
 51-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
-52        android:banner="@drawable/banner"
-52-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-42
+52        android:banner="@drawable/tv_banner"
+52-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-45
 53        android:debuggable="true"
 54        android:extractNativeLibs="false"
-55        android:icon="@drawable/ic_launcher_foreground"
-55-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-56
+55        android:icon="@mipmap/ic_launcher"
+55-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-43
 56        android:label="@string/app_name"
 56-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-41
-57        android:roundIcon="@drawable/ic_launcher_foreground"
-57-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-61
+57        android:roundIcon="@mipmap/ic_launcher_round"
+57-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-54
 58        android:supportsRtl="true"
 58-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:43:9-35
 59        android:theme="@style/Theme.AudioHandoff" >
