@@ -1,0 +1,168 @@
+import Foundation
+import AppKit
+import ServiceManagement
+import Combine
+
+public struct DeviceRowModel: Identifiable, Equatable {
+    public var id: String { address }
+    public let name: String
+    public let address: String
+    public let isConnected: Bool
+    public let isManaged: Bool
+    
+    public var iconName: String {
+        let lower = name.lowercased()
+        if lower.contains("airpods max") || lower.contains("wh-") || lower.contains("quietcomfort") || lower.contains("qc") || lower.contains("headphone") || lower.contains("over-ear") || lower.contains("xm4") || lower.contains("xm5") {
+            return "headphones"
+        } else if lower.contains("airpods pro") {
+            return "airpodspro"
+        } else if lower.contains("airpods") || lower.contains("buds") || lower.contains("wf-") || lower.contains("earbuds") {
+            return "airpods"
+        } else if lower.contains("speaker") || lower.contains("soundlink") || lower.contains("soundcore") || lower.contains("homepod") {
+            return "hifispeaker.fill"
+        } else {
+            return "headphones"
+        }
+    }
+}
+
+public final class MenubarViewModel: ObservableObject {
+    public static let shared = MenubarViewModel()
+    
+    @Published public var isEnabled: Bool = true
+    @Published public var showNotifications: Bool = true
+    @Published public var isLaunchAtLogin: Bool = false
+    @Published public var statusSummary: String = "Initializing..."
+    @Published public var currentMedia: String = "Idle"
+    @Published public var isPlaying: Bool = false
+    @Published public var meshStatus: String = "Online"
+    @Published public var devices: [DeviceRowModel] = []
+    @Published public var recentEvents: [String] = []
+    @Published public var connectingDeviceId: String? = nil
+    
+    private init() {
+        refresh()
+    }
+    
+    public func refresh() {
+        let coord = HandoffCoordinator.shared
+        self.isEnabled = coord.isEnabled
+        self.showNotifications = coord.showNotifications
+        self.isLaunchAtLogin = checkLaunchAtLoginEnabled()
+        self.statusSummary = coord.statusDescription
+        self.currentMedia = coord.currentMediaDescription
+        self.isPlaying = coord.currentMediaDescription.starts(with: "Playing")
+        self.meshStatus = coord.lastMeshEventDescription
+        self.recentEvents = coord.recentEvents
+        
+        let paired = BluetoothController.shared.pairedDevices()
+        self.devices = paired.map { dev in
+            let isManaged = coord.isHeadphoneManaged(address: dev.address, name: dev.name)
+            return DeviceRowModel(
+                name: dev.name,
+                address: dev.address,
+                isConnected: dev.isConnected,
+                isManaged: isManaged
+            )
+        }
+    }
+    
+    public func toggleEnabled() {
+        HandoffCoordinator.shared.isEnabled.toggle()
+        refresh()
+    }
+    
+    public func toggleNotifications() {
+        HandoffCoordinator.shared.showNotifications.toggle()
+        refresh()
+    }
+    
+    public func toggleLaunchAtLogin() {
+        let newState = !checkLaunchAtLoginEnabled()
+        setLaunchAtLogin(enabled: newState)
+        self.isLaunchAtLogin = newState
+    }
+    
+    public func toggleManaged(device: DeviceRowModel) {
+        HandoffCoordinator.shared.toggleManagedHeadphone(address: device.address, name: device.name)
+        refresh()
+    }
+    
+    public func connect(device: DeviceRowModel) {
+        connectingDeviceId = device.address
+        BluetoothController.shared.connect(target: device.address.isEmpty ? device.name : device.address) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.connectingDeviceId = nil
+                self?.refresh()
+            }
+        }
+    }
+    
+    public func disconnect(device: DeviceRowModel) {
+        connectingDeviceId = device.address
+        BluetoothController.shared.disconnect(target: device.address.isEmpty ? device.name : device.address) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.connectingDeviceId = nil
+                self?.refresh()
+            }
+        }
+    }
+    
+    public func clearActivity() {
+        HandoffCoordinator.shared.clearLog()
+        refresh()
+    }
+    
+    public func quitApp() {
+        NSApp.terminate(nil)
+    }
+    
+    // MARK: - Launch at Login Helpers
+    
+    private func checkLaunchAtLoginEnabled() -> Bool {
+        if #available(macOS 13.0, *) {
+            if SMAppService.mainApp.status == .enabled {
+                return true
+            }
+        }
+        let plistPath = ("~/Library/LaunchAgents/com.saihgupr.AudioHandoffMac.plist" as NSString).expandingTildeInPath
+        return FileManager.default.fileExists(atPath: plistPath)
+    }
+    
+    private func setLaunchAtLogin(enabled: Bool) {
+        if #available(macOS 13.0, *) {
+            do {
+                if enabled {
+                    if SMAppService.mainApp.status != .enabled {
+                        try SMAppService.mainApp.register()
+                    }
+                } else {
+                    if SMAppService.mainApp.status == .enabled {
+                        try SMAppService.mainApp.unregister()
+                    }
+                }
+            } catch {
+                NSLog("[AudioHandoff] SMAppService note: \(error)")
+            }
+        }
+        
+        let launchAgentsDir = ("~/Library/LaunchAgents" as NSString).expandingTildeInPath
+        let plistPath = (launchAgentsDir as NSString).appendingPathComponent("com.saihgupr.AudioHandoffMac.plist")
+        let fm = FileManager.default
+        
+        if enabled {
+            try? fm.createDirectory(atPath: launchAgentsDir, withIntermediateDirectories: true, attributes: nil)
+            let targetExec = "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac"
+            let dict: [String: Any] = [
+                "Label": "com.saihgupr.AudioHandoffMac",
+                "ProgramArguments": [targetExec],
+                "RunAtLoad": true,
+                "ProcessType": "Interactive"
+            ]
+            let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+            try? data?.write(to: URL(fileURLWithPath: plistPath))
+        } else {
+            try? fm.removeItem(atPath: plistPath)
+        }
+    }
+}

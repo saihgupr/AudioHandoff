@@ -28,6 +28,18 @@
     "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MediaRemoteObserver.swiftdeps",
     "diagnostics": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MediaRemoteObserver.dia"
   },
+  "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift": {
+    "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarPopdownView.swift.o",
+    "swiftmodule": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarPopdownView~partial.swiftmodule",
+    "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarPopdownView.swiftdeps",
+    "diagnostics": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarPopdownView.dia"
+  },
+  "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift": {
+    "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarViewModel.swift.o",
+    "swiftmodule": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarViewModel~partial.swiftmodule",
+    "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarViewModel.swiftdeps",
+    "diagnostics": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MenubarViewModel.dia"
+  },
   "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift": {
     "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MeshNetworkManager.swift.o",
     "swiftmodule": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MeshNetworkManager~partial.swiftmodule",

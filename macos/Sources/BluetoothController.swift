@@ -23,23 +23,76 @@ public final class BluetoothController: NSObject {
         super.init()
     }
     
-    /// Returns all paired Bluetooth devices
-    public func pairedDevices() -> [BTDeviceInfo] {
+    /// Returns all paired Bluetooth devices, filtering to audio output devices and deduplicating
+    public func pairedDevices(audioOnly: Bool = true) -> [BTDeviceInfo] {
         guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else {
             return []
         }
-        return list.map { dev in
-            BTDeviceInfo(
-                name: dev.nameOrAddress ?? "Unknown Device",
-                address: (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":"),
+        
+        var seenAddresses = Set<String>()
+        var result: [BTDeviceInfo] = []
+        
+        for dev in list {
+            let rawAddress = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rawAddress.isEmpty else { continue }
+            
+            let name = (dev.nameOrAddress ?? dev.name ?? "Unknown Device").trimmingCharacters(in: .whitespacesAndNewlines)
+            let lowerName = name.lowercased()
+            
+            // Deduplicate by normalized address
+            let normAddr = rawAddress.lowercased().replacingOccurrences(of: ":", with: "")
+            if seenAddresses.contains(normAddr) {
+                continue
+            }
+            seenAddresses.insert(normAddr)
+            
+            if audioOnly {
+                let majorClass = Int(dev.deviceClassMajor)
+                // Exclude explicit non-audio peripherals (mice, keyboards, trackpads, watches, phones)
+                let nonAudioKeywords = [
+                    "mouse", "trackpad", "keyboard", "watch", "apple watch", "pencil",
+                    "iphone", "ipad", "macbook", "imac", "mac mini", "mac studio", "mac pro", "remote"
+                ]
+                let hasNonAudioName = nonAudioKeywords.contains { lowerName.contains($0) }
+                
+                let isAudioClass = (majorClass == 4) // Audio/Video
+                let audioKeywords = [
+                    "airpod", "buds", "headphone", "earphone", "quietcomfort", "qc",
+                    "wh-", "wf-", "wi-", "bose", "sony", "beats", "jabra", "sennheiser",
+                    "shure", "anker", "soundcore", "soundlink", "speaker", "audio",
+                    "hifi", "tb450", "em9", "earbuds", "wireless stereo", "headset", "dongle", "sound"
+                ]
+                let hasAudioName = audioKeywords.contains { lowerName.contains($0) }
+                
+                if hasNonAudioName {
+                    continue
+                }
+                
+                // If it's a peripheral (5), phone (2), computer (1), or wearable (7) and lacks audio name, skip
+                if (majorClass == 5 || majorClass == 2 || majorClass == 1 || majorClass == 7) && !hasAudioName {
+                    continue
+                }
+                
+                // If not explicitly audio class and lacks audio name, check if it has audio services
+                if !isAudioClass && !hasAudioName {
+                    // Skip unknown non-audio devices
+                    continue
+                }
+            }
+            
+            result.append(BTDeviceInfo(
+                name: name,
+                address: rawAddress,
                 isConnected: dev.isConnected()
-            )
+            ))
         }
+        
+        return result
     }
     
     /// Returns list of currently connected devices matching the whitelist
     public func connectedWhitelistedDevices(whitelist: [String]) -> [BTDeviceInfo] {
-        return pairedDevices().filter { dev in
+        return pairedDevices(audioOnly: false).filter { dev in
             dev.isConnected && (whitelist.contains(dev.address) || whitelist.contains(dev.name))
         }
     }

@@ -2,5 +2,7 @@
 /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift
 /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/HandoffCoordinator.swift
 /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MediaRemoteObserver.swift
+/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift
+/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift
 /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift
 /Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/main.swift
