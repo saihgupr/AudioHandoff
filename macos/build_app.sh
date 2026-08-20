@@ -15,6 +15,9 @@ echo "📦 Assembling AudioHandoff.app bundle..."
 cp "$DIR/.build/release/AudioHandoffMac" "$APP_DIR/Contents/MacOS/AudioHandoffMac"
 chmod +x "$APP_DIR/Contents/MacOS/AudioHandoffMac"
 cp "$DIR/Sources/getMediaInfo.scpt" "$APP_DIR/Contents/Resources/getMediaInfo.scpt"
+if [ -f "$DIR/Resources/AppIcon.icns" ]; then
+    cp "$DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+fi
 
 cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,6 +36,8 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>
