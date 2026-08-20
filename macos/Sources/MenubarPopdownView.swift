@@ -29,9 +29,13 @@ public struct MenubarPopdownView: View {
             // MARK: - 6. Footer
             footerSection
         }
-        .padding(13)
-        .frame(width: 305)
-        .background(TahoeGlassBackdrop())
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+        .padding(.top, 22) // Space for popover pointer beak
+        .frame(width: 320)
+        .background(
+            TahoeGlassBackdrop(showArrow: true)
+        )
     }
     
     // MARK: - Header
@@ -43,8 +47,8 @@ public struct MenubarPopdownView: View {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color.accentColor.opacity(0.28),
-                                Color.accentColor.opacity(0.12)
+                                Color.accentColor.opacity(0.35),
+                                Color.accentColor.opacity(0.15)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
@@ -52,7 +56,7 @@ public struct MenubarPopdownView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.75)
+                            .strokeBorder(Color.accentColor.opacity(0.4), lineWidth: 0.75)
                     )
                     .frame(width: 30, height: 30)
                 
@@ -191,28 +195,29 @@ public struct MenubarPopdownView: View {
                     }
                 } else {
                     ScrollView(showsIndicators: false) {
-                        VStack(spacing: 2) {
+                        VStack(spacing: 4) {
                             ForEach(viewModel.devices) { dev in
                                 deviceRow(for: dev)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
-                    .frame(maxHeight: viewModel.devices.count > 3 ? 130 : CGFloat(viewModel.devices.count * 38))
+                    .frame(maxHeight: viewModel.devices.count > 3 ? 140 : CGFloat(max(viewModel.devices.count * 45, 45)))
                 }
             }
-            .padding(4)
+            .padding(5)
             .glassCardBackground(cornerRadius: 8)
         }
     }
     
     private func deviceRow(for dev: DeviceRowModel) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             // Auto-switch toggle button (Checkbox)
             Button(action: {
                 viewModel.toggleManaged(device: dev)
             }) {
                 Image(systemName: dev.isManaged ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                     .foregroundColor(dev.isManaged ? .accentColor : .secondary.opacity(0.35))
                     .shadow(color: dev.isManaged ? Color.accentColor.opacity(0.4) : .clear, radius: 2)
             }
@@ -221,29 +226,29 @@ public struct MenubarPopdownView: View {
             
             // Device Type Icon
             Image(systemName: dev.iconName)
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundColor(dev.isConnected ? .accentColor : .primary.opacity(0.7))
-                .frame(width: 16)
+                .frame(width: 18)
             
             // Device Info
-            VStack(alignment: .leading, spacing: 0.5) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(dev.name)
-                    .font(.system(size: 11.5, weight: dev.isConnected ? .semibold : .regular))
+                    .font(.system(size: 12, weight: dev.isConnected ? .semibold : .medium))
                     .foregroundColor(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 
                 if dev.isConnected {
                     Text("Connected")
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundColor(.green)
                 } else if dev.isManaged {
                     Text("Auto-switch enabled")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10))
                         .foregroundColor(.secondary)
                 } else {
                     Text("Paired")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10))
                         .foregroundColor(.secondary.opacity(0.6))
                 }
             }
@@ -254,20 +259,20 @@ public struct MenubarPopdownView: View {
             if viewModel.connectingDeviceId == dev.address {
                 ProgressView()
                     .controlSize(.mini)
-                    .frame(width: 48)
+                    .frame(width: 54)
             } else if dev.isConnected {
                 Button(action: {
                     viewModel.disconnect(device: dev)
                 }) {
                     Text("Disconnect")
-                        .font(.system(size: 10, weight: .medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2.5)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(Color.red.opacity(0.15))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                                         .strokeBorder(Color.red.opacity(0.3), lineWidth: 0.5)
                                 )
                         )
@@ -279,14 +284,14 @@ public struct MenubarPopdownView: View {
                     viewModel.connect(device: dev)
                 }) {
                     Text("Connect")
-                        .font(.system(size: 10, weight: .medium))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
                         .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(Color.accentColor.opacity(0.15))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                                         .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 0.5)
                                 )
                         )
@@ -295,8 +300,8 @@ public struct MenubarPopdownView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .fill(dev.isConnected ? Color.accentColor.opacity(0.09) : Color.clear)
@@ -439,20 +444,16 @@ public struct MenubarPopdownView: View {
     
     private var footerSection: some View {
         HStack {
-            Text("AudioHandoff 1.0")
-                .font(.system(size: 9.5))
-                .foregroundColor(.secondary.opacity(0.6))
-            
             Spacer()
             
             Button(action: {
                 viewModel.quitApp()
             }) {
-                HStack(spacing: 3) {
+                HStack(spacing: 4) {
                     Image(systemName: "power")
                         .font(.system(size: 9.5))
                     Text("Quit")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11))
                 }
                 .foregroundColor(.secondary)
             }
@@ -470,14 +471,14 @@ private extension View {
     func glassCardBackground(cornerRadius: CGFloat) -> some View {
         self.background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.white.opacity(0.045))
+                .fill(Color.white.opacity(0.05))
                 .overlay(
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(
                             LinearGradient(
                                 colors: [
-                                    Color.white.opacity(0.18),
-                                    Color.white.opacity(0.05)
+                                    Color.white.opacity(0.22),
+                                    Color.white.opacity(0.06)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -492,48 +493,162 @@ private extension View {
 // MARK: - Tahoe Liquid Glass Backdrop
 
 private struct TahoeGlassBackdrop: View {
+    var showArrow: Bool = true
+    
     var body: some View {
         ZStack {
             if #available(macOS 26.0, *) {
                 GlassEffectView(
                     style: .clear,
-                    tintColor: NSColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 0.85),
-                    cornerRadius: 14
+                    tintColor: NSColor(red: 0.02, green: 0.02, blue: 0.02, alpha: 0.89),
+                    cornerRadius: 16
                 )
             } else {
-                VisualEffectView(material: .popover, blendingMode: .behindWindow, cornerRadius: 14)
-                Color.black.opacity(0.3)
+                VisualEffectView(material: .hudWindow, blendingMode: .behindWindow, cornerRadius: 16)
+                Color.black.opacity(0.4)
             }
             
-            // Tahoe / Golden Gate Liquid Glass Specular Light-Reflection Overlay
+            // macOS Golden Gate / Tahoe liquid glass light-reflection overlay
             LinearGradient(
                 colors: [
-                    Color.white.opacity(0.16),
-                    Color.white.opacity(0.04),
+                    Color.white.opacity(0.18),
+                    Color.white.opacity(0.06),
                     Color.clear,
-                    Color.white.opacity(0.03)
+                    Color.white.opacity(0.04)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            
-            // Specular Hairline Rim
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(
+        }
+        .clipShape(PopoverBubbleShape(showArrow: showArrow))
+        .overlay(
+            PopoverBubbleShape(showArrow: showArrow)
+                .stroke(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(0.32),
-                            Color.white.opacity(0.10),
-                            Color.white.opacity(0.04),
-                            Color.white.opacity(0.14)
+                            Color.white.opacity(0.35),
+                            Color.white.opacity(0.12),
+                            Color.white.opacity(0.05),
+                            Color.white.opacity(0.18)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
                     lineWidth: 0.75
                 )
+        )
+        .ignoresSafeArea()
+    }
+}
+
+// MARK: - PopoverBubbleShape (SmartClipboard Spec)
+
+public struct PopoverBubbleShape: Shape {
+    public var arrowHeight: CGFloat = 10
+    public var arrowWidth: CGFloat = 24
+    public var cornerRadius: CGFloat = 16
+    public var showArrow: Bool
+    
+    public init(arrowHeight: CGFloat = 10, arrowWidth: CGFloat = 24, cornerRadius: CGFloat = 16, showArrow: Bool = true) {
+        self.arrowHeight = arrowHeight
+        self.arrowWidth = arrowWidth
+        self.cornerRadius = cornerRadius
+        self.showArrow = showArrow
+    }
+    
+    public func path(in rect: CGRect) -> Path {
+        if !showArrow {
+            return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).path(in: rect)
         }
+        
+        var path = Path()
+        
+        let minX = rect.minX
+        let maxX = rect.maxX
+        let minY = rect.minY + arrowHeight
+        let maxY = rect.maxY
+        
+        let midX = rect.midX
+        let arrowLeft = midX - arrowWidth / 2
+        let arrowRight = midX + arrowWidth / 2
+        
+        // Start from top-left corner (after the radius)
+        path.move(to: CGPoint(x: minX + cornerRadius, y: minY))
+        
+        // Go to left side of the arrow
+        path.addLine(to: CGPoint(x: arrowLeft, y: minY))
+        
+        // Draw the gentle popover arrow using S-curves and a rounded cap
+        let tipOffset: CGFloat = 2.2
+        let tipHeightOffset: CGFloat = 1.3
+        
+        path.addCurve(
+            to: CGPoint(x: midX - tipOffset, y: rect.minY + tipHeightOffset),
+            control1: CGPoint(x: arrowLeft + 3.5, y: minY),
+            control2: CGPoint(x: midX - 4.5, y: rect.minY + 2.5)
+        )
+        
+        path.addQuadCurve(
+            to: CGPoint(x: midX + tipOffset, y: rect.minY + tipHeightOffset),
+            control: CGPoint(x: midX, y: rect.minY)
+        )
+        
+        path.addCurve(
+            to: CGPoint(x: arrowRight, y: minY),
+            control1: CGPoint(x: midX + 4.5, y: rect.minY + 2.5),
+            control2: CGPoint(x: arrowRight - 3.5, y: minY)
+        )
+        
+        // Go to top-right corner before radius
+        path.addLine(to: CGPoint(x: maxX - cornerRadius, y: minY))
+        
+        // Top-right corner arc
+        path.addArc(
+            center: CGPoint(x: maxX - cornerRadius, y: minY + cornerRadius),
+            radius: cornerRadius,
+            startAngle: Angle(radians: -Double.pi / 2),
+            endAngle: Angle(radians: 0),
+            clockwise: false
+        )
+        
+        // Right side
+        path.addLine(to: CGPoint(x: maxX, y: maxY - cornerRadius))
+        
+        // Bottom-right corner arc
+        path.addArc(
+            center: CGPoint(x: maxX - cornerRadius, y: maxY - cornerRadius),
+            radius: cornerRadius,
+            startAngle: Angle(radians: 0),
+            endAngle: Angle(radians: Double.pi / 2),
+            clockwise: false
+        )
+        
+        // Bottom side
+        path.addLine(to: CGPoint(x: minX + cornerRadius, y: maxY))
+        
+        // Bottom-left corner arc
+        path.addArc(
+            center: CGPoint(x: minX + cornerRadius, y: maxY - cornerRadius),
+            radius: cornerRadius,
+            startAngle: Angle(radians: Double.pi / 2),
+            endAngle: Angle(radians: Double.pi),
+            clockwise: false
+        )
+        
+        // Left side
+        path.addLine(to: CGPoint(x: minX, y: minY + cornerRadius))
+        
+        // Top-left corner arc
+        path.addArc(
+            center: CGPoint(x: minX + cornerRadius, y: minY + cornerRadius),
+            radius: cornerRadius,
+            startAngle: Angle(radians: Double.pi),
+            endAngle: Angle(radians: -Double.pi / 2),
+            clockwise: false
+        )
+        
+        path.closeSubpath()
+        return path
     }
 }
 

@@ -2,16 +2,23 @@ import AppKit
 import SwiftUI
 import ServiceManagement
 
-public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+/// Custom NSPanel allowing key window status without title bar, ensuring full transparency for Tahoe Liquid Glass
+final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private var popover: NSPopover!
-    private var eventMonitor: Any?
+    private var popdownPanel: KeyPanel?
+    private var lastCloseTime: Date?
+    private var globalEventMonitor: Any?
     
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon, make it a true menu bar accessory app
         NSApp.setActivationPolicy(.accessory)
         
-        setupPopover()
+        setupPopdownPanel()
         setupStatusItem()
         
         HandoffCoordinator.shared.onStateChanged = { _ in
@@ -24,15 +31,37 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         MenubarViewModel.shared.refresh()
     }
     
-    private func setupPopover() {
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
+    private func setupPopdownPanel() {
+        let panel = KeyPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 520),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        
+        panel.isMovableByWindowBackground = false
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.hidesOnDeactivate = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         
         let hostingController = NSHostingController(rootView: MenubarPopdownView(viewModel: MenubarViewModel.shared))
-        popover.contentViewController = hostingController
-        self.popover = popover
+        panel.contentViewController = hostingController
+        
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: panel,
+            queue: .main
+        ) { [weak self] _ in
+            self?.lastCloseTime = Date()
+            self?.closePopdown()
+        }
+        
+        self.popdownPanel = panel
     }
     
     private func setupStatusItem() {
@@ -72,23 +101,89 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         if event?.type == .rightMouseUp {
             showContextMenu(sender)
         } else {
-            togglePopover(sender)
+            togglePopdown(relativeTo: sender)
         }
     }
     
-    private func togglePopover(_ sender: AnyObject?) {
-        guard let button = statusItem.button else { return }
-        
-        if popover.isShown {
-            popover.performClose(sender)
-        } else {
-            MenubarViewModel.shared.refresh()
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+    private func togglePopdown(relativeTo button: NSButton) {
+        if let lastClose = lastCloseTime, Date().timeIntervalSince(lastClose) < 0.25 {
+            lastCloseTime = nil
+            return
         }
+        
+        guard let window = popdownPanel else { return }
+        
+        let isActuallyFrontmost = window.isVisible
+            && window.occlusionState.contains(.visible)
+            && NSApp.isActive
+            && NSApp.keyWindow === window
+            
+        if isActuallyFrontmost {
+            closePopdown()
+        } else {
+            showPopdown(relativeTo: button)
+        }
+    }
+    
+    private func showPopdown(relativeTo button: NSButton) {
+        guard let window = popdownPanel, let buttonWindow = button.window else { return }
+        
+        MenubarViewModel.shared.refresh()
+        
+        if let hosting = window.contentViewController as? NSHostingController<MenubarPopdownView> {
+            let fitting = hosting.sizeThatFits(in: NSSize(width: 320, height: 750))
+            if fitting.height > 100 {
+                window.setContentSize(NSSize(width: 320, height: min(fitting.height, 580)))
+            }
+        }
+        
+        NSRunningApplication.current.activate(options: [.activateIgnoringOtherApps])
+        NSApp.activate(ignoringOtherApps: true)
+        
+        let buttonScreenRect = button.convert(button.bounds, to: nil)
+        let buttonOrigin = buttonWindow.convertToScreen(buttonScreenRect).origin
+        
+        let windowWidth = window.frame.width
+        let windowHeight = window.frame.height
+        
+        let screen = NSScreen.screens.first { $0.frame.contains(buttonOrigin) } ?? NSScreen.main ?? NSScreen.screens[0]
+        let screenFrame = screen.visibleFrame
+        
+        var x = buttonOrigin.x + (button.bounds.width / 2) - (windowWidth / 2)
+        var y = buttonOrigin.y - windowHeight + 11 // Position beak slightly overlapping status bar
+        
+        if x < screenFrame.minX {
+            x = screenFrame.minX + 8
+        } else if x + windowWidth > screenFrame.maxX {
+            x = screenFrame.maxX - windowWidth - 8
+        }
+        if y < screenFrame.minY {
+            y = screenFrame.minY + 8
+        }
+        
+        window.setFrame(NSRect(x: x, y: y, width: windowWidth, height: windowHeight), display: true)
+        window.orderFrontRegardless()
+        window.makeKeyAndOrderFront(nil)
+        
+        // Start monitoring outside clicks
+        if globalEventMonitor == nil {
+            globalEventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+                self?.closePopdown()
+            }
+        }
+    }
+    
+    private func closePopdown() {
+        if let monitor = globalEventMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalEventMonitor = nil
+        }
+        popdownPanel?.orderOut(nil)
     }
     
     private func showContextMenu(_ sender: NSStatusBarButton) {
+        closePopdown()
+        
         let menu = NSMenu()
         
         let isEnabled = HandoffCoordinator.shared.isEnabled
@@ -108,7 +203,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
-        // Reset statusItem.menu after showing so regular clicks open the popover
         DispatchQueue.main.async { [weak self] in
             self?.statusItem.menu = nil
         }
