@@ -205,7 +205,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let targetAddr = devInfo?.addressString ?? primaryTarget
                 let targetName = devInfo?.nameOrAddress ?? primaryTarget
                 
-                logEvent("📡 Broadcasting REQUEST_AUDIO for '\(targetName)'", notify: false)
+                logEvent("📡 Broadcasting REQUEST_AUDIO for \(targetName)", notify: false)
                 MeshNetworkManager.shared.broadcast(
                     type: "REQUEST_AUDIO",
                     targetHeadphone: targetName,
@@ -263,14 +263,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 lastYieldDevice = activeDev.name
                 lastYieldTime = now
 
-                logEvent("🎧 Releasing \(activeDev.name) to '\(message.sender.name)'", notify: true, title: "AudioHandoff", subtitle: "")
+                logEvent("🎧 Releasing \(activeDev.name) to \(message.sender.name)", notify: true, title: "AudioHandoff", subtitle: "")
                 
                 // Pause any local media on Mac
                 MediaRemoteObserver.shared.sendPauseCommand()
                 
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
-                    self.logEvent("🎧 Disconnected '\(activeDev.name)' (success: \(success))", notify: false)
+                    self.logEvent("🎧 Disconnected \(activeDev.name) (success: \(success))", notify: false)
                     
                     let sendRelease = {
                         MeshNetworkManager.shared.broadcast(
@@ -289,7 +289,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "AUDIO_IN_USE":
-            logEvent("📡 Recv AUDIO_IN_USE: '\(message.sender.name)' is playing audio. Suppressed.", notify: false)
+            logEvent("📡 Recv AUDIO_IN_USE: \(message.sender.name) is playing audio. Suppressed.", notify: false)
             pendingConnectWorkItem?.cancel()
             pendingConnectWorkItem = nil
             onStateChanged?(statusDescription)
@@ -315,7 +315,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 targetsToConnect = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
             }
             
-            logEvent("📡 Recv RELEASE_AUDIO from '\(message.sender.name)' for '\(reqTarget)'", notify: false)
+            logEvent("📡 Recv RELEASE_AUDIO from \(message.sender.name) for \(reqTarget)", notify: false)
             
             if !targetsToConnect.isEmpty {
                 pendingConnectWorkItem?.cancel()
@@ -330,7 +330,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         case "CLAIM_AUDIO":
             if let bt = message.target_bt?.address ?? message.target_bt?.name {
                 peerHolders[message.sender.id] = [bt]
-                logEvent("📡 Recv CLAIM_AUDIO: '\(message.sender.name)' holds '\(bt)'", notify: false)
+                logEvent("📡 Recv CLAIM_AUDIO: \(message.sender.name) holds \(bt)", notify: false)
             }
             onStateChanged?(statusDescription)
             
@@ -343,7 +343,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         guard !targets.isEmpty else { return }
         
         if let already = BluetoothController.shared.isAnyConnected(targets: targets) {
-            logEvent("Already connected to '\(already.name)'", notify: false)
+            logEvent("Already connected to \(already.name)", notify: false)
             onStateChanged?(statusDescription)
             return
         }
@@ -372,7 +372,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: nil)
                 )
             } else if retryCount > 0 {
-                self.logEvent("⚠️ Connect attempt 1 failed for '\(displayName)', retrying once in 600ms...", notify: false)
+                self.logEvent("⚠️ Connect attempt 1 failed for \(displayName), retrying once in 600ms...", notify: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     self.performDirectConnection(targets: targets, reason: "\(reason) (Retry)", retryCount: retryCount - 1)
                 }

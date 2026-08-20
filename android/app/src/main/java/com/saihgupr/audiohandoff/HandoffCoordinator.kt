@@ -165,7 +165,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetName = devInfo?.name ?: primaryTarget
                 val targetAddr = devInfo?.address ?: primaryTarget
 
-                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for '$targetName'")
+                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName")
                 meshManager.broadcast(
                     type = "REQUEST_AUDIO",
                     targetHeadphone = targetName,
@@ -256,7 +256,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetsToCheck = if (reqTarget.isNotBlank()) listOf(reqTarget) else getTargetHeadphones()
 
                 val activeDev = bluetoothController.isAnyConnected(targetsToCheck)
-                logEvent("RECV", message.senderName, "Recv REQUEST_AUDIO for '${reqTarget.ifBlank { "managed" }}'")
+                logEvent("RECV", message.senderName, "Recv REQUEST_AUDIO for ${reqTarget.ifBlank { "managed" }}")
 
                 if (activeDev != null) {
                     val now = System.currentTimeMillis()
@@ -267,8 +267,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     lastYieldTime = now
 
                     val devName = activeDev.name ?: "Headphones"
-                    logEvent("YIELD", "Local", "Releasing $devName to '${message.senderName}'")
-                    showToast("Releasing $devName to '${message.senderName}'")
+                    logEvent("YIELD", "Local", "Releasing $devName to ${message.senderName}")
+                    showToast("Releasing $devName to ${message.senderName}")
 
                     // Pause active playback on Android TV
                     MediaSessionListenerService.pauseActiveMedia()
@@ -309,7 +309,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     getTargetHeadphones()
                 }
 
-                logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO for '${reqTarget.ifBlank { "managed" }}'")
+                logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO for ${reqTarget.ifBlank { "managed" }}")
 
                 if ((isCurrentlyPlaying || pendingConnectRunnable != null) && targetsToConnect.isNotEmpty()) {
                     pendingConnectRunnable?.let {
