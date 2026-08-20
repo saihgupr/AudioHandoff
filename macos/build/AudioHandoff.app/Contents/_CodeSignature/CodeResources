@@ -10,11 +10,11 @@
 		</data>
 		<key>Resources/MenuBarIcon.png</key>
 		<data>
-		HLDS15UZ5+y6DwsYiyFMSZq9tzs=
+		1yFh5qQAgCije02YdJml2PCbhV8=
 		</data>
 		<key>Resources/MenuBarIcon@2x.png</key>
 		<data>
-		pw5veYhlRP6IwmFT5FnlGpErzy0=
+		EX+56o4Tme3OYgAraav6jCwRGmw=
 		</data>
 		<key>Resources/MenuBarIcon@2x_white.png</key>
 		<data>
@@ -22,15 +22,35 @@
 		</data>
 		<key>Resources/MenuBarIcon@3x.png</key>
 		<data>
-		7wC2HLrMeOs5mg90Z35wiZMoIKs=
+		6qDtl8509jZjaNyUyKsGWvbkXnI=
 		</data>
 		<key>Resources/MenuBarIcon@3x_white.png</key>
 		<data>
 		pmbLgKwOSLjN5SzEdsacIoDIEAQ=
 		</data>
+		<key>Resources/MenuBarIcon_black.png</key>
+		<data>
+		1yFh5qQAgCije02YdJml2PCbhV8=
+		</data>
+		<key>Resources/MenuBarIcon_black@2x.png</key>
+		<data>
+		EX+56o4Tme3OYgAraav6jCwRGmw=
+		</data>
+		<key>Resources/MenuBarIcon_black@3x.png</key>
+		<data>
+		6qDtl8509jZjaNyUyKsGWvbkXnI=
+		</data>
 		<key>Resources/MenuBarIcon_white.png</key>
 		<data>
-		FuCt0TQOr3DUXsSjWK6PrwgQ1X8=
+		c4ev7g+5SquYxvvrKV8bTKjlwKc=
+		</data>
+		<key>Resources/MenuBarIcon_white@2x.png</key>
+		<data>
+		STyivA+TydBO3ggefX/5KKVYW5g=
+		</data>
+		<key>Resources/MenuBarIcon_white@3x.png</key>
+		<data>
+		lTA0Sl6LKIGs66nWzF7ceL+WmPw=
 		</data>
 		<key>Resources/getMediaInfo.scpt</key>
 		<data>
@@ -50,14 +70,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			vhL6pVR+YdDM495Nzmwt908sSNRTxoIo4o4wyKnVm/g=
+			yaD4s1PEjYoOqBVsX2q/CHN/nNbO56dBaYP76NlcZLo=
 			</data>
 		</dict>
 		<key>Resources/MenuBarIcon@2x.png</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			LCvhbF6lGVFdk6JTJPbB8ByD0xMfeRIb6tMC/t8KIsg=
+			yB4Ohyez14Vld2BMsovVQMDqV5WGWIctYDlaDs5Q9+E=
 			</data>
 		</dict>
 		<key>Resources/MenuBarIcon@2x_white.png</key>
@@ -71,7 +91,7 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			+xHMrA8rv3WECy5pbbsrgMpxZHyrhmb3aDxNlqXcsGw=
+			mmR7EA/hTO6bn/vIQs6RsKs89kAysedsCZl6PSYTRjM=
 			</data>
 		</dict>
 		<key>Resources/MenuBarIcon@3x_white.png</key>
@@ -81,11 +101,46 @@
 			WIalJdkYBZJi4az62pVLzCpysyi6UXtEDq6AlmWMqg8=
 			</data>
 		</dict>
+		<key>Resources/MenuBarIcon_black.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			yaD4s1PEjYoOqBVsX2q/CHN/nNbO56dBaYP76NlcZLo=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon_black@2x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			yB4Ohyez14Vld2BMsovVQMDqV5WGWIctYDlaDs5Q9+E=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon_black@3x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			mmR7EA/hTO6bn/vIQs6RsKs89kAysedsCZl6PSYTRjM=
+			</data>
+		</dict>
 		<key>Resources/MenuBarIcon_white.png</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			DZhLCYzU6FdR5uJTRD8u11oKdM3Qej26fsor9E1PO8A=
+			Z5F0gH6Gkb/rckNePNXcSB75DqZt0YLzg2Blnx3rKac=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon_white@2x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			+j0H1k+upjcgZhl0FQog2PjF72+3iyEUfgG8GWVImzc=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon_white@3x.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			FMjef7i0V6pzBSkKbfq4i3TLBRlhKyRMR/ik8OdwmPg=
 			</data>
 		</dict>
 		<key>Resources/getMediaInfo.scpt</key>

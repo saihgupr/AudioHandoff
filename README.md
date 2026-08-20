@@ -1,4 +1,6 @@
-# <img src="assets/icon.png" width="38" height="38" alt="AudioHandoff" align="left" style="margin-right: 10px; border-radius: 8px;" /> AudioHandoff
+<img src="assets/icon.png" align="right" width="64" height="64" alt="AudioHandoff" />
+
+# AudioHandoff
 
 **Seamless AirPods-style Automatic Bluetooth Headphone Switching across macOS, iOS, and Android TV / Google TV.**
 
@@ -8,10 +10,10 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
 - **Zero-Configuration Local Mesh**: Peer nodes auto-discover and communicate over your local Wi-Fi network using UDP broadcast on port `58240`.
-- **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` → `RELEASE_AUDIO` → `CLAIM_AUDIO`).
+- **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` -> `RELEASE_AUDIO` -> `CLAIM_AUDIO`).
 - **Multi-Device Target Management**: Manage multiple paired headphones across devices with individual toggles; checked devices automatically sort to the top on Android TV.
 - **Native Glassmorphic HUD & Toast Feedback**:
   - **iOS**: Apple-style Glassmorphism blur HUD (`AHBannerHUD`) with dynamic sizing, SF Symbols, and spring physics.
@@ -24,14 +26,14 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 
 ---
 
-## 📋 Platform Requirements & Prerequisites
+## Platform Requirements and Prerequisites
 
 ### 1. iOS (iPhone / iPad)
 - **Environment**: Jailbroken iOS device running iOS 14 through iOS 16+.
 - **Tweak Injection**: `mobilesubstrate` (or `ElleKit` on Dopamine, `libhooker` on Taurine).
 - **Settings Bundle**: `PreferenceLoader` (to render the AudioHandoff pane in the native iOS Settings app).
 - **Schemes Supported**: 
-  - **Rootless**: iOS 15–16+ (Dopamine, Palera1n, Sileo).
+  - **Rootless**: iOS 15-16+ (Dopamine, Palera1n, Sileo).
   - **Rootful**: iOS 14+ (Taurine, unc0ver, checkra1n, Cydia/Sileo).
 - **Frameworks**: Uses native private `MediaRemote.framework` and `BluetoothManager.framework` (loaded dynamically at runtime).
 
@@ -41,7 +43,7 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 - **Dependencies**: None. 100% standalone native Swift / AppKit binary with zero external package dependencies.
 
 ### 3. Android TV / Google TV (Chromecast, Shield, etc.)
-- **Environment**: Android 9.0 to 14+ (API 28–34+).
+- **Environment**: Android 9.0 to 14+ (API 28-34+).
 - **Root Access**: **Not Required**. Runs as a standard Leanback TV app and foreground service.
 - **Permissions**:
   - `BLUETOOTH_CONNECT` & `BLUETOOTH_SCAN` (device audio routing).
@@ -50,7 +52,7 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 
 ---
 
-## 🏗️ Architecture & Platform Implementations
+## Architecture and Platform Implementations
 
 ```
 AudioHandoff/
@@ -92,7 +94,7 @@ AudioHandoff/
 
 ---
 
-## 🚀 Quick Start & Deployment
+## Quick Start and Deployment
 
 ### 1. macOS Companion
 ```bash
@@ -100,7 +102,7 @@ cd macos
 swift build -c release
 .build/release/AudioHandoffMac
 ```
-- A 🎧 icon will appear in your menu bar.
+- The AudioHandoff icon will appear in your menu bar.
 - Open the menu bar dropdown to select which paired headphones to manage, toggle notifications, or view live activity logs.
 
 ### 2. iOS Jailbreak Tweak (iPhone / iPad)
@@ -113,7 +115,7 @@ Deploy directly over SSH with `deploy.sh`:
 # Deploy to iPad (Rootful / iOS 14 / Taurine / unc0ver)
 ./deploy.sh ipad
 ```
-- Open **Settings &rarr; AudioHandoff** to toggle automatic switching, notifications, and manage individual headphones.
+- Open **Settings -> AudioHandoff** to toggle automatic switching, notifications, and manage individual headphones.
 
 ### 3. Android TV / Google TV
 Deploy directly to your Chromecast / Android TV device via ADB:
@@ -129,7 +131,7 @@ ATV_HOST="192.168.1.50:5555" ./deploy.sh android
 
 ---
 
-## 📡 Protocol Overview (Port 58240)
+## Protocol Overview (Port 58240)
 
 All messages are exchanged via UDP broadcast as JSON payloads:
 
@@ -141,15 +143,15 @@ All messages are exchanged via UDP broadcast as JSON payloads:
 
 ---
 
-## ⚡ Performance & Battery Impact
+## Performance and Battery Impact
 
 AudioHandoff is strictly **event-driven** with **zero background polling loops or periodic wakeups**:
 
-- **iOS (iPhone / iPad)**: Hooks directly into the system `MediaRemote` notification stream. Mesh sockets use asynchronous GCD kernel listeners. Consumes **0.0% idle CPU** and **~2–3 MB RAM** inside SpringBoard, resulting in undetectable battery impact (<0.2%/day).
-- **macOS**: Built with 100% native Swift and Apple's `Network.framework`. Consumes **0.0% idle CPU** and **~15–20 MB RAM** with 0.0 energy impact in Activity Monitor.
-- **Android TV / Google TV**: Relies on system-dispatched `MediaSession` and `AudioPlaybackCallback` notifications with blocking socket threads. Operates at **0.0% idle CPU** and **~20–30 MB RAM**.
+- **iOS (iPhone / iPad)**: Hooks directly into the system `MediaRemote` notification stream. Mesh sockets use asynchronous GCD kernel listeners. Consumes **0.0% idle CPU** and **~2-3 MB RAM** inside SpringBoard, resulting in undetectable battery impact (<0.2%/day).
+- **macOS**: Built with 100% native Swift and Apple's `Network.framework`. Consumes **0.0% idle CPU** and **~15-20 MB RAM** with 0.0 energy impact in Activity Monitor.
+- **Android TV / Google TV**: Relies on system-dispatched `MediaSession` and `AudioPlaybackCallback` notifications with blocking socket threads. Operates at **0.0% idle CPU** and **~20-30 MB RAM**.
 
 ---
 
-## 📄 License
+## License
 MIT License.
