@@ -1,5 +1,6 @@
 #import "AHCoordinator.h"
 #import <UIKit/UIKit.h>
+#import <dlfcn.h>
 
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 #define ROOTLESS_PREFS_PATH @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
@@ -250,12 +251,12 @@ static NSTimeInterval sLastHUDTime = 0;
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
     NSArray *_managedHeadphones;
-    dispatch_block_t _pendingConnectBlock;
     NSString *_lastConnectTarget;
     NSTimeInterval _lastConnectTime;
     NSString *_lastYieldTarget;
     NSTimeInterval _lastYieldTime;
 }
+
 
 + (instancetype)sharedInstance {
     static AHCoordinator *sharedInstance = nil;
@@ -331,6 +332,7 @@ static NSTimeInterval sLastHUDTime = 0;
     [self loadPreferences];
     [AHMeshManager sharedInstance].delegate = self;
     [[AHMeshManager sharedInstance] startListening];
+    [AHBluetoothManager sharedInstance].delegate = self;
     AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -342,6 +344,60 @@ static NSTimeInterval sLastHUDTime = 0;
                                                   @"playback_state": self->_isCurrentlyPlaying ? @"playing" : @"idle"
                                               }];
     });
+}
+
+- (BOOL)isManagedDevice:(AHBluetoothDevice *)device {
+    if (!device || _managedHeadphones.count == 0) return NO;
+    NSString *devName = [[device.name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSString *devAddr = [[[[[device.address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+
+    for (NSString *target in _managedHeadphones) {
+        NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        NSString *cleanTargetNoPunct = [[[[cleanTarget stringByReplacingOccurrencesOfString:@"-" withString:@""] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+
+        if ((cleanTargetNoPunct.length > 0 && devAddr.length > 0 && [devAddr isEqualToString:cleanTargetNoPunct]) ||
+            (cleanTarget.length > 0 && ([devName isEqualToString:cleanTarget] || [devName containsString:cleanTarget] || [cleanTarget containsString:devName]))) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+#pragma mark - AHBluetoothManagerDelegate
+
+- (void)bluetoothDeviceDidConnect:(AHBluetoothDevice *)device {
+    AHLog(@"[BT Notification] Device connected: %@ (%@)", device.name, device.address);
+    if ([self isManagedDevice:device]) {
+        _isConnecting = NO;
+
+        AHLog(@"Managed device connected: %@ — broadcasting CLAIM_AUDIO", device.name);
+        [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
+                                      targetHeadphone:device.name
+                                        targetAddress:device.address
+                                              payload:@{
+                                                  @"playback_state": _isCurrentlyPlaying ? @"playing" : @"idle",
+                                                  @"success": @(YES)
+                                              }];
+
+        NSString *devName = device.name;
+        NSString *devAddr = device.address;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[devName ?: @"", devAddr ?: @""]]) {
+                [strongSelf showHUDWithTitle:@"Connected" subtitle:devName icon:@"headphones.circle.fill"];
+            }
+        });
+    }
+}
+
+- (void)bluetoothDeviceDidDisconnect:(AHBluetoothDevice *)device {
+    AHLog(@"[BT Notification] Device disconnected: %@ (%@)", device.name, device.address);
+}
+
+- (void)bluetoothDeviceDidFailToConnect:(AHBluetoothDevice *)device {
+    AHLog(@"[BT Notification] Device connect failed: %@ (%@)", device.name, device.address);
 }
 
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
@@ -358,43 +414,16 @@ static NSTimeInterval sLastHUDTime = 0;
         if (!connectedDev && !_isConnecting) {
             AHLog(@"Broadcasting REQUEST_AUDIO to peers");
             [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                          targetHeadphone:@""
+                                          targetHeadphone:_managedHeadphones.firstObject ?: @""
                                             targetAddress:@""
                                                   payload:@{
                                                       @"playback_state": @"playing",
                                                       @"app_id": app ?: @"",
                                                       @"priority": @(10)
                                                   }];
-
-            if (_pendingConnectBlock) {
-                dispatch_block_cancel(_pendingConnectBlock);
-            }
-
-            __weak typeof(self) weakSelf = self;
-            _pendingConnectBlock = dispatch_block_create(0, ^{
-                [weakSelf performConnectionWithReason:@"iOS Playback Started"];
-            });
-
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), _pendingConnectBlock);
         }
     } else {
         AHLog(@"iOS Playback Paused/Stopped");
-        if (_pendingConnectBlock) {
-            dispatch_block_cancel(_pendingConnectBlock);
-            _pendingConnectBlock = nil;
-        }
-    }
-}
-
-- (void)performConnectionWithReason:(NSString *)reason {
-    if (_isConnecting || _managedHeadphones.count == 0) return;
-    AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
-    if (connectedDev) return;
-
-    for (NSString *target in _managedHeadphones) {
-        [self performConnectionToTarget:target reason:reason];
-        AHBluetoothDevice *nowConn = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
-        if (nowConn) break;
     }
 }
 
@@ -417,17 +446,40 @@ static NSTimeInterval sLastHUDTime = 0;
     AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
     [self showHUDWithTitle:@"Connecting..." subtitle:displayName icon:@"headphones"];
 
-    BOOL success = [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target];
-    _isConnecting = NO;
+    __weak typeof(self) weakSelf = self;
+    [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target completion:^(BOOL success, AHBluetoothDevice *connectedDevice) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf->_isConnecting = NO;
+            NSString *finalName = connectedDevice.name.length ? connectedDevice.name : displayName;
 
-    if (success) {
-        AHLog(@"Initiated connect to %@ (%@)", displayName, target);
-        [self showHUDWithTitle:@"Connected" subtitle:displayName icon:@"headphones.circle.fill"];
-    } else {
-        AHLog(@"Failed to initiate connect to %@ (%@)", displayName, target);
-        [self showHUDWithTitle:@"Connection Failed" subtitle:displayName icon:@"xmark.circle"];
-    }
+            if (success) {
+                AHLog(@"Successfully connected Bluetooth link to %@ (%@)", finalName, target);
+
+                [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
+                                              targetHeadphone:finalName
+                                                targetAddress:connectedDevice.address ?: target
+                                                      payload:@{
+                                                          @"playback_state": strongSelf->_isCurrentlyPlaying ? @"playing" : @"idle",
+                                                          @"success": @(YES)
+                                                      }];
+
+                NSString *targetDevName = finalName;
+                NSString *targetDevAddr = connectedDevice.address ?: target;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    if ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[targetDevName ?: @"", targetDevAddr ?: @""]]) {
+                        [strongSelf showHUDWithTitle:@"Connected" subtitle:targetDevName icon:@"headphones.circle.fill"];
+                    }
+                });
+            } else {
+                AHLog(@"Failed to connect to %@ (%@)", finalName, target);
+                [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:finalName icon:@"xmark.circle"];
+            }
+        });
+    }];
 }
+
 
 #pragma mark - AHMeshManagerDelegate
 
@@ -459,14 +511,21 @@ static NSTimeInterval sLastHUDTime = 0;
                           subtitle:[NSString stringWithFormat:@"%@ → %@", activeDev.name, senderName]
                               icon:@"arrow.triangle.swap"];
 
-            // Dispatch to background so the mesh callback returns immediately.
+            // Pause local playback on iOS if playing
+            void *mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
+            if (mrHandle) {
+                void (*sendCmd)(unsigned int, id) = (void (*)(unsigned int, id))dlsym(mrHandle, "MRMediaRemoteSendCommand");
+                if (sendCmd) {
+                    sendCmd(1, nil); // 1 = kMRPause
+                }
+            }
+
             NSString *devName = activeDev.name;
             NSString *devAddr = activeDev.address;
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-                BOOL disconn = [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr];
+            [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
                 AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO", devName, disconn ? @"SUCCESS" : @"FAILED");
 
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                dispatch_async(dispatch_get_main_queue(), ^{
                     if (!disconn) {
                         [self showHUDWithTitle:@"Failed to Release" subtitle:devName icon:@"exclamationmark.triangle"];
                     }
@@ -478,18 +537,14 @@ static NSTimeInterval sLastHUDTime = 0;
                                                               @"success": @(disconn)
                                                           }];
                 });
-            });
+            }];
         } else {
             AHLog(@"[Mesh] REQUEST_AUDIO: no matching connected device found on iOS — ignoring");
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
-        AHLog(@"Remote node '%@' is actively playing audio. Suppressing connection attempt.", senderName);
-        if (_pendingConnectBlock) {
-            dispatch_block_cancel(_pendingConnectBlock);
-            _pendingConnectBlock = nil;
-        }
+        AHLog(@"Remote node '%@' is actively playing audio.", senderName);
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
-        if (!_isCurrentlyPlaying && !_pendingConnectBlock) {
+        if (!_isCurrentlyPlaying) {
             AHLog(@"Remote node '%@' released audio, but iOS is not playing media. Ignoring.", senderName);
             return;
         }
@@ -500,13 +555,11 @@ static NSTimeInterval sLastHUDTime = 0;
         
         AHLog(@"Remote node '%@' released audio for '%@'. Connecting immediately on iOS!", senderName, reqTarget);
         
-        if (_pendingConnectBlock) {
-            dispatch_block_cancel(_pendingConnectBlock);
-            _pendingConnectBlock = nil;
-        }
         if (reqTarget) {
             [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio"];
         }
+    } else if ([type isEqualToString:@"CLAIM_AUDIO"]) {
+        AHLog(@"[Mesh] Remote node '%@' claimed audio", senderName);
     }
 }
 

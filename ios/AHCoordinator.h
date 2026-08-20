@@ -2,7 +2,7 @@
 #import "AHMeshManager.h"
 #import "AHBluetoothManager.h"
 
-@interface AHCoordinator : NSObject <AHMeshManagerDelegate>
+@interface AHCoordinator : NSObject <AHMeshManagerDelegate, AHBluetoothManagerDelegate>
 
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) BOOL showNotifications;
@@ -15,5 +15,7 @@
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app;
 - (void)showBanner:(NSString *)text;
 - (void)showDebugBanner:(NSString *)text;
+- (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)icon;
 
 @end
+

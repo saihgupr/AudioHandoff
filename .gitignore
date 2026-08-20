@@ -1,0 +1,26 @@
+# Theos & iOS build artifacts
+.theos/
+packages/
+*.deb
+*.dylib
+*.dSYM/
+ios/.theos/
+ios/packages/
+ios/prefs/.theos/
+ios/prefs/packages/
+
+# macOS / Swift build artifacts
+.build/
+*.xcodeproj
+.DS_Store
+
+# Android build artifacts
+android/.gradle/
+android/app/build/
+android/build/
+*.apk
+*.aab
+local.properties
+
+# Logs
+/tmp/audiohandoff.log
