@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UserNotifications
 
 public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, MeshNetworkDelegate {
     public static let shared = HandoffCoordinator()
@@ -127,19 +128,24 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastBannerTime = now
         bannerLock.unlock()
 
-        DispatchQueue.global(qos: .utility).async {
-            let cleanTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
-            let cleanSubtitle = subtitle.replacingOccurrences(of: "\"", with: "\\\"")
-            let cleanBody = body.replacingOccurrences(of: "\"", with: "\\\"")
-            
-            let script: String
-            if cleanSubtitle.isEmpty {
-                script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\""
-            } else {
-                script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\" subtitle \"\(cleanSubtitle)\""
+        let content = UNMutableNotificationContent()
+        content.title = title
+        if !subtitle.isEmpty {
+            content.subtitle = subtitle
+        }
+        content.body = body
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: UUID().uuidString,
+            content: content,
+            trigger: nil
+        )
+
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error = error {
+                AHLogMac("[Coordinator] Notification delivery error: \(error.localizedDescription)")
             }
-            var error: NSDictionary?
-            NSAppleScript(source: script)?.executeAndReturnError(&error)
         }
     }
     

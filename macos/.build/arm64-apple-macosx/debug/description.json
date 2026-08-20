@@ -40,6 +40,14 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift"
         },
         {
@@ -63,6 +71,8 @@
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/BluetoothController.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/HandoffCoordinator.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MediaRemoteObserver.swift.o",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarPopdownView.swift.o",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarViewModel.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MeshNetworkManager.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/main.swift.o"
       ],
@@ -141,6 +151,14 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarPopdownView.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarViewModel.swift.o"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MeshNetworkManager.swift.o"
         },
         {
@@ -158,6 +176,8 @@
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/HandoffCoordinator.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MediaRemoteObserver.swift",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/main.swift"
       ],
@@ -180,6 +200,8 @@
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/HandoffCoordinator.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MediaRemoteObserver.swift",
+      "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift",
+      "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/main.swift",
       "-I",
@@ -297,6 +319,14 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarPopdownView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MenubarViewModel.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MeshNetworkManager.swift"
         },
         {
@@ -328,6 +358,14 @@
         {
           "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MediaRemoteObserver.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarPopdownView.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/debug/AudioHandoffMac.build/MenubarViewModel.swift.o"
         },
         {
           "kind" : "file",

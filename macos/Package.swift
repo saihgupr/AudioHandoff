@@ -20,7 +20,8 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("Network"),
                 .linkedFramework("CoreAudio"),
-                .linkedFramework("AudioToolbox")
+                .linkedFramework("AudioToolbox"),
+                .linkedFramework("UserNotifications")
             ]
         )
     ]

@@ -33,6 +33,8 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <string>com.saihgupr.AudioHandoffMac</string>
     <key>CFBundleName</key>
     <string>AudioHandoff</string>
+    <key>CFBundleDisplayName</key>
+    <string>AudioHandoff</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -40,6 +42,8 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>LSUIElement</key>
     <true/>

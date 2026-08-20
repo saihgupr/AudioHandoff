@@ -1,14 +1,26 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import UserNotifications
 
-public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon, make it a true menu bar accessory app
         NSApp.setActivationPolicy(.accessory)
+        
+        // Setup UserNotifications so notifications appear with app icon and native banners
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            if let error = error {
+                AHLogMac("[AppDelegate] Notification authorization error: \(error.localizedDescription)")
+            } else {
+                AHLogMac("[AppDelegate] Notification authorization granted: \(granted)")
+            }
+        }
         
         setupPopover()
         setupStatusItem()
@@ -122,6 +134,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     
     @objc private func contextQuit() {
         NSApp.terminate(nil)
+    }
+    
+    // MARK: - UNUserNotificationCenterDelegate
+    
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        if #available(macOS 11.0, *) {
+            completionHandler([.banner, .sound, .list])
+        } else {
+            completionHandler([.alert, .sound])
+        }
     }
 }
 
