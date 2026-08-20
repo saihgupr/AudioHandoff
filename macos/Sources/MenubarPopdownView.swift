@@ -29,9 +29,9 @@ public struct MenubarPopdownView: View {
             // MARK: - 6. Footer
             footerSection
         }
-        .padding(12)
-        .frame(width: 300)
-        .background(VisualEffectBackground())
+        .padding(13)
+        .frame(width: 305)
+        .background(TahoeGlassBackdrop())
     }
     
     // MARK: - Header
@@ -39,13 +39,27 @@ public struct MenubarPopdownView: View {
     private var headerSection: some View {
         HStack(alignment: .center, spacing: 8) {
             ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.12))
-                    .frame(width: 28, height: 28)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.accentColor.opacity(0.28),
+                                Color.accentColor.opacity(0.12)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.75)
+                    )
+                    .frame(width: 30, height: 30)
                 
                 Image(systemName: "headphones")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.accentColor)
+                    .shadow(color: Color.accentColor.opacity(0.4), radius: 3, x: 0, y: 1)
             }
             
             VStack(alignment: .leading, spacing: 1) {
@@ -79,7 +93,7 @@ public struct MenubarPopdownView: View {
             if !viewModel.isEnabled {
                 Text("Off")
                     .font(.system(size: 9.5, weight: .medium))
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, 5.5)
                     .padding(.vertical, 1.5)
                     .background(Color.secondary.opacity(0.15))
                     .foregroundColor(.secondary)
@@ -89,22 +103,18 @@ public struct MenubarPopdownView: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 4.5, height: 4.5)
+                        .shadow(color: Color.green.opacity(0.6), radius: 2, x: 0, y: 0)
                     Text("Active")
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 9.5, weight: .semibold))
                 }
-                .padding(.horizontal, 5)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 1.5)
-                .background(Color.green.opacity(0.12))
+                .background(
+                    Capsule()
+                        .fill(Color.green.opacity(0.14))
+                        .overlay(Capsule().strokeBorder(Color.green.opacity(0.3), lineWidth: 0.5))
+                )
                 .foregroundColor(.green)
-                .clipShape(Capsule())
-            } else {
-                Text("Standby")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
-                    .background(Color.primary.opacity(0.06))
-                    .foregroundColor(.secondary)
-                    .clipShape(Capsule())
             }
         }
     }
@@ -117,6 +127,7 @@ public struct MenubarPopdownView: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.accentColor)
+                    .shadow(color: Color.accentColor.opacity(0.5), radius: 2)
                 
                 Text(viewModel.currentMedia)
                     .font(.system(size: 11, weight: .medium))
@@ -140,16 +151,9 @@ public struct MenubarPopdownView: View {
             }
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.vertical, 6.5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
-                )
-        )
+        .glassCardBackground(cornerRadius: 8)
     }
     
     // MARK: - Devices Section
@@ -159,14 +163,14 @@ public struct MenubarPopdownView: View {
             HStack {
                 Text("AUDIO DEVICES")
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.secondary.opacity(0.85))
                 
                 Spacer()
                 
                 let managedCount = viewModel.devices.filter { $0.isManaged }.count
                 Text("\(managedCount) auto-managed")
                     .font(.system(size: 9.5))
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.secondary.opacity(0.85))
             }
             .padding(.horizontal, 2)
             
@@ -197,14 +201,7 @@ public struct MenubarPopdownView: View {
                 }
             }
             .padding(4)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
-                    )
-            )
+            .glassCardBackground(cornerRadius: 8)
         }
     }
     
@@ -217,6 +214,7 @@ public struct MenubarPopdownView: View {
                 Image(systemName: dev.isManaged ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13))
                     .foregroundColor(dev.isManaged ? .accentColor : .secondary.opacity(0.35))
+                    .shadow(color: dev.isManaged ? Color.accentColor.opacity(0.4) : .clear, radius: 2)
             }
             .buttonStyle(.plain)
             .help(dev.isManaged ? "Included in automatic handoff" : "Click to include in automatic handoff")
@@ -224,7 +222,7 @@ public struct MenubarPopdownView: View {
             // Device Type Icon
             Image(systemName: dev.iconName)
                 .font(.system(size: 12))
-                .foregroundColor(dev.isConnected ? .accentColor : .primary.opacity(0.65))
+                .foregroundColor(dev.isConnected ? .accentColor : .primary.opacity(0.7))
                 .frame(width: 16)
             
             // Device Info
@@ -265,9 +263,15 @@ public struct MenubarPopdownView: View {
                         .font(.system(size: 10, weight: .medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2.5)
-                        .background(Color.red.opacity(0.1))
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.red.opacity(0.15))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .strokeBorder(Color.red.opacity(0.3), lineWidth: 0.5)
+                                )
+                        )
                         .foregroundColor(.red)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 .buttonStyle(.plain)
             } else {
@@ -278,9 +282,15 @@ public struct MenubarPopdownView: View {
                         .font(.system(size: 10, weight: .medium))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2.5)
-                        .background(Color.accentColor.opacity(0.12))
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Color.accentColor.opacity(0.15))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 0.5)
+                                )
+                        )
                         .foregroundColor(.accentColor)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -289,7 +299,7 @@ public struct MenubarPopdownView: View {
         .padding(.vertical, 4)
         .background(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(dev.isConnected ? Color.accentColor.opacity(0.06) : Color.clear)
+                .fill(dev.isConnected ? Color.accentColor.opacity(0.09) : Color.clear)
         )
     }
     
@@ -321,7 +331,7 @@ public struct MenubarPopdownView: View {
             .padding(.vertical, 5)
             
             Divider()
-                .opacity(0.3)
+                .opacity(0.2)
                 .padding(.horizontal, 4)
             
             HStack {
@@ -347,14 +357,7 @@ public struct MenubarPopdownView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
         }
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
-                )
-        )
+        .glassCardBackground(cornerRadius: 8)
     }
     
     // MARK: - Activity Section
@@ -409,7 +412,7 @@ public struct MenubarPopdownView: View {
                                 .font(.system(size: 9, weight: .bold))
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)
-                                .background(Color.secondary.opacity(0.15))
+                                .background(Color.secondary.opacity(0.18))
                                 .foregroundColor(.secondary)
                                 .clipShape(Capsule())
                         }
@@ -419,14 +422,7 @@ public struct MenubarPopdownView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.05), lineWidth: 0.5)
-                )
-        )
+        .glassCardBackground(cornerRadius: 8)
     }
     
     private func cleanEventString(_ raw: String) -> String {
@@ -468,16 +464,131 @@ public struct MenubarPopdownView: View {
     }
 }
 
-// MARK: - Visual Effect View
+// MARK: - Glass Card Modifier
 
-private struct VisualEffectBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .popover
-        view.blendingMode = .behindWindow
-        view.state = .active
+private extension View {
+    func glassCardBackground(cornerRadius: CGFloat) -> some View {
+        self.background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.white.opacity(0.045))
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.18),
+                                    Color.white.opacity(0.05)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.6
+                        )
+                )
+        )
+    }
+}
+
+// MARK: - Tahoe Liquid Glass Backdrop
+
+private struct TahoeGlassBackdrop: View {
+    var body: some View {
+        ZStack {
+            if #available(macOS 26.0, *) {
+                GlassEffectView(
+                    style: .clear,
+                    tintColor: NSColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 0.85),
+                    cornerRadius: 14
+                )
+            } else {
+                VisualEffectView(material: .popover, blendingMode: .behindWindow, cornerRadius: 14)
+                Color.black.opacity(0.3)
+            }
+            
+            // Tahoe / Golden Gate Liquid Glass Specular Light-Reflection Overlay
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(0.16),
+                    Color.white.opacity(0.04),
+                    Color.clear,
+                    Color.white.opacity(0.03)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            
+            // Specular Hairline Rim
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.32),
+                            Color.white.opacity(0.10),
+                            Color.white.opacity(0.04),
+                            Color.white.opacity(0.14)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+        }
+    }
+}
+
+// MARK: - GlassEffectView (macOS 26.0+)
+
+@available(macOS 26.0, *)
+private struct GlassEffectView: NSViewRepresentable {
+    var style: NSGlassEffectView.Style = .regular
+    var tintColor: NSColor? = nil
+    var cornerRadius: CGFloat = 0
+    
+    func makeNSView(context: Context) -> NSGlassEffectView {
+        let view = NSGlassEffectView()
+        view.style = style
+        if cornerRadius > 0 {
+            view.cornerRadius = cornerRadius
+        }
+        view.tintColor = tintColor
         return view
     }
     
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ nsView: NSGlassEffectView, context: Context) {
+        nsView.style = style
+        if cornerRadius > 0 {
+            nsView.cornerRadius = cornerRadius
+        }
+        nsView.tintColor = tintColor
+    }
+}
+
+// MARK: - VisualEffectView Fallback
+
+private struct VisualEffectView: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .popover
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
+    var cornerRadius: CGFloat = 0
+    
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        if cornerRadius > 0 {
+            view.wantsLayer = true
+            view.layer?.cornerRadius = cornerRadius
+            view.layer?.masksToBounds = true
+        }
+        return view
+    }
+    
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+        nsView.blendingMode = blendingMode
+        if cornerRadius > 0 {
+            nsView.layer?.cornerRadius = cornerRadius
+        }
+    }
 }
