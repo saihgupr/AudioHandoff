@@ -42,6 +42,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         popover.delegate = self
         
         let hostingController = NSHostingController(rootView: MenubarPopdownView(viewModel: MenubarViewModel.shared))
+        if #available(macOS 13.0, *) {
+            hostingController.sizingOptions = [.intrinsicContentSize]
+        }
         popover.contentViewController = hostingController
         self.popover = popover
     }
@@ -94,6 +97,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             popover.performClose(sender)
         } else {
             MenubarViewModel.shared.refresh()
+            if let hc = popover.contentViewController {
+                let fitting = hc.view.fittingSize
+                if fitting.width > 0 && fitting.height > 0 {
+                    popover.contentSize = fitting
+                }
+            }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }

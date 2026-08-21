@@ -51,6 +51,7 @@ public struct MenubarPopdownView: View {
         }
         .padding(12)
         .frame(width: 320)
+        .fixedSize(horizontal: false, vertical: true)
     }
     
     // MARK: - Header Section
@@ -154,6 +155,13 @@ public struct MenubarPopdownView: View {
             }
             .padding(.bottom, 2)
             
+            let deviceListHeight: CGFloat = {
+                let count = viewModel.devices.count
+                if count == 0 { return 0 }
+                if count > 3 { return 140 }
+                return CGFloat(count * 46)
+            }()
+            
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 4) {
                     ForEach(viewModel.devices) { dev in
@@ -161,7 +169,7 @@ public struct MenubarPopdownView: View {
                     }
                 }
             }
-            .frame(maxHeight: viewModel.devices.count > 3 ? 140 : CGFloat(max(viewModel.devices.count * 44, 44)))
+            .frame(height: deviceListHeight)
         }
     }
     
