@@ -84,12 +84,17 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
                     }
 
                     override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        // Re-evaluate when metadata arrives. HandoffCoordinator gates on
+                        // non-blank title, so if an app starts playing with no title
+                        // (splash/animation) then later sets a real title (actual content),
+                        // this callback triggers the handoff at the right moment.
                         evaluateAggregatePlaybackState()
                     }
                 }
                 controller.registerCallback(callback)
                 controllers[pkg] = controller
                 callbacks[pkg] = callback
+                Log.d(TAG, "Registered controller for $pkg")
             }
         }
 
@@ -101,12 +106,34 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         var activeApp = ""
         var activeTitle = ""
 
+        val minDurationSec = Prefs.getMinPlaybackDurationSec(this)
+        val minDurationMs = minDurationSec * 1000L
+
         for ((pkg, controller) in controllers) {
             val state = controller.playbackState?.state
             if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                val metadata = controller.metadata
+
+                // Duration filter: secondary safety net for explicitly short clips (< 60s).
+                // Note: splash screens report -1 or 0 for duration, not a short positive value,
+                // so this filter alone is insufficient — the title gate in HandoffCoordinator
+                // is the primary defence.
+                val duration = try {
+                    metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: -1L
+                } catch (e: Exception) {
+                    try { metadata?.getString(MediaMetadata.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1L } catch (e2: Exception) { -1L }
+                }
+                if (minDurationMs > 0 && duration in 1 until minDurationMs) {
+                    Log.d(TAG, "Ignoring short-duration playback ($duration ms < $minDurationMs ms) for $pkg")
+                    continue
+                }
+
+                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                Log.d(TAG, "Active playing session: pkg=$pkg title='$title' duration=${duration}ms")
+
                 isAnyPlaying = true
                 activeApp = pkg
-                activeTitle = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                activeTitle = title
                 break
             }
         }

@@ -46,6 +46,13 @@ class MeshNetworkManager private constructor(private val context: Context) {
         @Volatile
         private var instance: MeshNetworkManager? = null
 
+        fun isTv(context: Context): Boolean {
+            val pm = context.packageManager
+            val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+            return pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) ||
+                    (uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
+        }
+
         fun getInstance(context: Context): MeshNetworkManager {
             return instance ?: synchronized(this) {
                 instance ?: MeshNetworkManager(context.applicationContext).also { instance = it }
@@ -53,14 +60,18 @@ class MeshNetworkManager private constructor(private val context: Context) {
         }
     }
 
+    val isTvDevice: Boolean by lazy { isTv(context) }
+
     val localDeviceId: String by lazy {
-        val name = Build.MODEL ?: "AndroidTV"
-        "android-tv-${name.lowercase().replace(" ", "-")}-${UUID.randomUUID().toString().take(6)}"
+        val name = Build.MODEL ?: "Android"
+        val prefix = if (isTvDevice) "android-tv" else "android-mobile"
+        "$prefix-${name.lowercase().replace(" ", "-")}-${UUID.randomUUID().toString().take(6)}"
     }
 
     val localDeviceName: String by lazy {
-        val model = Build.MODEL ?: "Android TV"
-        "Android TV ($model)"
+        val model = Build.MODEL ?: "Android"
+        val label = if (isTvDevice) "Android TV" else "Android"
+        "$label ($model)"
     }
 
     private var socket: DatagramSocket? = null

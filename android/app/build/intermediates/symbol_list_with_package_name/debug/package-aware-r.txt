@@ -3383,6 +3383,7 @@ id transition_scene_layoutid_cache
 id transition_transform
 id triangle
 id tv_device_address
+id tv_device_badge
 id tv_device_count
 id tv_device_name
 id tv_device_status

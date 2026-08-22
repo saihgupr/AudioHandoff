@@ -41,6 +41,7 @@ id recycler_logs
 id switch_enabled
 id switch_notifications
 id tv_device_address
+id tv_device_badge
 id tv_device_count
 id tv_device_name
 id tv_device_status

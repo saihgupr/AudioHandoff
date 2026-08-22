@@ -89,7 +89,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     fun start() {
         meshManager.start()
-        logEvent("SYS", "Local", "AudioHandoff started on Android TV")
+        logEvent("SYS", "Local", "AudioHandoff started on ${meshManager.localDeviceName}")
 
         // Announce presence after 1s
         mainHandler.postDelayed({
@@ -158,13 +158,23 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val connectedDev = bluetoothController.isAnyConnected(targets)
 
         if (isPlaying) {
+            // --- METADATA GATE ---
+            // Splash screens, launch animations, and UI sounds play with NO title metadata.
+            // Real user content (movies, shows, music) ALWAYS has a non-blank title.
+            // If title is blank: this is anonymous/system playback — skip handoff entirely.
+            // onMetadataChanged() will re-trigger evaluation when real content metadata arrives.
+            if (title.isBlank()) {
+                logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation) for $app")
+                return
+            }
+
             if (connectedDev == null && !isConnecting) {
                 val primaryTarget = targets.first()
                 val devInfo = bluetoothController.findDevice(primaryTarget)
                 val targetName = devInfo?.name ?: primaryTarget
                 val targetAddr = devInfo?.address ?: primaryTarget
 
-                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName")
+                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName (title: \"$title\")")
                 meshManager.broadcast(
                     type = "REQUEST_AUDIO",
                     targetHeadphone = targetName,
@@ -179,7 +189,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         notifyStateChanged()
     }
 
-    fun performConnection(targets: List<String>, reason: String) {
+    fun performConnection(targets: List<String>, reason: String, isUserInitiated: Boolean = false) {
         if (isConnecting || targets.isEmpty()) return
         val connectedDev = bluetoothController.isAnyConnected(targets)
         if (connectedDev != null) return
@@ -198,13 +208,18 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = dev?.name ?: target
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        showToast("Connecting to $displayName")
+        // Only show toast if user explicitly initiated to prevent toast spam when headphones are turned off
+        if (isUserInitiated) {
+            showToast("Connecting to $displayName")
+        }
 
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
                 logEvent("CONNECT", "Local", "Successfully connected to $displayName")
-                // Suppress custom toast: Android TV displays native connected banner
+                if (isUserInitiated) {
+                    showToast("Connected to $displayName")
+                }
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
@@ -213,14 +228,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 )
             } else {
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
-                showToast("Failed to connect to $displayName")
+                // Only show failure toast on user action, never spam for background automated connection attempts
+                if (isUserInitiated) {
+                    showToast("Failed to connect to $displayName")
+                }
             }
             notifyStateChanged()
         }
     }
 
     fun performDirectConnect(target: String) {
-        performConnection(listOf(target), "User Action")
+        performConnection(listOf(target), "User Action", isUserInitiated = true)
     }
 
     fun performDirectDisconnect(target: String) {

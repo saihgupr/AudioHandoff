@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
     private lateinit var tvDeviceCount: TextView
+    private lateinit var tvDeviceBadge: TextView
     private lateinit var recyclerDevices: RecyclerView
     private lateinit var recyclerLogs: RecyclerView
 
@@ -75,8 +76,11 @@ class MainActivity : AppCompatActivity() {
         tvStatusTitle = findViewById(R.id.tv_status_title)
         tvStatusDetail = findViewById(R.id.tv_status_detail)
         tvDeviceCount = findViewById(R.id.tv_device_count)
+        tvDeviceBadge = findViewById(R.id.tv_device_badge)
         recyclerDevices = findViewById(R.id.recycler_devices)
         recyclerLogs = findViewById(R.id.recycler_logs)
+
+        tvDeviceBadge.text = if (MeshNetworkManager.isTv(this)) "Android TV" else "Android"
 
         val isEnabled = Prefs.isEnabled(this)
         val notifEnabled = Prefs.showNotifications(this)
@@ -146,6 +150,8 @@ class MainActivity : AppCompatActivity() {
 
         tvDeviceCount.text = "(${managedTargets.size} managed)"
 
+        val devicePlatformName = if (MeshNetworkManager.isTv(this)) "Android TV" else "Android"
+
         if (!enabled) {
             tvStatusTitle.text = "AudioHandoff Disabled"
             tvStatusDetail.text = "Toggle active switch to enable mesh listening"
@@ -157,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connected)
         } else if (coordinator.isConnecting) {
             tvStatusTitle.text = "Connecting to Headphone..."
-            tvStatusDetail.text = "Negotiating Bluetooth link on Android TV"
+            tvStatusDetail.text = "Negotiating Bluetooth link on $devicePlatformName"
             viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connecting)
         } else if (coordinator.isCurrentlyPlaying) {
             tvStatusTitle.text = "Playing Media (${coordinator.currentMediaApp})"

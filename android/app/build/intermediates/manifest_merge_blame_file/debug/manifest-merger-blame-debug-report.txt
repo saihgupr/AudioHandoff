@@ -108,17 +108,17 @@
 59        android:theme="@style/Theme.AudioHandoff" >
 59-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:44:9-50
 60
-61        <!-- Main TV Dashboard Activity -->
+61        <!-- Main Dashboard Activity (TV, Tablet & Mobile) -->
 62        <activity
 62-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:47:9-57:20
 63            android:name="com.saihgupr.audiohandoff.MainActivity"
 63-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:48:13-41
-64            android:configChanges="keyboard|keyboardHidden|navigation"
-64-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-71
+64            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout"
+64-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-126
 65            android:exported="true"
 65-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:49:13-36
-66            android:screenOrientation="landscape" >
-66-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-50
+66            android:screenOrientation="unspecified" >
+66-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-52
 67            <intent-filter>
 67-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:13-56:29
 68                <action android:name="android.intent.action.MAIN" />

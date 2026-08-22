@@ -58,12 +58,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AudioHandoff" >
 
-        <!-- Main TV Dashboard Activity -->
+        <!-- Main Dashboard Activity (TV, Tablet & Mobile) -->
         <activity
             android:name="com.saihgupr.audiohandoff.MainActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
-            android:screenOrientation="landscape" >
+            android:screenOrientation="unspecified" >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

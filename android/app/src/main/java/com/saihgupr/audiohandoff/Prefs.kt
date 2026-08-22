@@ -8,6 +8,8 @@ object Prefs {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_SHOW_NOTIFICATIONS = "show_notifications"
     private const val KEY_MANAGED_HEADPHONES = "managed_headphones"
+    private const val KEY_MIN_PLAYBACK_DURATION_SEC = "min_playback_duration_sec"
+    const val DEFAULT_MIN_PLAYBACK_DURATION_SEC = 60
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -50,6 +52,14 @@ object Prefs {
         }
         setManagedHeadphones(context, current)
         return isAdded
+    }
+
+    fun getMinPlaybackDurationSec(context: Context): Int {
+        return getPrefs(context).getInt(KEY_MIN_PLAYBACK_DURATION_SEC, DEFAULT_MIN_PLAYBACK_DURATION_SEC)
+    }
+
+    fun setMinPlaybackDurationSec(context: Context, sec: Int) {
+        getPrefs(context).edit().putInt(KEY_MIN_PLAYBACK_DURATION_SEC, sec).apply()
     }
 
     fun isHeadphoneManaged(context: Context, name: String, address: String): Boolean {
