@@ -2,11 +2,11 @@
 
 # AudioHandoff
 
-**Seamless AirPods-style Automatic Bluetooth Headphone Switching across macOS, iOS, and Android TV / Google TV.**
+**Seamless AirPods-style Automatic Bluetooth Headphone Switching across macOS, iOS, and Android (TV, Phones & Tablets).**
 
 AudioHandoff brings Apple's seamless AirPods automatic switching experience to **any standard Bluetooth headphones** (Sony WH-1000XM3/XM4/XM5, Bose QuietComfort / Ultra, Sennheiser, Pixel Buds, Beats, etc.).
 
-When you start playing media on your Mac, iPhone, iPad, or Android TV, the holding device automatically pauses playback and yields the Bluetooth connection, allowing the active device to capture the audio stream in real time.
+When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, or Android TV, the holding device automatically pauses playback and yields the Bluetooth connection, allowing the active device to capture the audio stream in real time.
 
 ---
 
@@ -14,14 +14,18 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 
 - **Zero-Configuration Local Mesh**: Peer nodes auto-discover and communicate over your local Wi-Fi network using UDP broadcast on port `58240`.
 - **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` -> `RELEASE_AUDIO` -> `CLAIM_AUDIO`).
-- **Multi-Device Target Management**: Manage multiple paired headphones across devices with individual toggles; checked devices automatically sort to the top on Android TV.
+- **Universal Android Support**: Adaptive responsive layout runs natively on Android TV / Google TV (D-pad optimized split view) and Android mobile phones/tablets (touch-friendly portrait scroll).
+- **Intelligent Media & Splash Filter**:
+  - **Metadata Content Gating**: Distinguishes real playback from cold-launch splash animations (e.g. Tubi opening sting, UI sound effects) by gating handoffs on valid media metadata.
+  - **Short Duration Threshold**: Filters out preview clips and trailers (<60s) to prevent unwanted switching while browsing.
+- **Multi-Device Target Management**: Manage multiple paired headphones across devices with individual toggles; checked devices automatically sort to the top.
 - **Native Glassmorphic HUD & Toast Feedback**:
   - **iOS**: Apple-style Glassmorphism blur HUD (`AHBannerHUD`) with dynamic sizing, SF Symbols, and spring physics.
   - **macOS**: Native system notifications for connection and release events.
-  - **Android TV**: Clean on-screen bottom toasts with custom white headphone branding.
+  - **Android / Android TV**: Clean on-screen toast feedback for explicit user actions; automated background connection attempts fail silently without spamming notifications when headphones are powered off.
   - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
 - **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
-- **Persistent Background Services**: Starts on boot on Android TV (`BOOT_COMPLETED`) and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
+- **Persistent Background Services**: Starts on boot (`BOOT_COMPLETED`) on Android and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
 
 ---
 
@@ -41,9 +45,9 @@ When you start playing media on your Mac, iPhone, iPad, or Android TV, the holdi
 - **Permissions**: Standard Bluetooth permission for `IOBluetooth` device management.
 - **Dependencies**: None. 100% standalone native Swift / AppKit binary with zero external package dependencies.
 
-### 3. Android TV / Google TV (Chromecast, Shield, etc.)
-- **Environment**: Android 9.0 to 14+ (API 28-34+).
-- **Root Access**: **Not Required**. Runs as a standard Leanback TV app and foreground service.
+### 3. Android (TV, Phones, Tablets)
+- **Environment**: Android 8.0 to 14+ (API 26-34+).
+- **Root Access**: **Not Required**. Runs as a standard app and persistent foreground service.
 - **Permissions**:
   - `BLUETOOTH_CONNECT` & `BLUETOOTH_SCAN` (device audio routing).
   - **Notification Listener Access** (`NotificationListenerService` for system-wide media playback detection).
@@ -75,18 +79,22 @@ AudioHandoff/
 │   ├── AHCoordinator.m          # Arbitration coordinator & Glassmorphism AHBannerHUD
 │   └── prefs/                   # PreferenceLoader settings bundle (Settings app)
 │       └── AHPRootListController.m
-├── android/                      # Native Android TV App & Service
+├── android/                      # Native Android Universal App & Service (TV, Mobile, Tablets)
 │   ├── README.md
 │   ├── app/
-│   │   └── src/main/java/com/saihgupr/audiohandoff/
-│   │       ├── MainActivity.kt               # Leanback TV dashboard with D-Pad navigation
-│   │       ├── AudioHandoffService.kt        # Persistent foreground service
-│   │       ├── BluetoothController.kt        # Hidden Bluetooth reflection (A2DP / HFP / HID)
-│   │       ├── MediaSessionListenerService.kt # System-wide playback tracker
-│   │       ├── MeshNetworkManager.kt         # UDP multicast socket manager
-│   │       ├── HandoffCoordinator.kt         # State machine & toast engine
-│   │       ├── DeviceAdapter.kt              # RecyclerView adapter with auto-sort
-│   │       └── BootReceiver.kt               # Auto-start on TV boot
+│   │   └── src/main/
+│   │       ├── res/
+│   │       │   ├── layout/activity_main.xml       # Portrait scrollable layout (Phones)
+│   │       │   └── layout-land/activity_main.xml  # Split landscape layout (TV & Tablets)
+│   │       └── java/com/saihgupr/audiohandoff/
+│   │           ├── MainActivity.kt               # Universal dashboard with adaptive platform UI
+│   │           ├── AudioHandoffService.kt        # Persistent foreground service
+│   │           ├── BluetoothController.kt        # Hidden Bluetooth reflection (A2DP / HFP / HID)
+│   │           ├── MediaSessionListenerService.kt # System-wide playback tracker & duration filter
+│   │           ├── MeshNetworkManager.kt         # UDP multicast socket manager & platform detector
+│   │           ├── HandoffCoordinator.kt         # State machine, metadata gating & toast engine
+│   │           ├── DeviceAdapter.kt              # RecyclerView adapter with auto-sort
+│   │           └── BootReceiver.kt               # Auto-start on boot
 │   └── build.gradle
 └── deploy.sh                     # Unified build & deployment script for all targets
 ```
