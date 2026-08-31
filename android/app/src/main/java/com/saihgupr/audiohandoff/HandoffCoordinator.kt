@@ -217,7 +217,6 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             isConnecting = false
             if (success) {
                 logEvent("CONNECT", "Local", "Successfully connected to $displayName")
-                showToast("Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
