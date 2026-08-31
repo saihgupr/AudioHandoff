@@ -31,6 +31,14 @@ object Prefs {
         getPrefs(context).edit().putBoolean(KEY_SHOW_NOTIFICATIONS, show).apply()
     }
 
+    fun areToastsEnabled(context: Context): Boolean {
+        return showNotifications(context)
+    }
+
+    fun setAreToastsEnabled(context: Context, enabled: Boolean) {
+        setShowNotifications(context, enabled)
+    }
+
     fun getManagedHeadphones(context: Context): Set<String> {
         val set = getPrefs(context).getStringSet(KEY_MANAGED_HEADPHONES, null)
         return set ?: emptySet()

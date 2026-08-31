@@ -77,7 +77,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     }
 
     fun showToast(text: String) {
-        if (!Prefs.isEnabled(context) || !Prefs.showNotifications(context) || text.isBlank()) return
+        if (!Prefs.isEnabled(context) || !Prefs.areToastsEnabled(context) || text.isBlank()) return
         mainHandler.post {
             try {
                 Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -162,8 +162,10 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             // Splash screens, launch animations, and UI sounds play with NO title metadata.
             // Real user content (movies, shows, music) ALWAYS has a non-blank title.
             // If title is blank: this is anonymous/system playback — skip handoff entirely.
+            // Exception: AudioStream fallback events from AudioHandoffService lack MediaSession title metadata
+            // but represent active media streams and should trigger handoff.
             // onMetadataChanged() will re-trigger evaluation when real content metadata arrives.
-            if (title.isBlank()) {
+            if (title.isBlank() && app != "AudioStream") {
                 logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation) for $app")
                 return
             }
@@ -174,7 +176,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetName = devInfo?.name ?: primaryTarget
                 val targetAddr = devInfo?.address ?: primaryTarget
 
-                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName (title: \"$title\")")
+                val titleDesc = if (title.isNotBlank()) " (title: \"$title\")" else ""
+                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName$titleDesc")
                 meshManager.broadcast(
                     type = "REQUEST_AUDIO",
                     targetHeadphone = targetName,
@@ -208,18 +211,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = dev?.name ?: target
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        // Only show toast if user explicitly initiated to prevent toast spam when headphones are turned off
-        if (isUserInitiated) {
-            showToast("Connecting to $displayName")
-        }
+        showToast("Connecting to $displayName")
 
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
                 logEvent("CONNECT", "Local", "Successfully connected to $displayName")
-                if (isUserInitiated) {
-                    showToast("Connected to $displayName")
-                }
+                showToast("Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
