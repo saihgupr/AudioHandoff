@@ -87,10 +87,8 @@ if [ "$TARGET_DEVICE" = "ipad" ]; then
 fi
 
 if [ "$TARGET_DEVICE" = "ipad" ]; then
-    # echo "🔄 Performing userspace reboot (ldrestart for iOS 14)..."
-    # $SSH "$USER@$HOST" "ldrestart"
-    echo "🔄 Soft-reloading SpringBoard (Respring)..."
-    $SSH "$USER@$HOST" "sbreload 2>/dev/null || killall -9 SpringBoard"
+    echo "🔄 Fast-respringing iPad (restarting backboardd + SpringBoard together)..."
+    $SSH "$USER@$HOST" "killall -9 backboardd"
 else
     echo "🔄 Soft-reloading SpringBoard (Respring)..."
     $SSH "$USER@$HOST" "sbreload 2>/dev/null || killall -9 SpringBoard"
