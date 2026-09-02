@@ -223,11 +223,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             // Splash screens, launch animations, and UI sounds play with NO title metadata.
             // Real user content (movies, shows, music) ALWAYS has a non-blank title.
             // If title is blank: this is anonymous/system playback — skip handoff entirely.
-            // Exception: AudioStream fallback events from AudioHandoffService lack MediaSession title metadata
-            // but represent active media streams and should trigger handoff.
             // onMetadataChanged() will re-trigger evaluation when real content metadata arrives.
-            if (title.isBlank() && app != "AudioStream") {
-                logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation) for $app")
+            if (title.isBlank()) {
+                logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation or idle stream) for $app")
                 return
             }
 

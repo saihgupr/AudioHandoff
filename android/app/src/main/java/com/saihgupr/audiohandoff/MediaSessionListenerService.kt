@@ -110,8 +110,13 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         val minDurationMs = minDurationSec * 1000L
 
         for ((pkg, controller) in controllers) {
-            val state = controller.playbackState?.state
-            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+            val playbackState = controller.playbackState
+            val state = playbackState?.state
+            val speed = playbackState?.playbackSpeed ?: 0f
+            // Only consider actively playing if in STATE_PLAYING and speed > 0.
+            // Do NOT consider STATE_BUFFERING as playing, because YouTube / SmartTube briefly buffers
+            // paused videos on application launch, which erroneously grabs headphone audio.
+            if (state == PlaybackState.STATE_PLAYING && speed > 0f) {
                 val metadata = controller.metadata
 
                 // Duration filter: secondary safety net for explicitly short clips (< 60s).
