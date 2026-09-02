@@ -50,7 +50,7 @@ public struct MenubarPopdownView: View {
             footerSection
         }
         .padding(12)
-        .frame(width: 320)
+        .frame(width: 340)
         .fixedSize(horizontal: false, vertical: true)
     }
     
@@ -337,7 +337,7 @@ public struct MenubarPopdownView: View {
                 }
             } label: {
                 HStack {
-                    Label("Recent Activity", systemImage: "clock.arrow.circlepath")
+                    Label("Live Mesh Activity", systemImage: "clock.arrow.circlepath")
                         .font(.system(size: 12))
                     
                     Spacer()
@@ -362,22 +362,28 @@ public struct MenubarPopdownView: View {
             .padding(.vertical, 2)
             
             if isActivityExpanded {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 0) {
                     if viewModel.recentEvents.isEmpty {
                         Text("No recent activity recorded")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 6)
                     } else {
-                        ForEach(viewModel.recentEvents.prefix(4), id: \.self) { evt in
-                            Text(cleanEventString(evt))
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
+                        VStack(spacing: 0) {
+                            ForEach(Array(viewModel.recentEvents.prefix(5).enumerated()), id: \.element.id) { index, item in
+                                if index > 0 {
+                                    Divider()
+                                        .opacity(0.4)
+                                        .padding(.vertical, 4)
+                                }
+                                logItemRow(item)
+                            }
                         }
                         
                         HStack {
+                            Text("UDP \(MeshNetworkManager.port)")
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(.tertiary)
                             Spacer()
                             Button("Clear Activity") {
                                 viewModel.clearActivity()
@@ -386,7 +392,7 @@ public struct MenubarPopdownView: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.accentColor)
                         }
-                        .padding(.top, 2)
+                        .padding(.top, 6)
                     }
                 }
                 .padding(8)
@@ -397,8 +403,54 @@ public struct MenubarPopdownView: View {
         }
     }
     
-    private func cleanEventString(_ raw: String) -> String {
-        raw
+    private func logItemRow(_ item: HandoffCoordinator.LogItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(item.timestamp)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                
+                Text(item.tag)
+                    .font(.system(size: 8.5, weight: .bold))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(tagColor(for: item.tag).opacity(0.15))
+                    .foregroundStyle(tagColor(for: item.tag))
+                    .cornerRadius(4)
+                
+                Text(item.sender)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                
+                Spacer()
+            }
+            
+            let messageText = item.count > 1 ? "\(item.message) (x\(item.count))" : item.message
+            Text(messageText)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 2)
+    }
+    
+    private func tagColor(for tag: String) -> Color {
+        switch tag {
+        case "REQUEST", "CONNECT":
+            return Color(red: 10/255, green: 132/255, blue: 255/255) // colorPrimary #0A84FF
+        case "RELEASE", "YIELD":
+            return Color(red: 48/255, green: 209/255, blue: 88/255) // colorSecondary #30D158
+        case "PLAY":
+            return Color(red: 191/255, green: 90/255, blue: 242/255) // status_playing #BF5AF2
+        case "ERROR":
+            return Color(red: 255/255, green: 69/255, blue: 58/255) // colorError #FF453A
+        case "ANNOUNCE":
+            return Color(red: 255/255, green: 159/255, blue: 10/255) // status_connecting #FF9F0A
+        default:
+            return Color.secondary
+        }
     }
     
     // MARK: - Footer Section (Icon-only, no 'Quit' text)

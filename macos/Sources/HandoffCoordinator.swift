@@ -8,7 +8,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public var isEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(isEnabled, forKey: "AH_Enabled")
-            logEvent("Switching is now \(isEnabled ? "ENABLED" : "DISABLED")", notify: false)
+            logEvent(tag: "SYS", sender: "User", message: "AudioHandoff \(isEnabled ? "ENABLED" : "DISABLED")", notify: false)
             onStateChanged?(statusDescription)
         }
     }
@@ -16,6 +16,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public var showNotifications: Bool = true {
         didSet {
             UserDefaults.standard.set(showNotifications, forKey: "AH_ShowNotifications")
+            logEvent(tag: "SYS", sender: "User", message: "Notifications \(showNotifications ? "ENABLED" : "DISABLED")", notify: false)
             onStateChanged?(statusDescription)
         }
     }
@@ -36,8 +37,25 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         public let timestamp: Date
     }
     
+    public struct LogItem: Identifiable, Equatable {
+        public let id = UUID()
+        public let timestamp: String
+        public let tag: String
+        public let sender: String
+        public let message: String
+        public var count: Int
+        
+        public init(timestamp: String, tag: String, sender: String, message: String, count: Int = 1) {
+            self.timestamp = timestamp
+            self.tag = tag
+            self.sender = sender
+            self.message = message
+            self.count = count
+        }
+    }
+    
     public private(set) var activePeerHolder: PeerHolderInfo? = nil
-    public private(set) var recentEvents: [String] = []
+    public private(set) var recentEvents: [LogItem] = []
     public private(set) var currentMediaDescription: String = "Idle"
     public private(set) var lastMeshEventDescription: String = "Idle (Port \(MeshNetworkManager.port))"
     
@@ -101,21 +119,23 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         MeshNetworkManager.shared.delegate = self
         MeshNetworkManager.shared.start()
         
-        logEvent("AudioHandoff Mac companion started. Managed: \(managedHeadphones.count) devices", notify: false)
+        logEvent(tag: "SYS", sender: "Local", message: "AudioHandoff Mac companion started. Managed: \(managedHeadphones.count) devices", notify: false)
         onStateChanged?(statusDescription)
     }
     
-    private struct LogEntry {
-        var text: String
-        var timestamp: Date
+    private struct LastLogRecord {
+        let tag: String
+        let sender: String
+        let message: String
+        let timestamp: Date
         var count: Int
     }
-    private var lastLogEntry: LogEntry?
+    private var lastLogRecord: LastLogRecord?
     private let logLock = NSLock()
     
     public func clearLog() {
         logLock.lock()
-        lastLogEntry = nil
+        lastLogRecord = nil
         logLock.unlock()
         recentEvents.removeAll()
         onStateChanged?(statusDescription)
@@ -155,49 +175,59 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         return clean
     }
     
-    public func logEvent(_ text: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
+    public func logEvent(tag: String, sender: String, message: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
         let now = Date()
+        let timeStr = dateFormatter.string(from: now)
         
         logLock.lock()
-        // Deduplication window: 4.0 seconds for exact text or repeated occurrences
-        if let last = lastLogEntry, (now.timeIntervalSince(last.timestamp)) < 4.0 {
-            if last.text == text {
-                // Update count and modify the top item in recentEvents
+        // Deduplication window: 4.0 seconds for exact match
+        if let last = lastLogRecord, (now.timeIntervalSince(last.timestamp)) < 4.0 {
+            if last.tag == tag && last.sender == sender && last.message == message {
                 let newCount = last.count + 1
-                lastLogEntry = LogEntry(text: text, timestamp: now, count: newCount)
+                lastLogRecord = LastLogRecord(tag: tag, sender: sender, message: message, timestamp: now, count: newCount)
                 logLock.unlock()
                 
-                AHLogMac("[Coordinator] (Deduplicated x\(newCount)) \(text)")
+                AHLogMac("[\(tag)] (Deduplicated x\(newCount)) \(sender): \(message)")
                 
                 DispatchQueue.main.async { [weak self] in
                     guard let self = self, !self.recentEvents.isEmpty else { return }
-                    let ts = self.dateFormatter.string(from: now)
-                    self.recentEvents[0] = "[\(ts)] \(text) (x\(newCount))"
+                    let existing = self.recentEvents[0]
+                    self.recentEvents[0] = LogItem(
+                        timestamp: timeStr,
+                        tag: existing.tag,
+                        sender: existing.sender,
+                        message: existing.message,
+                        count: newCount
+                    )
                     self.onStateChanged?(self.statusDescription)
                 }
                 return
             }
         }
         
-        lastLogEntry = LogEntry(text: text, timestamp: now, count: 1)
+        lastLogRecord = LastLogRecord(tag: tag, sender: sender, message: message, timestamp: now, count: 1)
         logLock.unlock()
         
-        let ts = dateFormatter.string(from: now)
-        let formatted = "[\(ts)] \(text)"
-        AHLogMac("[Coordinator] \(formatted)")
+        let item = LogItem(timestamp: timeStr, tag: tag, sender: sender, message: message, count: 1)
+        AHLogMac("[\(tag)] \(sender): \(message)")
         
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.recentEvents.insert(formatted, at: 0)
-            if self.recentEvents.count > 25 {
+            self.recentEvents.insert(item, at: 0)
+            if self.recentEvents.count > 50 {
                 self.recentEvents.removeLast()
             }
             self.onStateChanged?(self.statusDescription)
         }
         
         if notify && isEnabled && showNotifications {
-            sendNotificationBanner(title: title, subtitle: subtitle, body: text)
+            sendNotificationBanner(title: title, subtitle: subtitle, body: message)
         }
+    }
+    
+    // Legacy / convenience overload
+    public func logEvent(_ text: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
+        logEvent(tag: "SYS", sender: "Local", message: text, notify: notify, title: title, subtitle: subtitle)
     }
     
     private func sendNotificationBanner(title: String, subtitle: String, body: String) {
@@ -248,10 +278,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let key = address.isEmpty ? name : address
         if let idx = managedHeadphones.firstIndex(of: key) {
             managedHeadphones.remove(at: idx)
-            logEvent("Removed managed device: \(name.isEmpty ? key : name)", notify: false)
+            let devName = name.isEmpty ? key : name
+            logEvent(tag: "PREFS", sender: "User", message: "Removed managed headphone: \(devName)", notify: false)
         } else {
             managedHeadphones.append(key)
-            logEvent("Added managed device: \(name.isEmpty ? key : name)", notify: false)
+            let devName = name.isEmpty ? key : name
+            logEvent(tag: "PREFS", sender: "User", message: "Added managed headphone: \(devName)", notify: false)
         }
     }
     
@@ -259,18 +291,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     
     public func playbackStateDidChange(state: PlaybackState, appBundleId: String?, title: String?) {
         let app = appBundleId ?? "Media App"
-        let trackStr = (title != nil && !title!.isEmpty) ? " - \(title!)" : ""
+        let trackStr = (title != nil && !title!.isEmpty) ? " (\(title!))" : ""
         
         switch state {
         case .playing:
             currentMediaDescription = "Playing: \(app)\(trackStr)"
-            logEvent("Playing audio in \(app)", notify: false)
+            logEvent(tag: "PLAY", sender: "Media", message: "Playback Started: \(app)\(trackStr)", notify: false)
         case .paused:
             currentMediaDescription = "Paused: \(app)\(trackStr)"
-            logEvent("Paused audio in \(app)", notify: false)
+            logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
         case .stopped, .idle:
             currentMediaDescription = "Idle"
-            logEvent("Media idle", notify: false)
+            logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
         }
         
         var targets = managedHeadphones
@@ -298,7 +330,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedTarget = resolveDeviceName(target: targetName)
                 
-                logEvent("Requested audio for \(resolvedTarget)", notify: false)
+                logEvent(tag: "REQUEST", sender: "Local", message: "Requesting audio for \(resolvedTarget)", notify: false)
                 MeshNetworkManager.shared.broadcast(
                     type: "REQUEST_AUDIO",
                     targetHeadphone: targetName,
@@ -349,7 +381,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 timestamp: Date()
             )
             
-            logEvent("\(message.sender.name) requested audio for \(resolvedTarget)", notify: false)
+            logEvent(tag: "REQUEST", sender: message.sender.name, message: "Requested audio for \(resolvedTarget)", notify: false)
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
                 let now = Date().timeIntervalSince1970
@@ -360,7 +392,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 lastYieldTime = now
 
                 let activeName = resolveDeviceName(target: activeDev.name)
-                logEvent("Releasing \(activeName) to \(message.sender.name)", notify: true, title: "AudioHandoff", subtitle: "")
+                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "AudioHandoff", subtitle: "")
                 
                 // Pause any local media on Mac
                 MediaRemoteObserver.shared.sendPauseCommand()
@@ -370,7 +402,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
-                    self.logEvent("Disconnected for \(message.sender.name)", notify: false)
+                    self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected for \(message.sender.name)", notify: false)
                     
                     let sendRelease = {
                         MeshNetworkManager.shared.broadcast(
@@ -406,7 +438,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let hasResolvedDevice = !resolved.isEmpty && resolved != "Headphones" && !resolved.contains(":")
             
             let statusText = hasResolvedDevice ? "Active on \(resolved)" : "Playing audio"
-            logEvent("\(message.sender.name): \(statusText)", notify: false)
+            logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
             
         case "RELEASE_AUDIO":
             if activePeerHolder?.peerName == message.sender.name {
@@ -418,7 +450,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let reqTarget = !reqTargetName.isEmpty ? reqTargetName : reqTargetAddr
             let resolvedTarget = resolveDeviceName(target: reqTarget)
             
-            logEvent("\(message.sender.name) released audio for \(resolvedTarget)", notify: false)
+            logEvent(tag: "RELEASE", sender: message.sender.name, message: "Released audio for \(resolvedTarget)", notify: false)
             
             // If release is addressed to a specific recipient, ignore if it is not for this Mac
             let myId = MeshNetworkManager.shared.localDeviceId
@@ -454,11 +486,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
             if !targetsToConnect.isEmpty {
+                logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(resolvedTarget)...", notify: false)
                 // Allow Bluetooth radio 150ms to settle after peer disconnects
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     self?.performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
                 }
             }
+            
+        case "ANNOUNCE":
+            logEvent(tag: "ANNOUNCE", sender: message.sender.name, message: "Announced presence (\(message.sender.platform))", notify: false)
             
         case "CLAIM_AUDIO":
             let btAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -477,9 +513,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             )
             
             let claimText = hasResolvedDevice
-                ? "\(message.sender.name) connected to \(resolved)"
-                : "\(message.sender.name) took headphone audio"
-            logEvent(claimText, notify: false)
+                ? "Connected to \(resolved)"
+                : "Took headphone audio"
+            logEvent(tag: "CLAIM", sender: message.sender.name, message: claimText, notify: false)
             onStateChanged?(statusDescription)
             
         default:
@@ -492,7 +528,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         if let already = BluetoothController.shared.isAnyConnected(targets: targets) {
             let name = resolveDeviceName(target: already.name)
-            logEvent("Already connected to \(name)", notify: false)
+            logEvent(tag: "CLAIM", sender: "Local", message: "Already connected to \(name)", notify: false)
             activePeerHolder = nil
             onStateChanged?(statusDescription)
             return
@@ -507,7 +543,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
         
-        logEvent("Connecting to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: true, title: "AudioHandoff", subtitle: "")
         
         BluetoothController.shared.connect(target: primaryTarget) { [weak self] success in
             guard let self = self else { return }
@@ -515,7 +551,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             if success {
                 self.activePeerHolder = nil
-                self.logEvent("Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
                     targetHeadphone: devInfo?.nameOrAddress ?? primaryTarget,
@@ -523,12 +559,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: nil)
                 )
             } else if retryCount > 0 {
-                self.logEvent("Connect attempt 1 failed for \(displayName), retrying once in 600ms...", notify: false)
+                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connect attempt 1 failed for \(displayName), retrying once in 600ms...", notify: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     self.performDirectConnection(targets: targets, reason: "\(reason) (Retry)", retryCount: retryCount - 1)
                 }
             } else {
-                self.logEvent("Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
             }
             
             self.onStateChanged?(self.statusDescription)

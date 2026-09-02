@@ -43,7 +43,7 @@ public final class MenubarViewModel: ObservableObject {
     @Published public var lastStateChangeFormatted: String = ""
     @Published public var meshStatus: String = "Online"
     @Published public var devices: [DeviceRowModel] = []
-    @Published public var recentEvents: [String] = []
+    @Published public var recentEvents: [HandoffCoordinator.LogItem] = []
     @Published public var connectingDeviceId: String? = nil
     
     private let timeFormatter: DateFormatter = {
