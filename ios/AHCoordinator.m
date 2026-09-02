@@ -12,15 +12,6 @@ static void AHLog(NSString *format, ...) {
     va_end(args);
     
     NSLog(@"[AudioHandoff] %@", msg);
-    NSString *logLine = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
-    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff.log"];
-    if (!handle) {
-        [@"" writeToFile:@"/tmp/audiohandoff.log" atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff.log"];
-    }
-    [handle seekToEndOfFile];
-    [handle writeData:[logLine dataUsingEncoding:NSUTF8StringEncoding]];
-    [handle closeFile];
 }
 
 @interface AHBannerHUD : NSObject

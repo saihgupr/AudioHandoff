@@ -7,6 +7,8 @@
 #import <ifaddrs.h>
 #import <net/if.h>
 
+#import <fcntl.h>
+
 #define AH_MESH_PORT 58240
 
 static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
@@ -42,6 +44,7 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 @implementation AHMeshManager {
     int _listenSocket;
     BOOL _isListening;
+    dispatch_source_t _readSource;
     dispatch_queue_t _receiveQueue;
     dispatch_queue_t _sendQueue;
     NSMutableSet<NSString *> *_knownPeers;
@@ -62,6 +65,7 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     if (self) {
         _listenSocket = -1;
         _isListening = NO;
+        _readSource = nil;
         _receiveQueue = dispatch_queue_create("com.audiohandoff.mesh.recv", DISPATCH_QUEUE_SERIAL);
         _sendQueue = dispatch_queue_create("com.audiohandoff.mesh.send", DISPATCH_QUEUE_SERIAL);
         _knownPeers = [NSMutableSet set];
@@ -80,6 +84,10 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 
 - (void)stopListening {
     _isListening = NO;
+    if (_readSource) {
+        dispatch_source_cancel(_readSource);
+        _readSource = nil;
+    }
     if (_listenSocket >= 0) {
         close(_listenSocket);
         _listenSocket = -1;
@@ -87,6 +95,15 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 }
 
 - (void)setupSocket {
+    if (_readSource) {
+        dispatch_source_cancel(_readSource);
+        _readSource = nil;
+    }
+    if (_listenSocket >= 0) {
+        close(_listenSocket);
+        _listenSocket = -1;
+    }
+
     _listenSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (_listenSocket < 0) {
         NSLog(@"[AudioHandoff:Mesh] Failed to create socket: %d", errno);
@@ -99,6 +116,9 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
 
     int broadcast = 1;
     setsockopt(_listenSocket, SOL_SOCKET, SO_BROADCAST, &broadcast, sizeof(broadcast));
+
+    int flags = fcntl(_listenSocket, F_GETFL, 0);
+    fcntl(_listenSocket, F_SETFL, flags | O_NONBLOCK);
 
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
@@ -115,43 +135,51 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     }
 
     _isListening = YES;
-    NSLog(@"[AudioHandoff:Mesh] iOS listening for AudioHandoff packets on UDP :%d", AH_MESH_PORT);
+    NSLog(@"[AudioHandoff:Mesh] iOS listening for AudioHandoff packets on UDP :%d (kqueue event-driven)", AH_MESH_PORT);
 
-    [self receiveLoop];
-}
+    _readSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, _listenSocket, 0, _receiveQueue);
+    int sock = _listenSocket;
+    __weak typeof(self) weakSelf = self;
+    dispatch_source_set_event_handler(_readSource, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || !strongSelf->_isListening) return;
 
-- (void)receiveLoop {
-    uint8_t buffer[65535];
-    struct sockaddr_in clientAddr;
-    socklen_t addrLen = sizeof(clientAddr);
+        uint8_t buffer[65535];
+        struct sockaddr_in clientAddr;
+        socklen_t addrLen = sizeof(clientAddr);
 
-    while (_isListening) {
-        addrLen = sizeof(clientAddr);
-        ssize_t bytesRead = recvfrom(_listenSocket, buffer, sizeof(buffer), 0, (struct sockaddr *)&clientAddr, &addrLen);
-        if (bytesRead <= 0) continue;
-
-        NSData *data = [NSData dataWithBytes:buffer length:bytesRead];
-        NSString *ipStr = [NSString stringWithUTF8String:inet_ntoa(clientAddr.sin_addr)];
-
-        if (ipStr.length > 0 && ![ipStr isEqualToString:@"127.0.0.1"]) {
-            [_peerLock lock];
-            [_knownPeers addObject:ipStr];
-            [_peerLock unlock];
-        }
-
-        NSError *err = nil;
-        NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-        if (json && [json isKindOfClass:[NSDictionary class]]) {
-            NSString *senderId = json[@"sender"][@"id"];
-            if ([senderId isEqualToString:_deviceId]) {
-                continue; // Ignore our own loopback
+        while (YES) {
+            addrLen = sizeof(clientAddr);
+            ssize_t bytesRead = recvfrom(sock, buffer, sizeof(buffer), 0, (struct sockaddr *)&clientAddr, &addrLen);
+            if (bytesRead <= 0) {
+                break;
             }
 
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [self.delegate didReceiveMeshMessage:json fromIP:ipStr];
-            });
+            NSData *data = [NSData dataWithBytes:buffer length:bytesRead];
+            NSString *ipStr = [NSString stringWithUTF8String:inet_ntoa(clientAddr.sin_addr)];
+
+            if (ipStr.length > 0 && ![ipStr isEqualToString:@"127.0.0.1"]) {
+                [strongSelf->_peerLock lock];
+                [strongSelf->_knownPeers addObject:ipStr];
+                [strongSelf->_peerLock unlock];
+            }
+
+            NSError *err = nil;
+            NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
+            if (json && [json isKindOfClass:[NSDictionary class]]) {
+                NSString *senderId = json[@"sender"][@"id"];
+                if ([senderId isEqualToString:strongSelf->_deviceId]) {
+                    continue; // Ignore our own loopback
+                }
+
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [strongSelf.delegate didReceiveMeshMessage:json fromIP:ipStr];
+                });
+            }
         }
-    }
+    });
+
+    dispatch_resume(_readSource);
 }
 
 - (void)broadcastType:(NSString *)type

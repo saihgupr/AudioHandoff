@@ -63,6 +63,15 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                 NULL,
                 CFNotificationSuspensionBehaviorDeliverImmediately
             );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("com.apple.MediaRemote.nowPlayingApplicationIsPlayingDidChange"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
         }
 
         // Listen for preference changes from Settings
@@ -75,13 +84,10 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
             CFNotificationSuspensionBehaviorDeliverImmediately
         );
 
-        // Start coordinator and periodic 0.5s fallback verification
+        // Start coordinator — event-driven with zero background polling
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[AHCoordinator sharedInstance] start];
-            
-            [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer * _Nonnull timer) {
-                checkPlaybackStateAndNotify();
-            }];
+            checkPlaybackStateAndNotify();
         });
     }
 }
