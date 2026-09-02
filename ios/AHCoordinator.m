@@ -465,7 +465,6 @@ static NSTimeInterval sLastHUDTime = 0;
                 });
             } else {
                 AHLog(@"Failed to connect to %@ (%@)", finalName, target);
-                [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:finalName icon:@"xmark.circle"];
             }
         });
     }];
@@ -517,9 +516,6 @@ static NSTimeInterval sLastHUDTime = 0;
                 AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO", devName, disconn ? @"SUCCESS" : @"FAILED");
 
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!disconn) {
-                        [self showHUDWithTitle:@"Failed to Release" subtitle:devName icon:@"exclamationmark.triangle"];
-                    }
                     [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
                                                   targetHeadphone:devName
                                                     targetAddress:devAddr
