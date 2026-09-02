@@ -318,9 +318,15 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         when (message.type) {
             "REQUEST_AUDIO" -> {
-                val reqTarget = message.targetAddress ?: message.targetName ?: ""
-                val targetsToCheck = if (reqTarget.isNotBlank()) listOf(reqTarget) else getTargetHeadphones()
-                val resolvedReqTarget = resolveDeviceName(reqTarget)
+                val targetCandidates = mutableListOf<String>()
+                val name = message.targetName?.trim() ?: ""
+                val addr = message.targetAddress?.trim() ?: ""
+                if (name.isNotBlank()) targetCandidates.add(name)
+                if (addr.isNotBlank()) targetCandidates.add(addr)
+
+                val targetsToCheck = if (targetCandidates.isNotEmpty()) targetCandidates else getTargetHeadphones()
+                val displayTarget = if (name.isNotBlank()) name else (if (addr.isNotBlank()) addr else "")
+                val resolvedReqTarget = resolveDeviceName(displayTarget)
 
                 val activeDev = bluetoothController.isAnyConnected(targetsToCheck)
                 logEvent("REQUEST", message.senderName, "Requested audio for $resolvedReqTarget")
@@ -350,7 +356,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                                 targetHeadphone = devName,
                                 targetAddress = activeDev.address,
                                 playbackState = "paused",
-                                success = success
+                                success = success,
+                                recipientId = message.senderId,
+                                recipientName = message.senderName
                             )
                         }
                         sendRelease()
@@ -365,10 +373,27 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "RELEASE_AUDIO" -> {
-                val reqTarget = message.targetAddress ?: message.targetName ?: ""
-                val resolvedReqTarget = resolveDeviceName(reqTarget)
-                val targetsToConnect = if (reqTarget.isNotBlank()) {
-                    listOf(reqTarget) + getTargetHeadphones().filter { it != reqTarget }
+                val myId = meshManager.localDeviceId
+                val myName = meshManager.localDeviceName
+                if (!message.recipientId.isNullOrBlank()) {
+                    val matchesId = message.recipientId == myId
+                    val matchesName = message.recipientName?.equals(myName, ignoreCase = true) == true
+                    if (!matchesId && !matchesName) {
+                        Log.i(TAG, "RELEASE_AUDIO was for '${message.recipientName ?: message.recipientId}' (not me: '$myName') — ignoring")
+                        return
+                    }
+                }
+
+                val targetCandidates = mutableListOf<String>()
+                val name = message.targetName?.trim() ?: ""
+                val addr = message.targetAddress?.trim() ?: ""
+                if (name.isNotBlank()) targetCandidates.add(name)
+                if (addr.isNotBlank()) targetCandidates.add(addr)
+
+                val displayTarget = if (name.isNotBlank()) name else (if (addr.isNotBlank()) addr else "")
+                val resolvedReqTarget = resolveDeviceName(displayTarget)
+                val targetsToConnect = if (targetCandidates.isNotEmpty()) {
+                    targetCandidates + getTargetHeadphones().filter { it !in targetCandidates }
                 } else {
                     getTargetHeadphones()
                 }

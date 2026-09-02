@@ -293,8 +293,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if currentlyConnected == nil {
                 let primaryTarget = targets.first ?? ""
                 let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
-                let targetAddr = devInfo?.addressString ?? primaryTarget
-                let targetName = devInfo?.nameOrAddress ?? primaryTarget
+                let rawAddr = devInfo?.addressString ?? primaryTarget
+                let targetAddr = rawAddr.replacingOccurrences(of: "-", with: ":").uppercased()
+                let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedTarget = resolveDeviceName(target: targetName)
                 
                 logEvent("Requested audio for \(resolvedTarget)", notify: false)
@@ -375,7 +376,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                         MeshNetworkManager.shared.broadcast(
                             type: "RELEASE_AUDIO",
                             targetHeadphone: activeDev.name,
-                            targetAddress: activeDev.address,
+                            targetAddress: activeDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
                             payload: HandoffPayload(
                                 playback_state: "paused",
                                 app_id: nil,
@@ -398,8 +399,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "AUDIO_IN_USE":
-            logEvent("\(message.sender.name) is playing audio", notify: false)
-            onStateChanged?(statusDescription)
+            let btAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let btName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawTarget = !btName.isEmpty ? btName : btAddr
+            let resolved = resolveDeviceName(target: rawTarget)
+            let hasResolvedDevice = !resolved.isEmpty && resolved != "Headphones" && !resolved.contains(":")
+            
+            let statusText = hasResolvedDevice ? "Active on \(resolved)" : "Playing audio"
+            logEvent("\(message.sender.name): \(statusText)", notify: false)
             
         case "RELEASE_AUDIO":
             if activePeerHolder?.peerName == message.sender.name {
@@ -426,7 +433,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 }
             }
             
-            guard currentMediaDescription.starts(with: "Playing") else {
+            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
                 AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac is not playing media. Ignoring.")
                 onStateChanged?(statusDescription)
                 return
@@ -512,7 +519,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
                     targetHeadphone: devInfo?.nameOrAddress ?? primaryTarget,
-                    targetAddress: devInfo?.addressString ?? primaryTarget,
+                    targetAddress: (devInfo?.addressString ?? primaryTarget).replacingOccurrences(of: "-", with: ":").uppercased(),
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: nil)
                 )
             } else if retryCount > 0 {

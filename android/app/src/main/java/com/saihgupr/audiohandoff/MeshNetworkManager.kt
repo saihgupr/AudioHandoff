@@ -29,6 +29,8 @@ data class HandoffMessage(
     val appId: String?,
     val priority: Int?,
     val success: Boolean?,
+    val recipientId: String? = null,
+    val recipientName: String? = null,
     val rawJson: JSONObject
 )
 
@@ -210,6 +212,8 @@ class MeshNetworkManager private constructor(private val context: Context) {
             val appId = if (payload?.has("app_id") == true) payload.optString("app_id") else null
             val priority = if (payload?.has("priority") == true) payload.optInt("priority") else null
             val success = if (payload?.has("success") == true) payload.optBoolean("success") else null
+            val recipientId = if (payload?.has("recipient_id") == true) payload.optString("recipient_id") else null
+            val recipientName = if (payload?.has("recipient_name") == true) payload.optString("recipient_name") else null
 
             val message = HandoffMessage(
                 version = json.optInt("v", 1),
@@ -225,6 +229,8 @@ class MeshNetworkManager private constructor(private val context: Context) {
                 appId = appId,
                 priority = priority,
                 success = success,
+                recipientId = recipientId,
+                recipientName = recipientName,
                 rawJson = json
             )
 
@@ -245,7 +251,9 @@ class MeshNetworkManager private constructor(private val context: Context) {
         playbackState: String? = null,
         appId: String? = null,
         priority: Int? = null,
-        success: Boolean? = null
+        success: Boolean? = null,
+        recipientId: String? = null,
+        recipientName: String? = null
     ) {
         sendExecutor.execute {
             try {
@@ -273,6 +281,8 @@ class MeshNetworkManager private constructor(private val context: Context) {
                         appId?.let { put("app_id", it) }
                         priority?.let { put("priority", it) }
                         success?.let { put("success", it) }
+                        recipientId?.let { put("recipient_id", it) }
+                        recipientName?.let { put("recipient_name", it) }
                     })
                 }
 

@@ -127,15 +127,20 @@ class BluetoothController(private val context: Context) {
     fun findDevice(target: String): BluetoothDevice? {
         if (target.isBlank()) return null
         val devices = getPairedDevices()
+        val cleanTarget = target.trim()
+        val normTarget = cleanTarget.replace(":", "").replace("-", "")
         
-        // Exact address match
-        devices.firstOrNull { it.address.equals(target, ignoreCase = true) }?.let { return it }
+        // Exact address match or normalized MAC match (supporting both colons and hyphens)
+        devices.firstOrNull { dev ->
+            dev.address.equals(cleanTarget, ignoreCase = true) ||
+            (normTarget.isNotBlank() && dev.address.replace(":", "").replace("-", "").equals(normTarget, ignoreCase = true))
+        }?.let { return it }
 
         // Exact name match
-        devices.firstOrNull { it.name?.equals(target, ignoreCase = true) == true }?.let { return it }
+        devices.firstOrNull { it.name?.trim()?.equals(cleanTarget, ignoreCase = true) == true }?.let { return it }
 
         // Partial name match
-        devices.firstOrNull { it.name?.lowercase()?.contains(target.lowercase()) == true }?.let { return it }
+        devices.firstOrNull { it.name?.trim()?.lowercase()?.contains(cleanTarget.lowercase()) == true }?.let { return it }
 
         return null
     }
