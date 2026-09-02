@@ -14,7 +14,8 @@ data class LogItem(
     val timestamp: String,
     val tag: String,
     val sender: String,
-    val message: String
+    val message: String,
+    val count: Int = 1
 )
 
 class HandoffCoordinator private constructor(private val context: Context) : MeshNetworkListener {
@@ -122,9 +123,66 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         }
     }
 
+    private data class LastLogRecord(
+        val tag: String,
+        val sender: String,
+        val message: String,
+        val timestamp: Long,
+        var count: Int
+    )
+    private var lastLogRecord: LastLogRecord? = null
+    private val logLock = Object()
+
+    fun resolveDeviceName(target: String): String {
+        val clean = target.trim()
+        if (clean.isBlank()) {
+            return getTargetHeadphones().firstOrNull()?.let { bluetoothController.findDevice(it)?.name ?: it } ?: "Headphones"
+        }
+
+        // Try Bluetooth device match first
+        bluetoothController.findDevice(clean)?.let { dev ->
+            val n = dev.name?.trim() ?: ""
+            if (n.isNotBlank() && !n.contains(":")) {
+                return n
+            }
+        }
+
+        // If it's a MAC address that couldn't be resolved, fallback to first target or generic
+        if (clean.contains(":") || clean.contains("-") || (clean.length == 12 && clean.all { it.isLetterOrDigit() })) {
+            val fallback = getTargetHeadphones().firstOrNull()?.let { bluetoothController.findDevice(it)?.name ?: it }
+            return fallback ?: "Headphones"
+        }
+
+        return clean
+    }
+
     fun logEvent(tag: String, sender: String, message: String) {
-        val timeStr = timeFormat.format(Date())
-        val item = LogItem(timeStr, tag, sender, message)
+        val now = System.currentTimeMillis()
+        val timeStr = timeFormat.format(Date(now))
+
+        synchronized(logLock) {
+            val last = lastLogRecord
+            // Deduplicate matching events within 4.0 seconds
+            if (last != null && (now - last.timestamp) < 4000L && last.tag == tag && last.sender == sender && last.message == message) {
+                last.count += 1
+                val updatedCount = last.count
+                Log.i(TAG, "[$tag] (Deduplicated x$updatedCount) $sender: $message")
+                
+                if (recentLogs.isNotEmpty()) {
+                    val existing = recentLogs[0]
+                    recentLogs[0] = existing.copy(
+                        timestamp = timeStr,
+                        count = updatedCount
+                    )
+                }
+                notifyStateChanged()
+                return
+            }
+
+            lastLogRecord = LastLogRecord(tag, sender, message, now, 1)
+        }
+
+        val item = LogItem(timeStr, tag, sender, message, 1)
         Log.i(TAG, "[$tag] $sender: $message")
         recentLogs.add(0, item)
         if (recentLogs.size > 50) {
@@ -134,6 +192,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     }
 
     fun clearLogs() {
+        synchronized(logLock) {
+            lastLogRecord = null
+        }
         recentLogs.clear()
         notifyStateChanged()
     }
@@ -177,7 +238,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetAddr = devInfo?.address ?: primaryTarget
 
                 val titleDesc = if (title.isNotBlank()) " (title: \"$title\")" else ""
-                logEvent("REQUEST", "Local", "Broadcasting REQUEST_AUDIO for $targetName$titleDesc")
+                val resolvedTarget = resolveDeviceName(targetName)
+                logEvent("REQUEST", "Local", "Requesting audio for $resolvedTarget$titleDesc")
                 meshManager.broadcast(
                     type = "REQUEST_AUDIO",
                     targetHeadphone = targetName,
@@ -208,7 +270,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         lastConnectTime = now
 
         val dev = bluetoothController.findDevice(target)
-        val displayName = dev?.name ?: target
+        val rawName = dev?.name ?: target
+        val displayName = resolveDeviceName(rawName)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
         showToast("Connecting to $displayName")
@@ -216,7 +279,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
-                logEvent("CONNECT", "Local", "Successfully connected to $displayName")
+                logEvent("CONNECT", "Local", "Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
@@ -240,10 +303,11 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     fun performDirectDisconnect(target: String) {
         val dev = bluetoothController.findDevice(target)
-        val name = dev?.name ?: target
+        val rawName = dev?.name ?: target
+        val name = resolveDeviceName(rawName)
         logEvent("DISCONNECT", "Local", "Disconnecting $name...")
-        bluetoothController.disconnect(target) { success ->
-            logEvent("DISCONNECT", "Local", "Disconnected $name (success: $success)")
+        bluetoothController.disconnect(target) { _ ->
+            logEvent("DISCONNECT", "Local", "Disconnected $name")
             showToast("Disconnected from $name")
             notifyStateChanged()
         }
@@ -256,9 +320,10 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             "REQUEST_AUDIO" -> {
                 val reqTarget = message.targetAddress ?: message.targetName ?: ""
                 val targetsToCheck = if (reqTarget.isNotBlank()) listOf(reqTarget) else getTargetHeadphones()
+                val resolvedReqTarget = resolveDeviceName(reqTarget)
 
                 val activeDev = bluetoothController.isAnyConnected(targetsToCheck)
-                logEvent("RECV", message.senderName, "Recv REQUEST_AUDIO for ${reqTarget.ifBlank { "managed" }}")
+                logEvent("REQUEST", message.senderName, "Requested audio for $resolvedReqTarget")
 
                 if (activeDev != null) {
                     val now = System.currentTimeMillis()
@@ -268,7 +333,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     lastYieldTarget = activeDev.address
                     lastYieldTime = now
 
-                    val devName = activeDev.name ?: "Headphones"
+                    val devName = resolveDeviceName(activeDev.name ?: "Headphones")
                     logEvent("YIELD", "Local", "Releasing $devName to ${message.senderName}")
                     showToast("Releasing $devName to ${message.senderName}")
 
@@ -277,7 +342,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
                     // Disconnect Bluetooth link
                     bluetoothController.disconnect(activeDev.address) { success ->
-                        logEvent("RELEASE", "Local", "Disconnected $devName (success: $success) — sending RELEASE_AUDIO")
+                        logEvent("RELEASE", "Local", "Disconnected for ${message.senderName}")
                         
                         val sendRelease = {
                             meshManager.broadcast(
@@ -296,35 +361,38 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "AUDIO_IN_USE" -> {
-                logEvent("RECV", message.senderName, "Recv AUDIO_IN_USE: Remote peer is playing audio.")
+                logEvent("STATUS", message.senderName, "Playing audio")
             }
 
             "RELEASE_AUDIO" -> {
                 val reqTarget = message.targetAddress ?: message.targetName ?: ""
+                val resolvedReqTarget = resolveDeviceName(reqTarget)
                 val targetsToConnect = if (reqTarget.isNotBlank()) {
                     listOf(reqTarget) + getTargetHeadphones().filter { it != reqTarget }
                 } else {
                     getTargetHeadphones()
                 }
 
-                logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO for ${reqTarget.ifBlank { "managed" }}")
+                logEvent("RELEASE", message.senderName, "Released audio for $resolvedReqTarget")
 
                 if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
-                    logEvent("CONNECT", "Local", "Remote released audio. Connecting on Android TV...")
+                    logEvent("CONNECT", "Local", "Connecting to $resolvedReqTarget...")
                     mainHandler.postDelayed({
                         performConnection(targetsToConnect, "Peer Released Audio")
                     }, 150L)
-                } else {
-                    logEvent("RECV", message.senderName, "Recv RELEASE_AUDIO, but Android TV is not playing media. Ignoring.")
                 }
             }
 
             "ANNOUNCE" -> {
-                logEvent("ANNOUNCE", message.senderName, "Peer announced presence (${message.senderPlatform})")
+                logEvent("ANNOUNCE", message.senderName, "Announced presence (${message.senderPlatform})")
             }
 
             "CLAIM_AUDIO" -> {
-                logEvent("CLAIM", message.senderName, "Peer claimed headphone connection")
+                val reqTarget = message.targetName ?: message.targetAddress ?: ""
+                val resolved = resolveDeviceName(reqTarget)
+                val hasResolved = resolved.isNotBlank() && resolved != "Headphones" && !resolved.contains(":")
+                val msg = if (hasResolved) "Connected to $resolved" else "Took headphone audio"
+                logEvent("CLAIM", message.senderName, msg)
             }
         }
     }

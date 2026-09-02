@@ -39,7 +39,7 @@ class LogAdapter(private val context: Context) : RecyclerView.Adapter<LogAdapter
             tvTime.text = item.timestamp
             tvTag.text = item.tag
             tvSender.text = item.sender
-            tvMessage.text = item.message
+            tvMessage.text = if (item.count > 1) "${item.message} (x${item.count})" else item.message
 
             val tagColor = when (item.tag) {
                 "REQUEST", "CONNECT" -> ContextCompat.getColor(context, R.color.colorPrimary)
