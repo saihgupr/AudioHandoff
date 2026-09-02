@@ -83,35 +83,121 @@ public struct MenubarPopdownView: View {
     // MARK: - Media Status Banner
     
     private var mediaStatusBanner: some View {
-        Group {
-            if viewModel.isPlaying {
-                HStack(spacing: 8) {
-                    Image(systemName: "waveform")
-                        .foregroundStyle(Color.accentColor)
-                        .font(.system(size: 13, weight: .semibold))
+        HStack(spacing: 9) {
+            // State icon
+            mediaStateIcon
+            
+            // Text details
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    mediaStatusBadge
                     
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(viewModel.currentMedia)
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        
-                        Text("Active playback routed")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                    if !viewModel.lastStateChangeFormatted.isEmpty {
+                        Text(viewModel.lastStateChangeFormatted)
+                            .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+                            .foregroundStyle(.tertiary)
                     }
-                    
-                    Spacer()
                 }
-                .padding(8)
-                .background(Color.accentColor.opacity(0.1))
-                .cornerRadius(6)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.accentColor.opacity(0.25), lineWidth: 0.75)
-                )
-                .padding(.top, 8)
+                
+                if viewModel.playbackState == .idle {
+                    Text("No active media playing")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else {
+                    let track = viewModel.currentTrackTitle.isEmpty ? "Unknown Track" : viewModel.currentTrackTitle
+                    let app = viewModel.currentAppName.isEmpty ? "" : " • \(viewModel.currentAppName)"
+                    
+                    Text("\(track)\(app)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
+            
+            Spacer()
+        }
+        .padding(9)
+        .background(mediaCardBackgroundColor)
+        .cornerRadius(7)
+        .overlay(
+            RoundedRectangle(cornerRadius: 7)
+                .stroke(mediaCardBorderColor, lineWidth: 0.75)
+        )
+        .padding(.top, 8)
+    }
+    
+    @ViewBuilder
+    private var mediaStateIcon: some View {
+        switch viewModel.playbackState {
+        case .playing:
+            Image(systemName: "waveform")
+                .foregroundStyle(Color.green)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 18)
+        case .paused:
+            Image(systemName: "pause.fill")
+                .foregroundStyle(Color.orange)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 18)
+        case .stopped, .idle:
+            Image(systemName: "speaker.slash")
+                .foregroundStyle(Color.secondary.opacity(0.7))
+                .font(.system(size: 12, weight: .regular))
+                .frame(width: 18)
+        }
+    }
+    
+    @ViewBuilder
+    private var mediaStatusBadge: some View {
+        switch viewModel.playbackState {
+        case .playing:
+            Text("PLAYING")
+                .font(.system(size: 9, weight: .bold))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(Color.green.opacity(0.18))
+                .foregroundStyle(Color.green)
+                .clipShape(Capsule())
+        case .paused:
+            Text("PAUSED")
+                .font(.system(size: 9, weight: .bold))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(Color.orange.opacity(0.18))
+                .foregroundStyle(Color.orange)
+                .clipShape(Capsule())
+        case .stopped, .idle:
+            Text("IDLE")
+                .font(.system(size: 9, weight: .bold))
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(Color.primary.opacity(0.07))
+                .foregroundStyle(Color.secondary)
+                .clipShape(Capsule())
+        }
+    }
+    
+    private var mediaCardBackgroundColor: Color {
+        switch viewModel.playbackState {
+        case .playing:
+            return Color.green.opacity(0.08)
+        case .paused:
+            return Color.orange.opacity(0.08)
+        case .stopped, .idle:
+            return Color.primary.opacity(0.03)
+        }
+    }
+    
+    private var mediaCardBorderColor: Color {
+        switch viewModel.playbackState {
+        case .playing:
+            return Color.green.opacity(0.25)
+        case .paused:
+            return Color.orange.opacity(0.22)
+        case .stopped, .idle:
+            return Color.primary.opacity(0.07)
         }
     }
     

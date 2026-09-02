@@ -35,10 +35,20 @@ public final class MenubarViewModel: ObservableObject {
     @Published public var statusSummary: String = "Initializing..."
     @Published public var currentMedia: String = "Idle"
     @Published public var isPlaying: Bool = false
+    @Published public var playbackState: PlaybackState = .idle
+    @Published public var currentTrackTitle: String = ""
+    @Published public var currentAppName: String = ""
+    @Published public var lastStateChangeFormatted: String = ""
     @Published public var meshStatus: String = "Online"
     @Published public var devices: [DeviceRowModel] = []
     @Published public var recentEvents: [String] = []
     @Published public var connectingDeviceId: String? = nil
+    
+    private let timeFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.dateFormat = "HH:mm:ss"
+        return df
+    }()
     
     private init() {
         refresh()
@@ -46,12 +56,17 @@ public final class MenubarViewModel: ObservableObject {
     
     public func refresh() {
         let coord = HandoffCoordinator.shared
+        let observer = MediaRemoteObserver.shared
         self.isEnabled = coord.isEnabled
         self.showNotifications = coord.showNotifications
         self.isLaunchAtLogin = checkLaunchAtLoginEnabled()
         self.statusSummary = coord.statusDescription
         self.currentMedia = coord.currentMediaDescription
-        self.isPlaying = coord.currentMediaDescription.starts(with: "Playing")
+        self.isPlaying = (observer.currentState == .playing)
+        self.playbackState = observer.currentState
+        self.currentTrackTitle = observer.currentTrack ?? ""
+        self.currentAppName = observer.currentApp ?? (observer.currentState == .idle ? "" : "Media")
+        self.lastStateChangeFormatted = timeFormatter.string(from: observer.lastStateChangeDate)
         self.meshStatus = coord.lastMeshEventDescription
         self.recentEvents = coord.recentEvents
         

@@ -19,24 +19,93 @@ public final class MediaRemoteObserver: NSObject {
     public private(set) var currentState: PlaybackState = .idle
     public private(set) var currentApp: String?
     public private(set) var currentTrack: String?
+    public private(set) var lastStateChangeDate: Date = Date()
     
     private var pollTimer: Timer?
     private var isQuerying = false
     private let queryQueue = DispatchQueue(label: "com.saihgupr.AudioHandoff.MediaRemoteQuery", qos: .userInitiated)
     
+    // Dynamic C function signatures for MediaRemote.framework
     private typealias MRRegisterFunc = @convention(c) (DispatchQueue) -> Void
+    private typealias MRGetIsPlayingFunc = @convention(c) (DispatchQueue, @escaping (Bool) -> Void) -> Void
+    private typealias MRGetInfoFunc = @convention(c) (DispatchQueue, @escaping (CFDictionary?) -> Void) -> Void
     private typealias MRSendCommandFunc = @convention(c) (Int32, AnyObject?) -> Bool
+    
+    private var mrGetIsPlaying: MRGetIsPlayingFunc?
+    private var mrGetInfo: MRGetInfoFunc?
+    private var mrSendCommand: MRSendCommandFunc?
+    
+    // Pre-compiled in-memory NSAppleScript objects for instant execution without Process spawning
+    private var musicScript: NSAppleScript?
+    private var spotifyScript: NSAppleScript?
+    
+    private let darwinNotifications: [CFString] = [
+        "com.apple.MediaRemote.nowPlayingApplicationPlaybackStateDidChange" as CFString,
+        "com.apple.MediaRemote.nowPlayingInfoDidChange" as CFString,
+        "com.apple.MediaRemote.nowPlayingApplicationIsPlayingDidChange" as CFString
+    ]
     
     private override init() {
         super.init()
+        loadMediaRemoteSymbols()
+        compileAppleScripts()
+    }
+    
+    private func loadMediaRemoteSymbols() {
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY) else {
+            return
+        }
+        
+        if let regSym = dlsym(handle, "MRMediaRemoteRegisterForNowPlayingNotifications") {
+            let register = unsafeBitCast(regSym, to: MRRegisterFunc.self)
+            register(DispatchQueue.main)
+        }
+        
+        if let isPlayingSym = dlsym(handle, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") {
+            mrGetIsPlaying = unsafeBitCast(isPlayingSym, to: MRGetIsPlayingFunc.self)
+        }
+        
+        if let infoSym = dlsym(handle, "MRMediaRemoteGetNowPlayingInfo") {
+            mrGetInfo = unsafeBitCast(infoSym, to: MRGetInfoFunc.self)
+        }
+        
+        if let cmdSym = dlsym(handle, "MRMediaRemoteSendCommand") {
+            mrSendCommand = unsafeBitCast(cmdSym, to: MRSendCommandFunc.self)
+        }
+    }
+    
+    private func compileAppleScripts() {
+        let musicSource = """
+        tell application "Music"
+            if player state is playing then
+                return "Playing|" & (name of current track) & " - " & (artist of current track)
+            else if player state is paused then
+                return "Paused|" & (name of current track) & " - " & (artist of current track)
+            end if
+        end tell
+        """
+        musicScript = NSAppleScript(source: musicSource)
+        _ = musicScript?.compileAndReturnError(nil)
+        
+        let spotifySource = """
+        tell application "Spotify"
+            if player state is playing then
+                return "Playing|" & (name of current track) & " - " & (artist of current track)
+            else if player state is paused then
+                return "Paused|" & (name of current track) & " - " & (artist of current track)
+            end if
+        end tell
+        """
+        spotifyScript = NSAppleScript(source: spotifySource)
+        _ = spotifyScript?.compileAndReturnError(nil)
     }
     
     public func start() {
         stop()
         setupNotifications()
         
-        // Gentle 1.5s timer fallback; system distributed and MediaRemote notifications handle instantaneous changes
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        // Relaxed 2.5s timer fallback; Darwin and distributed notifications deliver real-time updates
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
             self?.checkCurrentState()
         }
         checkCurrentState()
@@ -45,33 +114,41 @@ public final class MediaRemoteObserver: NSObject {
     public func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
-        NotificationCenter.default.removeObserver(self)
+        
+        // Remove Darwin notification observers
+        let darwinCenter = CFNotificationCenterGetDarwinNotifyCenter()
+        let observerPtr = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
+        for notifName in darwinNotifications {
+            CFNotificationCenterRemoveObserver(darwinCenter, observerPtr, CFNotificationName(notifName), nil)
+        }
+        
         DistributedNotificationCenter.default().removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
     }
     
     private func setupNotifications() {
-        // Register for private MediaRemote system-wide now playing notifications
-        if let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
-           let sym = dlsym(handle, "MRMediaRemoteRegisterForNowPlayingNotifications") {
-            let register = unsafeBitCast(sym, to: MRRegisterFunc.self)
-            register(DispatchQueue.main)
+        // 1. Register Darwin notifications for low-level MediaRemote state changes
+        let darwinCenter = CFNotificationCenterGetDarwinNotifyCenter()
+        let observerPtr = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
+        
+        let darwinCallback: CFNotificationCallback = { _, observer, name, _, _ in
+            guard let observer = observer else { return }
+            let mySelf = Unmanaged<MediaRemoteObserver>.fromOpaque(observer).takeUnretainedValue()
+            mySelf.checkCurrentState()
         }
         
-        let mrNotifications = [
-            "kMRMediaRemoteNowPlayingInfoDidChangeNotification",
-            "kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification",
-            "kMRMediaRemoteNowPlayingApplicationPlaybackStateDidChangeNotification"
-        ]
-        for name in mrNotifications {
-            NotificationCenter.default.addObserver(
-                self,
-                selector: #selector(mediaNotificationReceived),
-                name: NSNotification.Name(name),
-                object: nil
+        for notifName in darwinNotifications {
+            CFNotificationCenterAddObserver(
+                darwinCenter,
+                observerPtr,
+                darwinCallback,
+                notifName,
+                nil,
+                .deliverImmediately
             )
         }
         
-        // Listen for Apple Music and Spotify distributed notifications
+        // 2. Listen for Music and Spotify distributed notifications
         DistributedNotificationCenter.default().addObserver(
             self,
             selector: #selector(mediaNotificationReceived),
@@ -95,18 +172,14 @@ public final class MediaRemoteObserver: NSObject {
             guard let self = self else { return }
             
             // Send MediaRemote pause command (kMRPause = 1)
-            if let handle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
-               let sym = dlsym(handle, "MRMediaRemoteSendCommand") {
-                let sendCmd = unsafeBitCast(sym, to: MRSendCommandFunc.self)
-                _ = sendCmd(1, NSDictionary())
-            }
+            _ = self.mrSendCommand?(1, NSDictionary())
             
-            // Only script running apps directly, never invoke System Events
+            // Script running players directly if needed
             if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty {
-                _ = self.runAppleScript(source: "tell application \"Music\" to pause")
+                _ = self.executeScript(source: "tell application \"Music\" to pause")
             }
             if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty {
-                _ = self.runAppleScript(source: "tell application \"Spotify\" to pause")
+                _ = self.executeScript(source: "tell application \"Spotify\" to pause")
             }
         }
     }
@@ -126,82 +199,87 @@ public final class MediaRemoteObserver: NSObject {
     }
     
     private func queryMediaInfo() -> (state: PlaybackState, app: String?, track: String?) {
-        // 1. Check MediaRemote (works across Music, Spotify, Chrome, Safari, Podcasts, VLC, etc.)
-        if let bundle = Bundle(path: "/System/Library/PrivateFrameworks/MediaRemote.framework"),
-           bundle.load(),
-           let requestClass = NSClassFromString("MRNowPlayingRequest") as? NSObject.Type {
+        // 1. Check MediaRemote via private C APIs
+        var mrIsPlaying: Bool? = nil
+        var mrDict: [String: Any]? = nil
+        
+        if let getIsPlaying = mrGetIsPlaying {
+            let sem = DispatchSemaphore(value: 0)
+            getIsPlaying(queryQueue) { isPlaying in
+                mrIsPlaying = isPlaying
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 0.15)
+        }
+        
+        if let getInfo = mrGetInfo {
+            let sem = DispatchSemaphore(value: 0)
+            getInfo(queryQueue) { dict in
+                if let d = dict as? [String: Any] {
+                    mrDict = d
+                }
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 0.15)
+        }
+        
+        if let info = mrDict {
+            let title = (info["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let album = (info["kMRMediaRemoteNowPlayingInfoAlbum"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let artist = (info["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0.0
             
-            var appName: String?
-            if let playerPath = requestClass.perform(NSSelectorFromString("localNowPlayingPlayerPath"))?.takeUnretainedValue() as? NSObject,
-               let client = playerPath.perform(NSSelectorFromString("client"))?.takeUnretainedValue() as? NSObject {
-                if let displayName = client.perform(NSSelectorFromString("displayName"))?.takeUnretainedValue() as? String, !displayName.isEmpty {
-                    appName = displayName
-                } else if let bundleId = client.perform(NSSelectorFromString("bundleIdentifier"))?.takeUnretainedValue() as? String, !bundleId.isEmpty {
-                    appName = bundleId
+            var parts: [String] = []
+            if let t = title, !t.isEmpty { parts.append(t) }
+            if let a = album, !a.isEmpty { parts.append(a) }
+            if let ar = artist, !ar.isEmpty { parts.append(ar) }
+            let track = parts.isEmpty ? nil : parts.joined(separator: " - ")
+            
+            let isPlaying = (mrIsPlaying == true) || (rate > 0)
+            if isPlaying {
+                return (.playing, "Media", track)
+            } else if track != nil || (mrIsPlaying == false && rate == 0) {
+                if track != nil {
+                    return (.paused, "Media", track)
                 }
             }
-            
-            if let item = requestClass.perform(NSSelectorFromString("localNowPlayingItem"))?.takeUnretainedValue() as? NSObject,
-               let infoDict = item.perform(NSSelectorFromString("nowPlayingInfo"))?.takeUnretainedValue() as? [String: Any] {
-                
-                let title = (infoDict["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let album = (infoDict["kMRMediaRemoteNowPlayingInfoAlbum"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let artist = (infoDict["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let playbackRate = (infoDict["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0.0
-                
-                var parts: [String] = []
-                if let t = title, !t.isEmpty { parts.append(t) }
-                if let a = album, !a.isEmpty { parts.append(a) }
-                if let ar = artist, !ar.isEmpty { parts.append(ar) }
-                let track = parts.joined(separator: " - ")
-                let resolvedApp = appName ?? "Media"
-                
-                if playbackRate > 0 {
-                    return (.playing, resolvedApp, track.isEmpty ? nil : track)
-                } else if !parts.isEmpty {
-                    return (.paused, resolvedApp, track.isEmpty ? nil : track)
-                }
-            }
+        } else if mrIsPlaying == true {
+            return (.playing, "Media", nil)
         }
         
         // 2. Direct fallback for Music app — ONLY if running (zero System Events overhead)
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty {
-            let scriptText = """
-            tell application "Music"
-                if player state is playing then
-                    return "Playing|" & (name of current track) & " - " & (artist of current track)
-                else if player state is paused then
-                    return "Paused|" & (name of current track) & " - " & (artist of current track)
-                end if
-            end tell
-            """
-            if let res = runAppleScript(source: scriptText), !res.isEmpty {
-                let parts = res.components(separatedBy: "|")
-                if parts.count >= 2 {
-                    let state: PlaybackState = parts[0] == "Playing" ? .playing : .paused
-                    return (state, "Music", parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+            if let script = musicScript {
+                var error: NSDictionary?
+                let res = script.executeAndReturnError(&error).stringValue ?? ""
+                if !res.isEmpty {
+                    let parts = res.components(separatedBy: "|")
+                    if parts.count >= 2 {
+                        let state: PlaybackState = parts[0] == "Playing" ? .playing : .paused
+                        return (state, "Music", parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
                 }
             }
         }
         
         // 3. Direct fallback for Spotify app — ONLY if running (zero System Events overhead)
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty {
-            let scriptText = """
-            tell application "Spotify"
-                if player state is playing then
-                    return "Playing|" & (name of current track) & " - " & (artist of current track)
-                else if player state is paused then
-                    return "Paused|" & (name of current track) & " - " & (artist of current track)
-                end if
-            end tell
-            """
-            if let res = runAppleScript(source: scriptText), !res.isEmpty {
-                let parts = res.components(separatedBy: "|")
-                if parts.count >= 2 {
-                    let state: PlaybackState = parts[0] == "Playing" ? .playing : .paused
-                    return (state, "Spotify", parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+            if let script = spotifyScript {
+                var error: NSDictionary?
+                let res = script.executeAndReturnError(&error).stringValue ?? ""
+                if !res.isEmpty {
+                    let parts = res.components(separatedBy: "|")
+                    if parts.count >= 2 {
+                        let state: PlaybackState = parts[0] == "Playing" ? .playing : .paused
+                        return (state, "Spotify", parts[1].trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
                 }
             }
+        }
+        
+        // If MediaRemote reported explicitly paused with no track info
+        if mrIsPlaying == false {
+            return (.paused, "Media", nil)
         }
         
         return (.idle, nil, nil)
@@ -215,11 +293,12 @@ public final class MediaRemoteObserver: NSObject {
         currentState = newState
         currentApp = app
         currentTrack = track
+        lastStateChangeDate = Date()
         
         delegate?.playbackStateDidChange(state: newState, appBundleId: app, title: track)
     }
     
-    private func runAppleScript(source: String) -> String? {
+    private func executeScript(source: String) -> String? {
         if let script = NSAppleScript(source: source) {
             var error: NSDictionary?
             let result = script.executeAndReturnError(&error)
@@ -227,4 +306,9 @@ public final class MediaRemoteObserver: NSObject {
         }
         return nil
     }
+    
+    deinit {
+        stop()
+    }
 }
+
