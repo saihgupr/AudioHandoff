@@ -288,6 +288,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 // Pause any local media on Mac
                 MediaRemoteObserver.shared.sendPauseCommand()
                 
+                let requesterId = message.sender.id
+                let requesterName = message.sender.name
+                
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
                     self.logEvent("🎧 Disconnected \(activeDev.name) (success: \(success))", notify: false)
@@ -297,7 +300,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                             type: "RELEASE_AUDIO",
                             targetHeadphone: activeDev.name,
                             targetAddress: activeDev.address,
-                            payload: HandoffPayload(playback_state: "paused", app_id: nil, priority: nil, success: success, latency_ms: nil)
+                            payload: HandoffPayload(
+                                playback_state: "paused",
+                                app_id: nil,
+                                priority: nil,
+                                success: success,
+                                latency_ms: nil,
+                                recipient_id: requesterId,
+                                recipient_name: requesterName
+                            )
                         )
                     }
                     sendRelease()
@@ -317,6 +328,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         case "RELEASE_AUDIO":
             if activePeerHolder?.peerName == message.sender.name {
                 activePeerHolder = nil
+            }
+            
+            // If release is addressed to a specific recipient, ignore if it is not for this Mac
+            let myId = MeshNetworkManager.shared.localDeviceId
+            let myName = MeshNetworkManager.shared.localDeviceName
+            if let targetRecipient = message.payload?.recipient_id, !targetRecipient.isEmpty {
+                let matchesId = (targetRecipient == myId)
+                let matchesName = (message.payload?.recipient_name?.lowercased() == myName.lowercased())
+                if !matchesId && !matchesName {
+                    AHLogMac("[Coordinator] Recv RELEASE_AUDIO for '\(message.payload?.recipient_name ?? targetRecipient)' (not me: '\(myName)'). Ignoring.")
+                    onStateChanged?(statusDescription)
+                    return
+                }
             }
             
             guard currentMediaDescription.starts(with: "Playing") else {

@@ -33,6 +33,26 @@ public struct HandoffPayload: Codable {
     public let priority: Int?
     public let success: Bool?
     public let latency_ms: Double?
+    public let recipient_id: String?
+    public let recipient_name: String?
+    
+    public init(
+        playback_state: String? = nil,
+        app_id: String? = nil,
+        priority: Int? = nil,
+        success: Bool? = nil,
+        latency_ms: Double? = nil,
+        recipient_id: String? = nil,
+        recipient_name: String? = nil
+    ) {
+        self.playback_state = playback_state
+        self.app_id = app_id
+        self.priority = priority
+        self.success = success
+        self.latency_ms = latency_ms
+        self.recipient_id = recipient_id
+        self.recipient_name = recipient_name
+    }
 }
 
 public struct HandoffMessage: Codable {

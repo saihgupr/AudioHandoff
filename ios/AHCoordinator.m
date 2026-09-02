@@ -12,6 +12,21 @@ static void AHLog(NSString *format, ...) {
     va_end(args);
     
     NSLog(@"[AudioHandoff] %@", msg);
+
+    NSDateFormatter *df = [[NSDateFormatter alloc] init];
+    [df setDateFormat:@"yyyy-MM-dd'T'HH:mm:ss'Z'"];
+    NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [df stringFromDate:[NSDate date]], msg];
+    NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    if (data) {
+        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff_ios.log"];
+        if (handle) {
+            [handle seekToEndOfFile];
+            [handle writeData:data];
+            [handle closeFile];
+        } else {
+            [data writeToFile:@"/tmp/audiohandoff_ios.log" atomically:NO];
+        }
+    }
 }
 
 @interface AHBannerHUD : NSObject
@@ -392,7 +407,7 @@ static NSTimeInterval sLastHUDTime = 0;
 }
 
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
-    if (isPlaying == _isCurrentlyPlaying) return;
+    BOOL stateChanged = (isPlaying != _isCurrentlyPlaying);
     _isCurrentlyPlaying = isPlaying;
     if (!_enabled || _managedHeadphones.count == 0) return;
 
@@ -400,10 +415,15 @@ static NSTimeInterval sLastHUDTime = 0;
 
     if (isPlaying) {
         NSString *appName = app.length > 0 ? app : @"Media";
-        AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
+        if (stateChanged) {
+            AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
+        }
         
-        if (!connectedDev && !_isConnecting) {
-            AHLog(@"Broadcasting REQUEST_AUDIO to peers");
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        static NSTimeInterval sLastRequestTime = 0;
+        if (!connectedDev && !_isConnecting && (now - sLastRequestTime > 2.5 || stateChanged)) {
+            sLastRequestTime = now;
+            AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@", _managedHeadphones.firstObject);
             [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
                                           targetHeadphone:_managedHeadphones.firstObject ?: @""
                                             targetAddress:@""
@@ -413,7 +433,7 @@ static NSTimeInterval sLastHUDTime = 0;
                                                       @"priority": @(10)
                                                   }];
         }
-    } else {
+    } else if (stateChanged) {
         AHLog(@"iOS Playback Paused/Stopped");
     }
 }
@@ -512,8 +532,11 @@ static NSTimeInterval sLastHUDTime = 0;
 
             NSString *devName = activeDev.name;
             NSString *devAddr = activeDev.address;
+            NSString *requesterId = sender[@"id"] ?: @"";
+            NSString *requesterName = senderName ?: @"";
+            
             [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
-                AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO", devName, disconn ? @"SUCCESS" : @"FAILED");
+                AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO to '%@'", devName, disconn ? @"SUCCESS" : @"FAILED", requesterName);
 
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_AUDIO"
@@ -521,7 +544,9 @@ static NSTimeInterval sLastHUDTime = 0;
                                                     targetAddress:devAddr
                                                           payload:@{
                                                               @"playback_state": @"paused",
-                                                              @"success": @(disconn)
+                                                              @"success": @(disconn),
+                                                              @"recipient_id": requesterId,
+                                                              @"recipient_name": requesterName
                                                           }];
                 });
             }];
@@ -531,6 +556,22 @@ static NSTimeInterval sLastHUDTime = 0;
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
         AHLog(@"Remote node '%@' is actively playing audio.", senderName);
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
+        NSString *recipientId = message[@"payload"][@"recipient_id"];
+        NSString *recipientName = message[@"payload"][@"recipient_name"];
+        NSString *myId = [AHMeshManager sharedInstance].deviceId;
+        NSString *myName = [AHMeshManager sharedInstance].deviceName;
+        
+        // If release was intended for a specific node, only that node must connect!
+        if (recipientId.length > 0) {
+            BOOL matchesId = [recipientId isEqualToString:myId];
+            BOOL matchesName = recipientName.length > 0 && [[recipientName lowercaseString] isEqualToString:[myName lowercaseString]];
+            if (!matchesId && !matchesName) {
+                AHLog(@"[Mesh] RELEASE_AUDIO was for '%@' (not me: '%@') — ignoring so recipient can connect.",
+                      recipientName ?: recipientId, myName);
+                return;
+            }
+        }
+
         if (!_isCurrentlyPlaying) {
             AHLog(@"Remote node '%@' released audio, but iOS is not playing media. Ignoring.", senderName);
             return;
