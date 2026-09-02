@@ -398,13 +398,7 @@ public struct MenubarPopdownView: View {
     }
     
     private func cleanEventString(_ raw: String) -> String {
-        return raw.replacingOccurrences(of: "🎧 ", with: "")
-            .replacingOccurrences(of: "📡 ", with: "")
-            .replacingOccurrences(of: "🎵 ", with: "")
-            .replacingOccurrences(of: "⏸️ ", with: "")
-            .replacingOccurrences(of: "⏹️ ", with: "")
-            .replacingOccurrences(of: "❌ ", with: "")
-            .replacingOccurrences(of: "⚠️ ", with: "")
+        raw
     }
     
     // MARK: - Footer Section (Icon-only, no 'Quit' text)
