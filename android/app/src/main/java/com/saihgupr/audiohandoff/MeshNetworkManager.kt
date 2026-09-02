@@ -71,9 +71,12 @@ class MeshNetworkManager private constructor(private val context: Context) {
     }
 
     val localDeviceName: String by lazy {
-        val model = Build.MODEL ?: "Android"
-        val label = if (isTvDevice) "Android TV" else "Android"
-        "$label ($model)"
+        if (isTvDevice) {
+            "Android TV"
+        } else {
+            val model = Build.MODEL ?: "Android"
+            "Android ($model)"
+        }
     }
 
     private var socket: DatagramSocket? = null
