@@ -14,7 +14,6 @@ mkdir -p "$APP_DIR/Contents/Resources"
 echo "📦 Assembling AudioHandoff.app bundle..."
 cp "$DIR/.build/release/AudioHandoffMac" "$APP_DIR/Contents/MacOS/AudioHandoffMac"
 chmod +x "$APP_DIR/Contents/MacOS/AudioHandoffMac"
-cp "$DIR/Sources/getMediaInfo.scpt" "$APP_DIR/Contents/Resources/getMediaInfo.scpt"
 if [ -f "$DIR/Resources/AppIcon.icns" ]; then
     cp "$DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi

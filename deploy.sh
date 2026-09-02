@@ -3,6 +3,12 @@ set -e
 
 TARGET_DEVICE="${1:-iphone}"
 
+if [ "$TARGET_DEVICE" = "mac" ] || [ "$TARGET_DEVICE" = "macos" ]; then
+    echo "🏗️ Building and deploying AudioHandoff macOS companion..."
+    ./macos/build_app.sh
+    exit 0
+fi
+
 if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
     ATV_HOST="${ATV_HOST:-192.168.1.105:5555}"
     echo "🏗️ Building AudioHandoff Android TV APK..."
