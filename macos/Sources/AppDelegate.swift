@@ -25,9 +25,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         setupPopover()
         setupStatusItem()
         
-        HandoffCoordinator.shared.onStateChanged = { _ in
+        HandoffCoordinator.shared.onStateChanged = { [weak self] status in
             DispatchQueue.main.async {
                 MenubarViewModel.shared.refresh()
+                self?.statusItem?.button?.toolTip = "AudioHandoff: \(status)"
             }
         }
         

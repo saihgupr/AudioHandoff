@@ -99,7 +99,13 @@ public struct MenubarPopdownView: View {
                     }
                 }
                 
-                if viewModel.playbackState == .idle {
+                if let holder = viewModel.activePeerHolder, viewModel.playbackState != .playing {
+                    let appStr = (holder.app != nil && !holder.app!.isEmpty) ? " • \(holder.app!)" : ""
+                    Text("\(holder.deviceName)\(appStr)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                } else if viewModel.playbackState == .idle {
                     Text("No active media playing")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
@@ -130,56 +136,77 @@ public struct MenubarPopdownView: View {
     
     @ViewBuilder
     private var mediaStateIcon: some View {
-        switch viewModel.playbackState {
-        case .playing:
-            Image(systemName: "waveform")
-                .foregroundStyle(Color.green)
+        if let holder = viewModel.activePeerHolder, viewModel.playbackState != .playing {
+            let icon = holder.peerName.lowercased().contains("ipad") ? "ipad" : (holder.peerName.lowercased().contains("tv") ? "tv" : "iphone")
+            Image(systemName: icon)
+                .foregroundStyle(Color.blue)
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 18)
-        case .paused:
-            Image(systemName: "pause.fill")
-                .foregroundStyle(Color.orange)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 18)
-        case .stopped, .idle:
-            Image(systemName: "speaker.slash")
-                .foregroundStyle(Color.secondary.opacity(0.7))
-                .font(.system(size: 12, weight: .regular))
-                .frame(width: 18)
+        } else {
+            switch viewModel.playbackState {
+            case .playing:
+                Image(systemName: "waveform")
+                    .foregroundStyle(Color.green)
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 18)
+            case .paused:
+                Image(systemName: "pause.fill")
+                    .foregroundStyle(Color.orange)
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 18)
+            case .stopped, .idle:
+                Image(systemName: "speaker.slash")
+                    .foregroundStyle(Color.secondary.opacity(0.7))
+                    .font(.system(size: 12, weight: .regular))
+                    .frame(width: 18)
+            }
         }
     }
     
     @ViewBuilder
     private var mediaStatusBadge: some View {
-        switch viewModel.playbackState {
-        case .playing:
-            Text("PLAYING")
+        if let holder = viewModel.activePeerHolder, viewModel.playbackState != .playing {
+            Text(holder.peerName.uppercased())
                 .font(.system(size: 9, weight: .bold))
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1.5)
-                .background(Color.green.opacity(0.18))
-                .foregroundStyle(Color.green)
+                .background(Color.blue.opacity(0.18))
+                .foregroundStyle(Color.blue)
                 .clipShape(Capsule())
-        case .paused:
-            Text("PAUSED")
-                .font(.system(size: 9, weight: .bold))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1.5)
-                .background(Color.orange.opacity(0.18))
-                .foregroundStyle(Color.orange)
-                .clipShape(Capsule())
-        case .stopped, .idle:
-            Text("IDLE")
-                .font(.system(size: 9, weight: .bold))
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1.5)
-                .background(Color.primary.opacity(0.07))
-                .foregroundStyle(Color.secondary)
-                .clipShape(Capsule())
+        } else {
+            switch viewModel.playbackState {
+            case .playing:
+                Text("PLAYING")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Color.green.opacity(0.18))
+                    .foregroundStyle(Color.green)
+                    .clipShape(Capsule())
+            case .paused:
+                Text("PAUSED")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Color.orange.opacity(0.18))
+                    .foregroundStyle(Color.orange)
+                    .clipShape(Capsule())
+            case .stopped, .idle:
+                Text("IDLE")
+                    .font(.system(size: 9, weight: .bold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Color.primary.opacity(0.07))
+                    .foregroundStyle(Color.secondary)
+                    .clipShape(Capsule())
+            }
         }
     }
     
     private var mediaCardBackgroundColor: Color {
+        if viewModel.activePeerHolder != nil && viewModel.playbackState != .playing {
+            return Color.blue.opacity(0.08)
+        }
         switch viewModel.playbackState {
         case .playing:
             return Color.green.opacity(0.08)
@@ -191,6 +218,9 @@ public struct MenubarPopdownView: View {
     }
     
     private var mediaCardBorderColor: Color {
+        if viewModel.activePeerHolder != nil && viewModel.playbackState != .playing {
+            return Color.blue.opacity(0.25)
+        }
         switch viewModel.playbackState {
         case .playing:
             return Color.green.opacity(0.25)
@@ -418,9 +448,21 @@ private struct DeviceRowView: View {
                     .font(.subheadline)
                     .lineLimit(1)
                 
-                Text(dev.isConnected ? "Connected" : (dev.isManaged ? "Auto-switch enabled" : "Paired"))
+                let statusText: String = {
+                    if dev.isConnected {
+                        return "Connected to Mac"
+                    } else if let peer = dev.connectedPeerName {
+                        return "Connected to \(peer)"
+                    } else if dev.isManaged {
+                        return "Auto-switch enabled"
+                    } else {
+                        return "Paired"
+                    }
+                }()
+                
+                Text(statusText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(dev.connectedPeerName != nil ? Color.blue : .secondary)
                     .lineLimit(1)
             }
             
@@ -455,7 +497,7 @@ private struct DeviceRowView: View {
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 8)
-        .background(dev.isConnected ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.04))
+        .background(dev.isConnected ? Color.accentColor.opacity(0.08) : (dev.connectedPeerName != nil ? Color.blue.opacity(0.08) : Color.primary.opacity(0.04)))
         .cornerRadius(6)
     }
     
@@ -468,6 +510,11 @@ private struct DeviceRowView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.system(size: 14))
+            } else if let peer = dev.connectedPeerName {
+                let icon = peer.lowercased().contains("ipad") ? "ipad" : (peer.lowercased().contains("tv") ? "tv" : "iphone")
+                Image(systemName: icon)
+                    .foregroundStyle(Color.blue)
+                    .font(.system(size: 13, weight: .semibold))
             } else if dev.isManaged {
                 Image(systemName: "headphones")
                     .foregroundStyle(Color.accentColor)

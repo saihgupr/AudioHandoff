@@ -9,6 +9,7 @@ public struct DeviceRowModel: Identifiable, Equatable {
     public let address: String
     public let isConnected: Bool
     public let isManaged: Bool
+    public let connectedPeerName: String?
     
     public var iconName: String {
         let lower = name.lowercased()
@@ -33,6 +34,7 @@ public final class MenubarViewModel: ObservableObject {
     @Published public var showNotifications: Bool = true
     @Published public var isLaunchAtLogin: Bool = false
     @Published public var statusSummary: String = "Initializing..."
+    @Published public var activePeerHolder: HandoffCoordinator.PeerHolderInfo? = nil
     @Published public var currentMedia: String = "Idle"
     @Published public var isPlaying: Bool = false
     @Published public var playbackState: PlaybackState = .idle
@@ -61,6 +63,7 @@ public final class MenubarViewModel: ObservableObject {
         self.showNotifications = coord.showNotifications
         self.isLaunchAtLogin = checkLaunchAtLoginEnabled()
         self.statusSummary = coord.statusDescription
+        self.activePeerHolder = coord.activePeerHolder
         self.currentMedia = coord.currentMediaDescription
         self.isPlaying = (observer.currentState == .playing)
         self.playbackState = observer.currentState
@@ -73,11 +76,24 @@ public final class MenubarViewModel: ObservableObject {
         let paired = BluetoothController.shared.pairedDevices()
         self.devices = paired.map { dev in
             let isManaged = coord.isHeadphoneManaged(address: dev.address, name: dev.name)
+            
+            let peerName: String? = {
+                guard let holder = coord.activePeerHolder else { return nil }
+                let hDev = holder.deviceName.lowercased()
+                let dName = dev.name.lowercased()
+                let dAddr = dev.address.lowercased()
+                if hDev.contains(dName) || dName.contains(hDev) || hDev == dAddr {
+                    return holder.peerName
+                }
+                return nil
+            }()
+            
             return DeviceRowModel(
                 name: dev.name,
                 address: dev.address,
                 isConnected: dev.isConnected,
-                isManaged: isManaged
+                isManaged: isManaged,
+                connectedPeerName: peerName
             )
         }
     }

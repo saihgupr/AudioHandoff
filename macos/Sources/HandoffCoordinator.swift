@@ -28,6 +28,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
     }
     
+    public struct PeerHolderInfo: Equatable {
+        public let peerName: String
+        public let deviceName: String
+        public let isPlaying: Bool
+        public let app: String?
+        public let timestamp: Date
+    }
+    
+    public private(set) var activePeerHolder: PeerHolderInfo? = nil
     public private(set) var recentEvents: [String] = []
     public private(set) var currentMediaDescription: String = "Idle"
     public private(set) var lastMeshEventDescription: String = "Idle (Port \(MeshNetworkManager.port))"
@@ -41,6 +50,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
         if let conn = BluetoothController.shared.isAnyConnected(targets: managedHeadphones) {
             return "Connected to \(conn.name)"
+        }
+        if let holder = activePeerHolder {
+            let action = holder.isPlaying ? "Playing on" : "Connected to"
+            return "\(action) \(holder.peerName)"
         }
         return "Idle (Managed: \(managedHeadphones.count) devices)"
     }
@@ -144,6 +157,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         UNUserNotificationCenter.current().add(request) { error in
             if let error = error {
                 AHLogMac("[Coordinator] Notification delivery error: \(error.localizedDescription)")
+                // Fallback to desktop notification via osascript
+                let cleanBody = body.replacingOccurrences(of: "\"", with: "\\\"")
+                let cleanTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+                let script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\""
+                let proc = Process()
+                proc.launchPath = "/usr/bin/osascript"
+                proc.arguments = ["-e", script]
+                try? proc.run()
             }
         }
     }
@@ -225,7 +246,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         switch message.type {
         case "REQUEST_AUDIO":
-            let requestedTarget = message.target_bt?.address ?? message.target_bt?.name ?? ""
+            let targetAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let targetName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let requestedTarget = !targetName.isEmpty ? targetName : targetAddr
+            
             let targetsToCheck: [String]
             if !requestedTarget.isEmpty {
                 targetsToCheck = [requestedTarget]
@@ -242,6 +266,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
             AHLogMac("[Coordinator] Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'")
+            
+            activePeerHolder = PeerHolderInfo(
+                peerName: message.sender.name,
+                deviceName: requestedTarget.isEmpty ? (managedHeadphones.first ?? "Headphones") : requestedTarget,
+                isPlaying: true,
+                app: message.payload?.app_id,
+                timestamp: Date()
+            )
             
             if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
                 let now = Date().timeIntervalSince1970
@@ -274,6 +306,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     }
                     self.onStateChanged?(self.statusDescription)
                 }
+            } else {
+                onStateChanged?(statusDescription)
             }
             
         case "AUDIO_IN_USE":
@@ -281,12 +315,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
             
         case "RELEASE_AUDIO":
+            if activePeerHolder?.peerName == message.sender.name {
+                activePeerHolder = nil
+            }
+            
             guard currentMediaDescription.starts(with: "Playing") else {
                 AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac is not playing media. Ignoring.")
+                onStateChanged?(statusDescription)
                 return
             }
             
-            let reqTarget = message.target_bt?.name ?? message.target_bt?.address ?? ""
+            let reqTargetAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let reqTargetName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let reqTarget = !reqTargetName.isEmpty ? reqTargetName : reqTargetAddr
             var targetsToConnect = managedHeadphones
             if !reqTarget.isEmpty && !targetsToConnect.contains(reqTarget) {
                 targetsToConnect.insert(reqTarget, at: 0)
@@ -311,10 +352,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "CLAIM_AUDIO":
-            if let bt = message.target_bt?.address ?? message.target_bt?.name {
-                peerHolders[message.sender.id] = [bt]
-                logEvent("📡 Recv CLAIM_AUDIO: \(message.sender.name) holds \(bt)", notify: false)
-            }
+            let btAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let btName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let bt = !btName.isEmpty ? btName : (!btAddr.isEmpty ? btAddr : (managedHeadphones.first ?? "Headphones"))
+            
+            peerHolders[message.sender.id] = [bt]
+            activePeerHolder = PeerHolderInfo(
+                peerName: message.sender.name,
+                deviceName: bt,
+                isPlaying: message.payload?.playback_state == "playing",
+                app: message.payload?.app_id,
+                timestamp: Date()
+            )
+            logEvent("📡 Recv CLAIM_AUDIO: \(message.sender.name) holds \(bt)", notify: false)
             onStateChanged?(statusDescription)
             
         default:
@@ -327,6 +377,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         if let already = BluetoothController.shared.isAnyConnected(targets: targets) {
             logEvent("Already connected to \(already.name)", notify: false)
+            activePeerHolder = nil
             onStateChanged?(statusDescription)
             return
         }
@@ -347,6 +398,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             self.isConnecting = false
             
             if success {
+                self.activePeerHolder = nil
                 self.logEvent("🎧 Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
