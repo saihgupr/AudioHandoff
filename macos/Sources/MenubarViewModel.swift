@@ -53,7 +53,9 @@ public final class MenubarViewModel: ObservableObject {
     }()
     
     private init() {
-        refresh()
+        DispatchQueue.main.async { [weak self] in
+            self?.refresh()
+        }
     }
     
     public func refresh() {

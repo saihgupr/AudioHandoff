@@ -77,6 +77,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     }
     
     private var lastPlaybackStartTime: TimeInterval = 0
+    private var lastPlaybackState: PlaybackState = .idle
+    private var lastAudioRequestTime: [String: TimeInterval] = [:]
     private var isConnecting = false
     private var lastYieldDevice: String = ""
     private var lastYieldTime: TimeInterval = 0
@@ -292,17 +294,25 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public func playbackStateDidChange(state: PlaybackState, appBundleId: String?, title: String?) {
         let app = appBundleId ?? "Media App"
         let trackStr = (title != nil && !title!.isEmpty) ? " (\(title!))" : ""
+        let previousState = lastPlaybackState
+        lastPlaybackState = state
         
         switch state {
         case .playing:
             currentMediaDescription = "Playing: \(app)\(trackStr)"
-            logEvent(tag: "PLAY", sender: "Media", message: "Playback Started: \(app)\(trackStr)", notify: false)
+            if previousState != .playing {
+                logEvent(tag: "PLAY", sender: "Media", message: "Playback Started: \(app)\(trackStr)", notify: false)
+            }
         case .paused:
             currentMediaDescription = "Paused: \(app)\(trackStr)"
-            logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
+            if previousState == .playing {
+                logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
+            }
         case .stopped, .idle:
             currentMediaDescription = "Idle"
-            logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
+            if previousState == .playing {
+                logEvent(tag: "PAUSE", sender: "Media", message: "Playback Paused/Stopped: \(app)", notify: false)
+            }
         }
         
         var targets = managedHeadphones
@@ -319,7 +329,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         let currentlyConnected = BluetoothController.shared.isAnyConnected(targets: targets)
         
-        if state == .playing {
+        // Only trigger audio request when transitioning into .playing state
+        if state == .playing && previousState != .playing {
             lastPlaybackStartTime = Date().timeIntervalSince1970
             
             if currentlyConnected == nil {
@@ -330,13 +341,21 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedTarget = resolveDeviceName(target: targetName)
                 
-                logEvent(tag: "REQUEST", sender: "Local", message: "Requesting audio for \(resolvedTarget)", notify: false)
-                MeshNetworkManager.shared.broadcast(
-                    type: "REQUEST_AUDIO",
-                    targetHeadphone: targetName,
-                    targetAddress: targetAddr,
-                    payload: HandoffPayload(playback_state: "playing", app_id: appBundleId, priority: 10, success: nil, latency_ms: nil)
-                )
+                // Cooldown: do not spam REQUEST_AUDIO if we already sent a request for this target within 20 seconds
+                let now = Date().timeIntervalSince1970
+                let lastReq = lastAudioRequestTime[targetName] ?? 0
+                if (now - lastReq) >= 20.0 {
+                    lastAudioRequestTime[targetName] = now
+                    logEvent(tag: "REQUEST", sender: "Local", message: "Requesting audio for \(resolvedTarget)", notify: false)
+                    MeshNetworkManager.shared.broadcast(
+                        type: "REQUEST_AUDIO",
+                        targetHeadphone: targetName,
+                        targetAddress: targetAddr,
+                        payload: HandoffPayload(playback_state: "playing", app_id: appBundleId, priority: 10, success: nil, latency_ms: nil)
+                    )
+                } else {
+                    AHLogMac("[Coordinator] Suppressed duplicate REQUEST_AUDIO for \(targetName) (last requested \(Int(now - lastReq))s ago)")
+                }
             }
         }
         

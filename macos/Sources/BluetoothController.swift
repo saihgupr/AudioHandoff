@@ -23,9 +23,30 @@ public final class BluetoothController: NSObject {
         super.init()
     }
     
+    /// Safely fetches paired IOBluetoothDevices without deadlocking on the main queue during coordinator initialization
+    private func safePairedIOBluetoothDevices() -> [IOBluetoothDevice] {
+        if Thread.isMainThread {
+            var fetched: [IOBluetoothDevice]?
+            let sem = DispatchSemaphore(value: 0)
+            DispatchQueue.global(qos: .userInitiated).async {
+                fetched = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]
+                sem.signal()
+            }
+            let deadline = Date().addingTimeInterval(2.0)
+            while sem.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+                if Date() > deadline { break }
+            }
+            return fetched ?? []
+        } else {
+            return (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+        }
+    }
+    
     /// Returns all paired Bluetooth devices, filtering to audio output devices and deduplicating
     public func pairedDevices(audioOnly: Bool = true) -> [BTDeviceInfo] {
-        guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else {
+        let list = safePairedIOBluetoothDevices()
+        guard !list.isEmpty else {
             return []
         }
         
@@ -176,7 +197,8 @@ public final class BluetoothController: NSObject {
     
     /// Finds a paired device by address or friendly name
     public func findDevice(target: String) -> IOBluetoothDevice? {
-        guard let list = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] else { return nil }
+        let list = safePairedIOBluetoothDevices()
+        guard !list.isEmpty else { return nil }
         
         let targetTrimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
         let targetLower = targetTrimmed.lowercased()

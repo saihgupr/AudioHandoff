@@ -27,15 +27,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         setupPopover()
         setupStatusItem()
         
-        HandoffCoordinator.shared.onStateChanged = { [weak self] status in
-            DispatchQueue.main.async {
-                MenubarViewModel.shared.refresh()
-                self?.statusItem?.button?.toolTip = "AudioHandoff: \(status)"
+        DispatchQueue.main.async { [weak self] in
+            HandoffCoordinator.shared.onStateChanged = { [weak self] status in
+                DispatchQueue.main.async {
+                    MenubarViewModel.shared.refresh()
+                    self?.statusItem?.button?.toolTip = "AudioHandoff: \(status)"
+                }
             }
+            
+            HandoffCoordinator.shared.start()
+            MenubarViewModel.shared.refresh()
         }
-        
-        HandoffCoordinator.shared.start()
-        MenubarViewModel.shared.refresh()
     }
     
     private func setupPopover() {

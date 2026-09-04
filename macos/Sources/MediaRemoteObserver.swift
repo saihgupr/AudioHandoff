@@ -45,8 +45,6 @@ public final class MediaRemoteObserver: NSObject {
     private let selLocalNowPlayingItem = NSSelectorFromString("localNowPlayingItem")
     private let selNowPlayingInfo      = NSSelectorFromString("nowPlayingInfo")
     
-    // Whether in-process MRNowPlayingRequest is TCC-blocked (learned at runtime)
-    private var mrRequestTCCBlocked = false
     
     // Pre-compiled NSAppleScript for Music/Spotify (in-process, no subprocess)
     private var musicScript: NSAppleScript?
@@ -208,25 +206,21 @@ public final class MediaRemoteObserver: NSObject {
     
     private func queryMediaInfo() -> (state: PlaybackState, app: String?, track: String?) {
         // Step 1: In-process MRNowPlayingRequest ObjC reflection (fastest, no subprocess)
-        //         TCC note: may return nil item inside app bundle (detected at runtime).
-        if !mrRequestTCCBlocked {
-            if let result = queryMRNowPlayingRequest() {
-                return result
-            }
+        if let result = queryMRNowPlayingRequest() {
+            return result
         }
         
-        // Step 2: getMediaInfoFromMediaRemote() equivalent via osascript subprocess
-        //         Used when step 1 is TCC-blocked. Matches MediaStateMonitorMac exactly.
-        if mrRequestTCCBlocked {
-            if let result = queryViaOsascript() {
-                return result
-            }
-        }
-        
-        // Step 3: App-specific fallbacks via in-process NSAppleScript
+        // Step 2: App-specific fallbacks via in-process NSAppleScript
         //         (getMediaInfoFromApps equivalent — Music, Spotify, Chrome)
         if let result = queryAppFallbacks() {
             return result
+        }
+        
+        // Step 3: osascript fallback only if MRNowPlayingRequest class is unavailable in-process
+        if NSClassFromString("MRNowPlayingRequest") == nil {
+            if let result = queryViaOsascript() {
+                return result
+            }
         }
         
         return (.idle, nil, nil)
@@ -256,27 +250,48 @@ public final class MediaRemoteObserver: NSObject {
         
         // Media item
         guard cls.responds(to: selLocalNowPlayingItem) else { return nil }
-        
-        let itemRetained = cls.perform(selLocalNowPlayingItem)?.takeUnretainedValue()
-        guard let item = itemRetained as? NSObject else {
-            // Nil item means TCC is blocking us — learn and fall through to osascript next time
-            mrRequestTCCBlocked = true
-            AHLogMac("[MediaRemote] localNowPlayingItem nil — TCC blocked, switching to osascript path")
+        guard let itemRetained = cls.perform(selLocalNowPlayingItem)?.takeUnretainedValue(),
+              let item = itemRetained as? NSObject else {
             return nil
         }
         
-        // Reset TCC block flag if we succeeded
-        mrRequestTCCBlocked = false
+        var title = ""
+        var album = ""
+        var artist = ""
+        var rate = 0.0
         
-        guard item.responds(to: selNowPlayingInfo),
-              let infoDict = item.perform(selNowPlayingInfo)?.takeUnretainedValue() as? NSDictionary else {
-            return nil
+        // 1. Check item.metadata (MRContentItemMetadata) — modern macOS (Sonoma, Sequoia, etc.)
+        if let metadata = item.value(forKey: "metadata") as? NSObject {
+            if let t = metadata.value(forKey: "title") as? String {
+                title = t.trimmed
+            }
+            if let a = metadata.value(forKey: "trackArtistName") as? String {
+                artist = a.trimmed
+            }
+            if let alb = metadata.value(forKey: "albumName") as? String {
+                album = alb.trimmed
+            }
+            if let r = metadata.value(forKey: "playbackRate") as? NSNumber {
+                rate = r.doubleValue
+            }
         }
         
-        let title  = (infoDict["kMRMediaRemoteNowPlayingInfoTitle"]  as? String)?.trimmed ?? ""
-        let album  = (infoDict["kMRMediaRemoteNowPlayingInfoAlbum"]  as? String)?.trimmed ?? ""
-        let artist = (infoDict["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?.trimmed ?? ""
-        let rate   = (infoDict["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber)?.doubleValue ?? 0.0
+        // 2. Check item.nowPlayingInfo() dictionary (legacy macOS or supplementary info)
+        if item.responds(to: selNowPlayingInfo),
+           let infoDict = item.perform(selNowPlayingInfo)?.takeUnretainedValue() as? NSDictionary {
+            if title.isEmpty, let t = infoDict["kMRMediaRemoteNowPlayingInfoTitle"] as? String {
+                title = t.trimmed
+            }
+            if album.isEmpty, let a = infoDict["kMRMediaRemoteNowPlayingInfoAlbum"] as? String {
+                album = a.trimmed
+            }
+            if artist.isEmpty, let ar = infoDict["kMRMediaRemoteNowPlayingInfoArtist"] as? String {
+                artist = ar.trimmed
+            }
+            if rate == 0.0, let r = infoDict["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? NSNumber {
+                rate = r.doubleValue
+            }
+        }
         
         let track = [title, album, artist].filter { !$0.isEmpty }.joined(separator: " - ").nonEmpty
         
