@@ -194,7 +194,6 @@ public final class MediaRemoteObserver: NSObject {
             defer { self.isQuerying = false }
             
             let result = self.queryMediaInfo()
-            AHLogMac("[MediaRemote] state=\(result.state) app=\(result.app ?? "nil") track=\(result.track ?? "nil")")
             
             DispatchQueue.main.async {
                 self.updateState(newState: result.state, app: result.app, track: result.track)
