@@ -6,6 +6,8 @@ import UserNotifications
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
+    private var eventMonitor: Any?
+    private var localEventMonitor: Any?
     
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon, make it a true menu bar accessory app
@@ -95,18 +97,72 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         guard let button = statusItem.button else { return }
         
         if popover.isShown {
-            popover.performClose(sender)
+            closePopover(sender)
         } else {
-            MenubarViewModel.shared.refresh()
-            if let hc = popover.contentViewController {
-                let fitting = hc.view.fittingSize
-                if fitting.width > 0 && fitting.height > 0 {
-                    popover.contentSize = fitting
+            showPopover(button)
+        }
+    }
+    
+    private func showPopover(_ button: NSStatusBarButton) {
+        MenubarViewModel.shared.refresh()
+        if let hc = popover.contentViewController {
+            let fitting = hc.view.fittingSize
+            if fitting.width > 0 && fitting.height > 0 {
+                popover.contentSize = fitting
+            }
+        }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        
+        startEventMonitors()
+    }
+    
+    private func closePopover(_ sender: AnyObject?) {
+        popover.performClose(sender)
+        stopEventMonitors()
+    }
+    
+    private func startEventMonitors() {
+        stopEventMonitors()
+        
+        // Monitor global clicks outside of this application's windows
+        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self = self, self.popover.isShown else { return }
+            self.closePopover(nil)
+        }
+        
+        // Monitor local clicks inside this application but outside the popover window/button
+        localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self = self, self.popover.isShown else { return event }
+            
+            if let eventWindow = event.window {
+                // If the click is inside the popover window itself, let it proceed normally
+                if eventWindow == self.popover.contentViewController?.view.window {
+                    return event
+                }
+                // If the click is on the status bar button, togglePopover handles it
+                if eventWindow == self.statusItem.button?.window {
+                    return event
                 }
             }
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            
+            self.closePopover(nil)
+            return event
         }
+    }
+    
+    private func stopEventMonitors() {
+        if let monitor = eventMonitor {
+            NSEvent.removeMonitor(monitor)
+            eventMonitor = nil
+        }
+        if let localMonitor = localEventMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            localEventMonitor = nil
+        }
+    }
+    
+    public func popoverDidClose(_ notification: Notification) {
+        stopEventMonitors()
     }
     
     private func showContextMenu(_ sender: NSStatusBarButton) {
