@@ -1,4 +1,4 @@
-import Foundation
+etsimport Foundation
 import AppKit
 
 public enum PlaybackState: String, Codable {

@@ -105,6 +105,7 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         var isAnyPlaying = false
         var activeApp = ""
         var activeTitle = ""
+        var activeDurationMs = -1L
 
         val minDurationSec = Prefs.getMinPlaybackDurationSec(this)
         val minDurationMs = minDurationSec * 1000L
@@ -133,12 +134,17 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
                     continue
                 }
 
-                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                val rawTitle = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                    ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                    ?: ""
+                val title = rawTitle.trim()
                 Log.d(TAG, "Active playing session: pkg=$pkg title='$title' duration=${duration}ms")
 
                 isAnyPlaying = true
                 activeApp = pkg
                 activeTitle = title
+                activeDurationMs = duration
                 break
             }
         }
@@ -146,13 +152,17 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         if (!isAnyPlaying && controllers.isNotEmpty()) {
             val first = controllers.values.first()
             activeApp = first.packageName
-            activeTitle = first.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+            val firstMeta = first.metadata
+            activeTitle = (firstMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                ?: "").trim()
         }
 
-        Log.d(TAG, "Aggregate state: isPlaying=$isAnyPlaying activeApp='$activeApp' title='$activeTitle'")
+        Log.d(TAG, "Aggregate state: isPlaying=$isAnyPlaying activeApp='$activeApp' title='$activeTitle' duration=${activeDurationMs}ms")
 
         mainHandler.post {
-            HandoffCoordinator.getInstance(this).onPlaybackStateChanged(isAnyPlaying, activeApp, activeTitle)
+            HandoffCoordinator.getInstance(this).onPlaybackStateChanged(isAnyPlaying, activeApp, activeTitle, activeDurationMs)
         }
     }
 

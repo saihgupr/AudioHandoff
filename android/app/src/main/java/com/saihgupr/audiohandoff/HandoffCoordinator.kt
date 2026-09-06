@@ -199,7 +199,22 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         notifyStateChanged()
     }
 
-    fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String) {
+    fun resolveAppName(packageName: String): String {
+        if (packageName.isBlank() || packageName == "AudioStream") return packageName
+        return try {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            pm.getApplicationLabel(appInfo).toString()
+        } catch (e: Exception) {
+            packageName
+        }
+    }
+
+    private val mediaWhitelist = setOf(
+        "com.roku.web.trc"
+    )
+
+    fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String, durationMs: Long = -1L) {
         if (isPlaying == isCurrentlyPlaying) return
         isCurrentlyPlaying = isPlaying
         currentMediaApp = app
@@ -207,7 +222,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val enabled = Prefs.isEnabled(context)
         val targets = getTargetHeadphones()
 
-        val trackInfo = if (title.isNotBlank()) " ($title)" else ""
+        // Clean track / stream label
+        val effectiveTitle = if (title.isNotBlank()) {
+            title
+        } else if (durationMs >= 60_000L || app in mediaWhitelist || app == "AudioStream") {
+            val friendlyName = resolveAppName(app)
+            if (app == "AudioStream") "Audio Stream" else "$friendlyName (Video Stream)"
+        } else {
+            ""
+        }
+
+        val trackInfo = if (effectiveTitle.isNotBlank()) " ($effectiveTitle)" else ""
         if (isPlaying) {
             logEvent("PLAY", "Media", "Playback Started: $app$trackInfo")
         } else {
@@ -220,11 +245,18 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         if (isPlaying) {
             // --- METADATA GATE ---
-            // Splash screens, launch animations, and UI sounds play with NO title metadata.
-            // Real user content (movies, shows, music) ALWAYS has a non-blank title.
-            // If title is blank: this is anonymous/system playback — skip handoff entirely.
-            // onMetadataChanged() will re-trigger evaluation when real content metadata arrives.
-            if (title.isBlank()) {
+            // Splash screens, launch animations, and UI sounds play with NO title metadata and <= 0 duration.
+            // Allow handoff if ANY of the following are met:
+            // 1. title.isNotBlank() (standard media with title metadata).
+            // 2. durationMs >= 60_000L (stream duration exceeds 60s, proving it's a movie/show/stream, not a 3s animation).
+            // 3. app == "AudioStream" when active audio configs indicate sustained playback.
+            // 4. app is in mediaWhitelist (e.g. The Roku Channel com.roku.web.trc).
+            val isLegitimateStream = title.isNotBlank() ||
+                    durationMs >= 60_000L ||
+                    app == "AudioStream" ||
+                    app in mediaWhitelist
+
+            if (!isLegitimateStream) {
                 logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation or idle stream) for $app")
                 return
             }
@@ -235,7 +267,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetName = devInfo?.name ?: primaryTarget
                 val targetAddr = devInfo?.address ?: primaryTarget
 
-                val titleDesc = if (title.isNotBlank()) " (title: \"$title\")" else ""
+                val titleDesc = if (effectiveTitle.isNotBlank()) " (title: \"$effectiveTitle\")" else ""
                 val resolvedTarget = resolveDeviceName(targetName)
                 logEvent("REQUEST", "Local", "Requesting audio for $resolvedTarget$titleDesc")
                 meshManager.broadcast(
