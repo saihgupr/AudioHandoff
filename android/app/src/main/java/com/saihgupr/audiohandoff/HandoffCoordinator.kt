@@ -105,19 +105,52 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         }, 1000L)
     }
 
+    private var fallbackConnectRunnable: Runnable? = null
+
+    private fun cancelFallbackTimeout() {
+        fallbackConnectRunnable?.let {
+            mainHandler.removeCallbacks(it)
+            fallbackConnectRunnable = null
+        }
+    }
+
+    private fun armFallbackTimeout(targets: List<String>, targetName: String) {
+        cancelFallbackTimeout()
+        val runnable = Runnable {
+            fallbackConnectRunnable = null
+            if (!isCurrentlyPlaying || isConnecting) {
+                return@Runnable
+            }
+            val connectedDev = bluetoothController.isAnyConnected(targets)
+            if (connectedDev != null) {
+                return@Runnable
+            }
+            val resolvedTarget = resolveDeviceName(targetName)
+            logEvent("CONNECT", "Local", "Fallback timeout expired -> triggering direct connect to $resolvedTarget")
+            performConnection(targets, "Fallback Timeout (No Peer Holding Link)")
+        }
+        fallbackConnectRunnable = runnable
+        mainHandler.postDelayed(runnable, 600L)
+        logEvent("SYS", "Local", "REQUEST_AUDIO broadcast sent, 600ms fallback armed")
+    }
+
     fun getTargetHeadphones(): List<String> {
         val managed = Prefs.getManagedHeadphones(context)
         if (managed.isNotEmpty()) {
             return managed.toList()
         }
         val paired = bluetoothController.getPairedDevices()
+        // Filter out BLE GATT/LE_ endpoints when selecting default target audio sinks
+        val (classic, _) = paired.partition { !bluetoothController.isLeDevice(it) }
         val audioKeywords = listOf("wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5")
-        val filtered = paired.filter { dev ->
+        val filtered = classic.filter { dev ->
             val name = dev.name?.lowercase() ?: ""
             audioKeywords.any { name.contains(it) }
         }
         return if (filtered.isNotEmpty()) {
             filtered.map { it.address }
+        } else if (classic.isNotEmpty()) {
+            classic.map { it.address }
         } else {
             paired.map { it.address }
         }
@@ -211,11 +244,18 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     }
 
     private val mediaWhitelist = setOf(
-        "com.roku.web.trc"
+        "com.roku.web.trc",
+        "com.teamsmart.videomanager.tv",
+        "com.liskovsoft.smarttubetv.beta",
+        "com.google.android.youtube.tv",
+        "com.netflix.ninja",
+        "com.amazon.amazonvideo.livingroom",
+        "com.plexapp.android",
+        "org.xbmc.kodi"
     )
 
     fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String, durationMs: Long = -1L) {
-        if (isPlaying == isCurrentlyPlaying) return
+        val stateChanged = (isPlaying != isCurrentlyPlaying)
         isCurrentlyPlaying = isPlaying
         currentMediaApp = app
 
@@ -223,9 +263,10 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val targets = getTargetHeadphones()
 
         // Clean track / stream label
+        val isRecognizedVideoApp = app in mediaWhitelist
         val effectiveTitle = if (title.isNotBlank()) {
             title
-        } else if (durationMs >= 60_000L || app in mediaWhitelist || app == "AudioStream") {
+        } else if (durationMs >= 60_000L || isRecognizedVideoApp || app == "AudioStream") {
             val friendlyName = resolveAppName(app)
             if (app == "AudioStream") "Audio Stream" else "$friendlyName (Video Stream)"
         } else {
@@ -233,10 +274,16 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         }
 
         val trackInfo = if (effectiveTitle.isNotBlank()) " ($effectiveTitle)" else ""
-        if (isPlaying) {
-            logEvent("PLAY", "Media", "Playback Started: $app$trackInfo")
-        } else {
-            logEvent("PAUSE", "Media", "Playback Paused/Stopped: $app")
+        if (stateChanged) {
+            if (isPlaying) {
+                logEvent("PLAY", "Media", "Playback Started: $app$trackInfo")
+            } else {
+                logEvent("PAUSE", "Media", "Playback Paused/Stopped: $app")
+            }
+        }
+
+        if (!isPlaying) {
+            cancelFallbackTimeout()
         }
 
         if (!enabled || targets.isEmpty()) return
@@ -250,11 +297,11 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             // 1. title.isNotBlank() (standard media with title metadata).
             // 2. durationMs >= 60_000L (stream duration exceeds 60s, proving it's a movie/show/stream, not a 3s animation).
             // 3. app == "AudioStream" when active audio configs indicate sustained playback.
-            // 4. app is in mediaWhitelist (e.g. The Roku Channel com.roku.web.trc).
+            // 4. app is in mediaWhitelist (YouTube, SmartTube, Netflix, Prime Video, Plex, Kodi, Roku, etc.).
             val isLegitimateStream = title.isNotBlank() ||
                     durationMs >= 60_000L ||
                     app == "AudioStream" ||
-                    app in mediaWhitelist
+                    isRecognizedVideoApp
 
             if (!isLegitimateStream) {
                 logEvent("SYS", "Media", "Skipping handoff: playback has no title metadata (likely launch animation or idle stream) for $app")
@@ -267,17 +314,23 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val targetName = devInfo?.name ?: primaryTarget
                 val targetAddr = devInfo?.address ?: primaryTarget
 
-                val titleDesc = if (effectiveTitle.isNotBlank()) " (title: \"$effectiveTitle\")" else ""
-                val resolvedTarget = resolveDeviceName(targetName)
-                logEvent("REQUEST", "Local", "Requesting audio for $resolvedTarget$titleDesc")
-                meshManager.broadcast(
-                    type = "REQUEST_AUDIO",
-                    targetHeadphone = targetName,
-                    targetAddress = targetAddr,
-                    playbackState = "playing",
-                    appId = app,
-                    priority = 10
-                )
+                // Only broadcast and arm fallback if this is a fresh play state transition or if we were not already connected
+                if (stateChanged || fallbackConnectRunnable == null) {
+                    val titleDesc = if (effectiveTitle.isNotBlank()) " (title: \"$effectiveTitle\")" else ""
+                    val resolvedTarget = resolveDeviceName(targetName)
+                    logEvent("REQUEST", "Local", "Requesting audio for $resolvedTarget$titleDesc")
+                    meshManager.broadcast(
+                        type = "REQUEST_AUDIO",
+                        targetHeadphone = targetName,
+                        targetAddress = targetAddr,
+                        playbackState = "playing",
+                        appId = app,
+                        priority = 10
+                    )
+
+                    // Arm 600ms Protocol Fallback Timeout
+                    armFallbackTimeout(targets, targetName)
+                }
             }
         }
 
@@ -399,6 +452,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "AUDIO_IN_USE" -> {
+                cancelFallbackTimeout()
                 logEvent("STATUS", message.senderName, "Playing audio")
             }
 
@@ -413,6 +467,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                         return
                     }
                 }
+
+                cancelFallbackTimeout()
 
                 val targetCandidates = mutableListOf<String>()
                 val name = message.targetName?.trim() ?: ""
@@ -429,6 +485,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 }
 
                 logEvent("RELEASE", message.senderName, "Released audio for $resolvedReqTarget")
+                logEvent("SYS", "Local", "Peer release received -> canceling fallback and connecting")
 
                 if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
                     logEvent("CONNECT", "Local", "Connecting to $resolvedReqTarget...")
@@ -443,6 +500,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "CLAIM_AUDIO" -> {
+                cancelFallbackTimeout()
                 val reqTarget = message.targetName ?: message.targetAddress ?: ""
                 val resolved = resolveDeviceName(reqTarget)
                 val hasResolved = resolved.isNotBlank() && resolved != "Headphones" && !resolved.contains(":")

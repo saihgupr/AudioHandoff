@@ -124,23 +124,74 @@ class BluetoothController(private val context: Context) {
         return bluetoothAdapter?.bondedDevices?.toList() ?: emptyList()
     }
 
+    fun isLeDevice(device: BluetoothDevice): Boolean {
+        val name = device.name?.trim() ?: ""
+        if (name.startsWith("LE_", ignoreCase = true) || name.startsWith("LE-", ignoreCase = true)) {
+            return true
+        }
+        // In Android BluetoothDevice, DEVICE_TYPE_LE = 2
+        return try {
+            device.type == BluetoothDevice.DEVICE_TYPE_LE
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     fun findDevice(target: String): BluetoothDevice? {
         if (target.isBlank()) return null
         val devices = getPairedDevices()
         val cleanTarget = target.trim()
         val normTarget = cleanTarget.replace(":", "").replace("-", "")
-        
-        // Exact address match or normalized MAC match (supporting both colons and hyphens)
-        devices.firstOrNull { dev ->
+
+        // Sort / partition so non-LE (Classic Bluetooth) devices are checked first
+        val (classicDevices, leDevices) = devices.partition { !isLeDevice(it) }
+        val orderedCandidates = classicDevices + leDevices
+
+        // 1. Exact address match or normalized MAC match
+        orderedCandidates.firstOrNull { dev ->
             dev.address.equals(cleanTarget, ignoreCase = true) ||
             (normTarget.isNotBlank() && dev.address.replace(":", "").replace("-", "").equals(normTarget, ignoreCase = true))
-        }?.let { return it }
+        }?.let { dev ->
+            if (isLeDevice(dev)) {
+                // If matched device is an LE device, check if a classic device with matching base name exists
+                val baseName = dev.name?.replaceFirst(Regex("(?i)^LE[-_]"), "")?.trim() ?: ""
+                if (baseName.isNotBlank()) {
+                    classicDevices.firstOrNull { it.name?.trim()?.equals(baseName, ignoreCase = true) == true }?.let { classicDev ->
+                        Log.i(TAG, "Filtered out LE device: ${dev.name} [${dev.address}] in favor of Classic A2DP device: ${classicDev.name} [${classicDev.address}]")
+                        return classicDev
+                    }
+                }
+            }
+            return dev
+        }
 
-        // Exact name match
-        devices.firstOrNull { it.name?.trim()?.equals(cleanTarget, ignoreCase = true) == true }?.let { return it }
+        // 2. Exact name match (Classic first)
+        orderedCandidates.firstOrNull { it.name?.trim()?.equals(cleanTarget, ignoreCase = true) == true }?.let { dev ->
+            if (isLeDevice(dev)) {
+                val baseName = dev.name?.replaceFirst(Regex("(?i)^LE[-_]"), "")?.trim() ?: ""
+                if (baseName.isNotBlank()) {
+                    classicDevices.firstOrNull { it.name?.trim()?.equals(baseName, ignoreCase = true) == true }?.let { classicDev ->
+                        Log.i(TAG, "Filtered out LE device: ${dev.name} [${dev.address}] in favor of Classic A2DP device: ${classicDev.name} [${classicDev.address}]")
+                        return classicDev
+                    }
+                }
+            }
+            return dev
+        }
 
-        // Partial name match
-        devices.firstOrNull { it.name?.trim()?.lowercase()?.contains(cleanTarget.lowercase()) == true }?.let { return it }
+        // 3. Partial name match (Classic first)
+        orderedCandidates.firstOrNull { it.name?.trim()?.lowercase()?.contains(cleanTarget.lowercase()) == true }?.let { dev ->
+            if (isLeDevice(dev)) {
+                val baseName = dev.name?.replaceFirst(Regex("(?i)^LE[-_]"), "")?.trim() ?: ""
+                if (baseName.isNotBlank()) {
+                    classicDevices.firstOrNull { it.name?.trim()?.lowercase()?.contains(baseName.lowercase()) == true }?.let { classicDev ->
+                        Log.i(TAG, "Filtered out LE device: ${dev.name} [${dev.address}] in favor of Classic A2DP device: ${classicDev.name} [${classicDev.address}]")
+                        return classicDev
+                    }
+                }
+            }
+            return dev
+        }
 
         return null
     }
