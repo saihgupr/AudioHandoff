@@ -13,20 +13,29 @@ static void AHLog(NSString *format, ...) {
     
     NSLog(@"[AudioHandoff] %@", msg);
 
-    NSDateFormatter *df = [[NSDateFormatter alloc] init];
-    [df setDateFormat:@"yyyy-MM-dd'T'HH:mm:ss'Z'"];
-    NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [df stringFromDate:[NSDate date]], msg];
-    NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
-    if (data) {
-        NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff_ios.log"];
-        if (handle) {
-            [handle seekToEndOfFile];
-            [handle writeData:data];
-            [handle closeFile];
-        } else {
-            [data writeToFile:@"/tmp/audiohandoff_ios.log" atomically:NO];
+    static NSDateFormatter *sDateFormatter = nil;
+    static dispatch_queue_t sLogQueue = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        sDateFormatter = [[NSDateFormatter alloc] init];
+        [sDateFormatter setDateFormat:@"yyyy-MM-dd'T'HH:mm:ss'Z'"];
+        sLogQueue = dispatch_queue_create("com.saihgupr.audiohandoff.logger", DISPATCH_QUEUE_SERIAL);
+    });
+
+    dispatch_async(sLogQueue, ^{
+        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [sDateFormatter stringFromDate:[NSDate date]], msg];
+        NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+        if (data) {
+            NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff_ios.log"];
+            if (handle) {
+                [handle seekToEndOfFile];
+                [handle writeData:data];
+                [handle closeFile];
+            } else {
+                [data writeToFile:@"/tmp/audiohandoff_ios.log" atomically:NO];
+            }
         }
-    }
+    });
 }
 
 @interface AHBannerHUD : NSObject
@@ -321,17 +330,21 @@ static NSTimeInterval sLastHUDTime = 0;
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
         path = ROOTLESS_PREFS_PATH;
     }
+    // Default backgroundPolling to NO for battery saving
+    _backgroundPollingEnabled = NO;
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:path];
     if (prefs) {
         if (prefs[@"enabled"]) _enabled = [prefs[@"enabled"] boolValue];
         if (prefs[@"showNotifications"]) _showNotifications = [prefs[@"showNotifications"] boolValue];
+        if (prefs[@"backgroundPolling"]) _backgroundPollingEnabled = [prefs[@"backgroundPolling"] boolValue];
         if (prefs[@"managedHeadphones"] && [prefs[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             _managedHeadphones = [prefs[@"managedHeadphones"] copy];
         } else if (prefs[@"targetHeadphone"]) {
             _managedHeadphones = @[prefs[@"targetHeadphone"]];
         }
     }
-    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, managedHeadphones=%@", _enabled, _showNotifications, _managedHeadphones);
+    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, backgroundPolling=%d, managedHeadphones=%@",
+          _enabled, _showNotifications, _backgroundPollingEnabled, _managedHeadphones);
 }
 
 - (void)start {

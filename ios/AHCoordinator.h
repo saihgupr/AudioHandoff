@@ -6,6 +6,7 @@
 
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) BOOL showNotifications;
+@property (nonatomic, assign) BOOL backgroundPollingEnabled;
 @property (nonatomic, strong) NSArray<NSString *> *managedHeadphones;
 
 + (instancetype)sharedInstance;

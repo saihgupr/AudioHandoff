@@ -36,6 +36,7 @@
 @property (nonatomic, strong) NSMutableArray<NSString *> *managedHeadphones;
 @property (nonatomic, assign) BOOL isEnabled;
 @property (nonatomic, assign) BOOL showNotifications;
+@property (nonatomic, assign) BOOL backgroundPolling;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *pairedDevices;
 @end
 
@@ -55,11 +56,13 @@
     self.managedHeadphones = [NSMutableArray array];
     self.isEnabled = YES;
     self.showNotifications = YES;
+    self.backgroundPolling = NO;
 
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self prefsFilePath]];
     if (dict) {
         if (dict[@"enabled"]) self.isEnabled = [dict[@"enabled"] boolValue];
         if (dict[@"showNotifications"]) self.showNotifications = [dict[@"showNotifications"] boolValue];
+        if (dict[@"backgroundPolling"]) self.backgroundPolling = [dict[@"backgroundPolling"] boolValue];
         if (dict[@"managedHeadphones"] && [dict[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             [self.managedHeadphones addObjectsFromArray:dict[@"managedHeadphones"]];
         }
@@ -70,6 +73,7 @@
     NSMutableDictionary *dict = [NSMutableDictionary dictionary];
     dict[@"enabled"] = @(self.isEnabled);
     dict[@"showNotifications"] = @(self.showNotifications);
+    dict[@"backgroundPolling"] = @(self.backgroundPolling);
     dict[@"managedHeadphones"] = self.managedHeadphones;
 
     NSString *path = [self prefsFilePath];
@@ -132,7 +136,21 @@
                                                                    edit:nil];
         [specs addObject:notifySpec];
 
-        // 2. Managed Headphones Section
+        // 2. Battery & Performance Section
+        PSSpecifier *groupBattery = [PSSpecifier groupSpecifierWithName:@"Battery & Performance"];
+        [groupBattery setProperty:@"Continuous safety-net polling repeatedly wakes the CPU every 2 seconds to check playback state. Disable to allow full deep sleep and maximum battery life." forKey:@"footerText"];
+        [specs addObject:groupBattery];
+
+        PSSpecifier *pollSpec = [PSSpecifier preferenceSpecifierNamed:@"Continuous Polling"
+                                                               target:self
+                                                                  set:@selector(setBackgroundPollingValue:specifier:)
+                                                                  get:@selector(getBackgroundPollingValue:)
+                                                               detail:nil
+                                                                 cell:6
+                                                                 edit:nil];
+        [specs addObject:pollSpec];
+
+        // 3. Managed Headphones Section
         PSSpecifier *groupDevices = [PSSpecifier groupSpecifierWithName:@"Managed Headphones"];
         [groupDevices setProperty:@"Enable switches for the headphones you want to automatically connect when playing media on this device." forKey:@"footerText"];
         [specs addObject:groupDevices];
@@ -186,6 +204,15 @@
 
 - (void)setNotificationsValue:(id)value specifier:(PSSpecifier *)specifier {
     self.showNotifications = [value boolValue];
+    [self savePreferences];
+}
+
+- (id)getBackgroundPollingValue:(PSSpecifier *)specifier {
+    return @(self.backgroundPolling);
+}
+
+- (void)setBackgroundPollingValue:(id)value specifier:(PSSpecifier *)specifier {
+    self.backgroundPolling = [value boolValue];
     [self savePreferences];
 }
 

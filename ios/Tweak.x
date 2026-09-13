@@ -48,12 +48,36 @@ static void checkPlaybackStateAndNotify() {
     }
 }
 
+static NSTimer *sPollTimer = nil;
+
+static void updatePollTimerState() {
+    BOOL shouldPoll = [AHCoordinator sharedInstance].backgroundPollingEnabled;
+    if (shouldPoll) {
+        if (!sPollTimer) {
+            sPollTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
+                                                         repeats:YES
+                                                           block:^(NSTimer * _Nonnull timer) {
+                checkPlaybackStateAndNotify();
+            }];
+            [[NSRunLoop mainRunLoop] addTimer:sPollTimer forMode:NSRunLoopCommonModes];
+            NSLog(@"[AudioHandoff] Background safety-net polling timer active (every 2.0s)");
+        }
+    } else {
+        if (sPollTimer) {
+            [sPollTimer invalidate];
+            sPollTimer = nil;
+            NSLog(@"[AudioHandoff] Background safety-net polling timer stopped (battery save mode)");
+        }
+    }
+}
+
 static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     checkPlaybackStateAndNotify();
 }
 
 static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     [[AHCoordinator sharedInstance] loadPreferences];
+    updatePollTimerState();
 }
 
 %hook SBMediaController
@@ -134,16 +158,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [[AHCoordinator sharedInstance] start];
             checkPlaybackStateAndNotify();
-        });
-
-        // Periodic 2.0s safety-net timer (matching macOS companion)
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            NSTimer *pollTimer = [NSTimer scheduledTimerWithTimeInterval:2.0
-                                                                 repeats:YES
-                                                                   block:^(NSTimer * _Nonnull timer) {
-                checkPlaybackStateAndNotify();
-            }];
-            [[NSRunLoop mainRunLoop] addTimer:pollTimer forMode:NSRunLoopCommonModes];
+            updatePollTimerState();
         });
     }
 }
