@@ -1,4 +1,4 @@
-etsimport Foundation
+import Foundation
 import AppKit
 
 public enum PlaybackState: String, Codable {
@@ -215,11 +215,9 @@ public final class MediaRemoteObserver: NSObject {
             return result
         }
         
-        // Step 3: osascript fallback only if MRNowPlayingRequest class is unavailable in-process
-        if NSClassFromString("MRNowPlayingRequest") == nil {
-            if let result = queryViaOsascript() {
-                return result
-            }
+        // Step 3: osascript fallback (mirrors getMediaInfo.scpt from MediaStateMonitorMac)
+        if let result = queryViaOsascript() {
+            return result
         }
         
         return (.idle, nil, nil)
@@ -335,10 +333,10 @@ public final class MediaRemoteObserver: NSObject {
                 set album to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoAlbum") as text
                 set artist to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoArtist") as text
                 set playbackRate to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoPlaybackRate") as real
-                if playbackRate = 1 then
-                    return "PLAYING|" & appName & "|" & title & "|" & album & "|" & artist
+                if playbackRate > 0 then
+                    return "PLAYING\t" & appName & "\t" & title & "\t" & album & "\t" & artist
                 else if title is not "" then
-                    return "PAUSED|" & appName & "|" & title & "|" & album & "|" & artist
+                    return "PAUSED\t" & appName & "\t" & title & "\t" & album & "\t" & artist
                 end if
             end if
         end try
@@ -377,8 +375,8 @@ public final class MediaRemoteObserver: NSObject {
         
         guard !output.isEmpty, !output.hasPrefix("NOTHING") else { return nil }
         
-        let parts = output.components(separatedBy: "|")
-        guard parts.count >= 3 else { return nil }
+        let parts = output.components(separatedBy: "\t")
+        guard parts.count >= 2 else { return nil }
         
         let stateStr = parts[0]
         let appName  = parts[1].nonEmpty ?? "Media App"
