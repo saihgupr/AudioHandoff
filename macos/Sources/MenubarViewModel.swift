@@ -32,6 +32,7 @@ public final class MenubarViewModel: ObservableObject {
     
     @Published public var isEnabled: Bool = true
     @Published public var showNotifications: Bool = true
+    @Published public var autoTransferWhenPlaying: Bool = true
     @Published public var isLaunchAtLogin: Bool = false
     @Published public var statusSummary: String = "Initializing..."
     @Published public var activePeerHolder: HandoffCoordinator.PeerHolderInfo? = nil
@@ -63,6 +64,7 @@ public final class MenubarViewModel: ObservableObject {
         let observer = MediaRemoteObserver.shared
         self.isEnabled = coord.isEnabled
         self.showNotifications = coord.showNotifications
+        self.autoTransferWhenPlaying = coord.autoTransferWhenPlaying
         self.isLaunchAtLogin = checkLaunchAtLoginEnabled()
         self.statusSummary = coord.statusDescription
         self.activePeerHolder = coord.activePeerHolder
@@ -107,6 +109,11 @@ public final class MenubarViewModel: ObservableObject {
     
     public func toggleNotifications() {
         HandoffCoordinator.shared.showNotifications.toggle()
+        refresh()
+    }
+    
+    public func toggleAutoTransferWhenPlaying() {
+        HandoffCoordinator.shared.autoTransferWhenPlaying.toggle()
         refresh()
     }
     

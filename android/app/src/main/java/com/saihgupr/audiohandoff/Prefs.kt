@@ -39,6 +39,16 @@ object Prefs {
         setShowNotifications(context, enabled)
     }
 
+    private const val KEY_AUTO_TRANSFER_WHEN_PLAYING = "ah_auto_transfer_when_playing"
+
+    fun isAutoTransferWhenPlayingEnabled(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_AUTO_TRANSFER_WHEN_PLAYING, true)
+    }
+
+    fun setAutoTransferWhenPlayingEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_AUTO_TRANSFER_WHEN_PLAYING, enabled).apply()
+    }
+
     fun getManagedHeadphones(context: Context): Set<String> {
         val set = getPrefs(context).getStringSet(KEY_MANAGED_HEADPHONES, null)
         return set ?: emptySet()

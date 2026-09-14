@@ -3035,6 +3035,7 @@ id buttonPanel
 id cancel_button
 id card_status
 id card_toggle
+id card_toggle_auto_transfer
 id card_toggle_notifications
 id cb_managed
 id center
@@ -3334,6 +3335,7 @@ id stop
 id stretch
 id submenuarrow
 id submit_area
+id switch_auto_transfer
 id switch_enabled
 id switch_notifications
 id tabMode
@@ -3382,6 +3384,7 @@ id transition_position
 id transition_scene_layoutid_cache
 id transition_transform
 id triangle
+id tv_auto_transfer_label
 id tv_device_address
 id tv_device_badge
 id tv_device_count

@@ -270,6 +270,7 @@ static NSTimeInterval sLastHUDTime = 0;
     NSTimeInterval _lastConnectTime;
     NSString *_lastYieldTarget;
     NSTimeInterval _lastYieldTime;
+    NSMutableDictionary<NSString *, NSDictionary *> *_peerPlaybackStates;
 }
 
 
@@ -287,8 +288,10 @@ static NSTimeInterval sLastHUDTime = 0;
     if (self) {
         _enabled = YES;
         _showNotifications = YES;
+        _autoTransferWhenPlaying = YES;
         _isCurrentlyPlaying = NO;
         _managedHeadphones = @[];
+        _peerPlaybackStates = [NSMutableDictionary dictionary];
         [self loadPreferences];
     }
     return self;
@@ -332,10 +335,12 @@ static NSTimeInterval sLastHUDTime = 0;
     }
     // Default backgroundPolling to NO for battery saving
     _backgroundPollingEnabled = NO;
+    _autoTransferWhenPlaying = YES;
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:path];
     if (prefs) {
         if (prefs[@"enabled"]) _enabled = [prefs[@"enabled"] boolValue];
         if (prefs[@"showNotifications"]) _showNotifications = [prefs[@"showNotifications"] boolValue];
+        if (prefs[@"autoTransferWhenPlaying"]) _autoTransferWhenPlaying = [prefs[@"autoTransferWhenPlaying"] boolValue];
         if (prefs[@"backgroundPolling"]) _backgroundPollingEnabled = [prefs[@"backgroundPolling"] boolValue];
         if (prefs[@"managedHeadphones"] && [prefs[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             _managedHeadphones = [prefs[@"managedHeadphones"] copy];
@@ -343,8 +348,38 @@ static NSTimeInterval sLastHUDTime = 0;
             _managedHeadphones = @[prefs[@"targetHeadphone"]];
         }
     }
-    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, backgroundPolling=%d, managedHeadphones=%@",
-          _enabled, _showNotifications, _backgroundPollingEnabled, _managedHeadphones);
+    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, autoTransferWhenPlaying=%d, backgroundPolling=%d, managedHeadphones=%@",
+          _enabled, _showNotifications, _autoTransferWhenPlaying, _backgroundPollingEnabled, _managedHeadphones);
+}
+
+- (void)updatePeerPlaybackStateForPeer:(NSString *)peerId name:(NSString *)name isPlaying:(BOOL)isPlaying {
+    if (!peerId.length) return;
+    @synchronized(_peerPlaybackStates) {
+        _peerPlaybackStates[peerId] = @{
+            @"name": name ?: @"Remote",
+            @"isPlaying": @(isPlaying),
+            @"timestamp": [NSDate date]
+        };
+    }
+}
+
+- (NSUInteger)otherPeersPlayingCountExcluding:(NSArray<NSString *> *)excluding {
+    NSUInteger count = 0;
+    NSDate *now = [NSDate date];
+    @synchronized(_peerPlaybackStates) {
+        for (NSString *peerId in _peerPlaybackStates) {
+            NSDictionary *info = _peerPlaybackStates[peerId];
+            NSString *peerName = info[@"name"];
+            if ([excluding containsObject:peerId] || (peerName && [excluding containsObject:peerName])) {
+                continue;
+            }
+            NSDate *ts = info[@"timestamp"];
+            if (ts && [now timeIntervalSinceDate:ts] < 60.0 && [info[@"isPlaying"] boolValue]) {
+                count++;
+            }
+        }
+    }
+    return count;
 }
 
 - (void)start {
@@ -514,6 +549,7 @@ static NSTimeInterval sLastHUDTime = 0;
     AHLog(@"[Mesh] Received '%@' from '%@' (%@)", type, senderName, ip);
 
     if ([type isEqualToString:@"REQUEST_AUDIO"]) {
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:YES];
         NSString *addr = message[@"target_bt"][@"address"];
         NSString *name = message[@"target_bt"][@"name"];
         NSMutableArray *checkList = [NSMutableArray array];
@@ -567,8 +603,10 @@ static NSTimeInterval sLastHUDTime = 0;
             AHLog(@"[Mesh] REQUEST_AUDIO: no matching connected device found on iOS — ignoring");
         }
     } else if ([type isEqualToString:@"AUDIO_IN_USE"]) {
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:YES];
         AHLog(@"Remote node '%@' is actively playing audio.", senderName);
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:NO];
         NSString *recipientId = message[@"payload"][@"recipient_id"];
         NSString *recipientName = message[@"payload"][@"recipient_name"];
         NSString *myId = [AHMeshManager sharedInstance].deviceId;
@@ -599,8 +637,50 @@ static NSTimeInterval sLastHUDTime = 0;
         if (reqTarget) {
             [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio"];
         }
+    } else if ([type isEqualToString:@"ANNOUNCE"]) {
+        BOOL isPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:isPlaying];
     } else if ([type isEqualToString:@"CLAIM_AUDIO"]) {
-        AHLog(@"[Mesh] Remote node '%@' claimed audio", senderName);
+        BOOL claimantPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:claimantPlaying];
+        AHLog(@"[Mesh] Remote node '%@' claimed audio (playing: %d)", senderName, claimantPlaying);
+
+        // Auto-Transfer When Playing:
+        // If this iOS device is playing media, the claimant peer is idle,
+        // no other peers on the mesh network are playing, and the toggle is enabled:
+        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && !claimantPlaying) {
+            AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+            if (!connectedDev && !_isConnecting) {
+                NSString *myId = [AHMeshManager sharedInstance].deviceId;
+                NSString *myName = [AHMeshManager sharedInstance].deviceName;
+                NSMutableArray *excluding = [NSMutableArray array];
+                if (sender[@"id"]) [excluding addObject:sender[@"id"]];
+                if (senderName) [excluding addObject:senderName];
+                if (myId) [excluding addObject:myId];
+                if (myName) [excluding addObject:myName];
+
+                NSUInteger otherCount = [self otherPeersPlayingCountExcluding:excluding];
+                if (otherCount == 0) {
+                    NSString *name = message[@"target_bt"][@"name"];
+                    NSString *addr = message[@"target_bt"][@"address"];
+                    NSString *target = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
+                    AHLog(@"Auto-transferring %@: only iOS is playing", target);
+                    [self showHUDWithTitle:@"Auto-Transfer" subtitle:[NSString stringWithFormat:@"Requesting %@", target] icon:@"arrow.triangle.swap"];
+
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                                      targetHeadphone:target ?: @""
+                                                        targetAddress:addr ?: @""
+                                                              payload:@{
+                                                                  @"playback_state": @"playing",
+                                                                  @"priority": @(10)
+                                                              }];
+                    });
+                } else {
+                    AHLog(@"Skipping auto-transfer: %lu other peer(s) are actively playing", (unsigned long)otherCount);
+                }
+            }
+        }
     }
 }
 

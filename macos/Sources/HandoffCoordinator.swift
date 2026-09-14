@@ -21,6 +21,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
     }
     
+    public var autoTransferWhenPlaying: Bool = true {
+        didSet {
+            UserDefaults.standard.set(autoTransferWhenPlaying, forKey: "AH_AutoTransferWhenPlaying")
+            logEvent(tag: "SYS", sender: "User", message: "Auto-Transfer When Playing \(autoTransferWhenPlaying ? "ENABLED" : "DISABLED")", notify: false)
+            onStateChanged?(statusDescription)
+        }
+    }
+    
     /// Array of device MAC addresses or names enabled for automatic switching
     public var managedHeadphones: [String] = [] {
         didSet {
@@ -88,6 +96,35 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     
     // Live cache of which peer holds which device: [DeviceID: [ConnectedAddresses]]
     private var peerHolders: [String: [String]] = [:]
+    
+    public struct PeerPlaybackState: Equatable {
+        public let peerId: String
+        public let peerName: String
+        public let isPlaying: Bool
+        public let lastUpdated: Date
+    }
+    private var peerPlaybackStates: [String: PeerPlaybackState] = [:]
+    private let peerStateLock = NSLock()
+    
+    public func updatePeerPlaybackState(peerId: String, peerName: String, isPlaying: Bool) {
+        peerStateLock.lock()
+        peerPlaybackStates[peerId] = PeerPlaybackState(peerId: peerId, peerName: peerName, isPlaying: isPlaying, lastUpdated: Date())
+        peerStateLock.unlock()
+    }
+    
+    public func otherPeersPlayingCount(excluding: [String]) -> Int {
+        peerStateLock.lock()
+        defer { peerStateLock.unlock() }
+        let now = Date()
+        let count = peerPlaybackStates.values.filter { peer in
+            if excluding.contains(peer.peerId) || excluding.contains(peer.peerName) { return false }
+            // Only consider state fresh within 60 seconds
+            guard now.timeIntervalSince(peer.lastUpdated) < 60.0 else { return false }
+            return peer.isPlaying
+        }.count
+        return count
+    }
+    
     private let dateFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "HH:mm:ss"
@@ -98,6 +135,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         super.init()
         self.isEnabled = UserDefaults.standard.object(forKey: "AH_Enabled") as? Bool ?? true
         self.showNotifications = UserDefaults.standard.object(forKey: "AH_ShowNotifications") as? Bool ?? true
+        self.autoTransferWhenPlaying = UserDefaults.standard.object(forKey: "AH_AutoTransferWhenPlaying") as? Bool ?? true
         self.managedHeadphones = UserDefaults.standard.stringArray(forKey: "AH_ManagedHeadphones") ?? []
         
         if self.managedHeadphones.isEmpty {
@@ -370,6 +408,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         switch message.type {
         case "REQUEST_AUDIO":
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: true)
             let targetAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let targetName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let requestedTarget = !targetName.isEmpty ? targetName : targetAddr
@@ -450,6 +489,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "AUDIO_IN_USE":
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: true)
             let btAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let btName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let rawTarget = !btName.isEmpty ? btName : btAddr
@@ -460,6 +500,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
             
         case "RELEASE_AUDIO":
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: false)
             if activePeerHolder?.peerName == message.sender.name {
                 activePeerHolder = nil
             }
@@ -513,6 +554,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
         case "ANNOUNCE":
+            let isAnnouncePlaying = (message.payload?.playback_state == "playing")
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: isAnnouncePlaying)
             logEvent(tag: "ANNOUNCE", sender: message.sender.name, message: "Announced presence (\(message.sender.platform))", notify: false)
             
         case "CLAIM_AUDIO":
@@ -522,11 +565,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let resolved = resolveDeviceName(target: rawTarget)
             let hasResolvedDevice = !resolved.isEmpty && resolved != "Headphones" && !resolved.contains(":")
             
+            let claimantPlaying = (message.payload?.playback_state == "playing")
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: claimantPlaying)
+            
             peerHolders[message.sender.id] = [resolved]
             activePeerHolder = PeerHolderInfo(
                 peerName: message.sender.name,
                 deviceName: resolved,
-                isPlaying: message.payload?.playback_state == "playing",
+                isPlaying: claimantPlaying,
                 app: message.payload?.app_id,
                 timestamp: Date()
             )
@@ -535,6 +581,47 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 ? "Connected to \(resolved)"
                 : "Took headphone audio"
             logEvent(tag: "CLAIM", sender: message.sender.name, message: claimText, notify: false)
+            
+            // Auto-Transfer When Playing:
+            // If this Mac is playing media, the claimant peer is idle,
+            // no other peers on the mesh network are playing, and the toggle is enabled:
+            if autoTransferWhenPlaying,
+               MediaRemoteObserver.shared.currentState == .playing,
+               !claimantPlaying,
+               BluetoothController.shared.isAnyConnected(targets: managedHeadphones) == nil {
+                
+                let myId = MeshNetworkManager.shared.localDeviceId
+                let myName = MeshNetworkManager.shared.localDeviceName
+                let otherCount = otherPeersPlayingCount(excluding: [message.sender.id, message.sender.name, myId, myName])
+                
+                if otherCount == 0 {
+                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: true, title: "AudioHandoff", subtitle: "Transferring to Mac")
+                    
+                    let primaryTarget = !rawTarget.isEmpty ? rawTarget : (managedHeadphones.first ?? "")
+                    let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+                    let rawAddr = devInfo?.addressString ?? primaryTarget
+                    let targetAddr = rawAddr.replacingOccurrences(of: "-", with: ":").uppercased()
+                    let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        MeshNetworkManager.shared.broadcast(
+                            type: "REQUEST_AUDIO",
+                            targetHeadphone: targetName,
+                            targetAddress: targetAddr,
+                            payload: HandoffPayload(
+                                playback_state: "playing",
+                                app_id: MediaRemoteObserver.shared.currentApp,
+                                priority: 10,
+                                success: nil,
+                                latency_ms: nil
+                            )
+                        )
+                    }
+                } else {
+                    AHLogMac("[Coordinator] Skipping auto-transfer: \(otherCount) other peer(s) are actively playing.")
+                }
+            }
+            
             onStateChanged?(statusDescription)
             
         default:

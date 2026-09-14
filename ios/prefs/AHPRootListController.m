@@ -36,6 +36,7 @@
 @property (nonatomic, strong) NSMutableArray<NSString *> *managedHeadphones;
 @property (nonatomic, assign) BOOL isEnabled;
 @property (nonatomic, assign) BOOL showNotifications;
+@property (nonatomic, assign) BOOL autoTransferWhenPlaying;
 @property (nonatomic, assign) BOOL backgroundPolling;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *pairedDevices;
 @end
@@ -56,12 +57,14 @@
     self.managedHeadphones = [NSMutableArray array];
     self.isEnabled = YES;
     self.showNotifications = YES;
+    self.autoTransferWhenPlaying = YES;
     self.backgroundPolling = NO;
 
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self prefsFilePath]];
     if (dict) {
         if (dict[@"enabled"]) self.isEnabled = [dict[@"enabled"] boolValue];
         if (dict[@"showNotifications"]) self.showNotifications = [dict[@"showNotifications"] boolValue];
+        if (dict[@"autoTransferWhenPlaying"]) self.autoTransferWhenPlaying = [dict[@"autoTransferWhenPlaying"] boolValue];
         if (dict[@"backgroundPolling"]) self.backgroundPolling = [dict[@"backgroundPolling"] boolValue];
         if (dict[@"managedHeadphones"] && [dict[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             [self.managedHeadphones addObjectsFromArray:dict[@"managedHeadphones"]];
@@ -73,6 +76,7 @@
     NSMutableDictionary *dict = [NSMutableDictionary dictionary];
     dict[@"enabled"] = @(self.isEnabled);
     dict[@"showNotifications"] = @(self.showNotifications);
+    dict[@"autoTransferWhenPlaying"] = @(self.autoTransferWhenPlaying);
     dict[@"backgroundPolling"] = @(self.backgroundPolling);
     dict[@"managedHeadphones"] = self.managedHeadphones;
 
@@ -135,6 +139,15 @@
                                                                    cell:6
                                                                    edit:nil];
         [specs addObject:notifySpec];
+
+        PSSpecifier *autoTransferSpec = [PSSpecifier preferenceSpecifierNamed:@"Auto-Transfer When Playing"
+                                                                       target:self
+                                                                          set:@selector(setAutoTransferValue:specifier:)
+                                                                          get:@selector(getAutoTransferValue:)
+                                                                       detail:nil
+                                                                         cell:6
+                                                                         edit:nil];
+        [specs addObject:autoTransferSpec];
 
         // 2. Battery & Performance Section
         PSSpecifier *groupBattery = [PSSpecifier groupSpecifierWithName:@"Battery & Performance"];
@@ -204,6 +217,15 @@
 
 - (void)setNotificationsValue:(id)value specifier:(PSSpecifier *)specifier {
     self.showNotifications = [value boolValue];
+    [self savePreferences];
+}
+
+- (id)getAutoTransferValue:(PSSpecifier *)specifier {
+    return @(self.autoTransferWhenPlaying);
+}
+
+- (void)setAutoTransferValue:(id)value specifier:(PSSpecifier *)specifier {
+    self.autoTransferWhenPlaying = [value boolValue];
     [self savePreferences];
 }
 

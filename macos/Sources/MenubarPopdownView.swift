@@ -310,6 +310,22 @@ public struct MenubarPopdownView: View {
             .padding(.vertical, 2)
             
             Button {
+                viewModel.toggleAutoTransferWhenPlaying()
+            } label: {
+                HStack {
+                    Label("Auto-Transfer When Playing", systemImage: "arrow.triangle.swap")
+                        .font(.system(size: 12))
+                    Spacer()
+                    Image(systemName: viewModel.autoTransferWhenPlaying ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(viewModel.autoTransferWhenPlaying ? Color.accentColor : Color.secondary.opacity(0.4))
+                        .font(.system(size: 13))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 2)
+            
+            Button {
                 viewModel.toggleLaunchAtLogin()
             } label: {
                 HStack {

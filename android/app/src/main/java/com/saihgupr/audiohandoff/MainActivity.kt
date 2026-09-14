@@ -29,6 +29,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardToggleNotifications: View
     private lateinit var switchNotifications: SwitchMaterial
     private lateinit var tvNotificationsLabel: TextView
+    private lateinit var cardToggleAutoTransfer: View
+    private lateinit var switchAutoTransfer: SwitchMaterial
+    private lateinit var tvAutoTransferLabel: TextView
     private lateinit var viewStatusDot: View
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
@@ -72,6 +75,9 @@ class MainActivity : AppCompatActivity() {
         cardToggleNotifications = findViewById(R.id.card_toggle_notifications)
         switchNotifications = findViewById(R.id.switch_notifications)
         tvNotificationsLabel = findViewById(R.id.tv_notifications_label)
+        cardToggleAutoTransfer = findViewById(R.id.card_toggle_auto_transfer)
+        switchAutoTransfer = findViewById(R.id.switch_auto_transfer)
+        tvAutoTransferLabel = findViewById(R.id.tv_auto_transfer_label)
         viewStatusDot = findViewById(R.id.view_status_dot)
         tvStatusTitle = findViewById(R.id.tv_status_title)
         tvStatusDetail = findViewById(R.id.tv_status_detail)
@@ -84,8 +90,10 @@ class MainActivity : AppCompatActivity() {
 
         val isEnabled = Prefs.isEnabled(this)
         val notifEnabled = Prefs.showNotifications(this)
+        val autoTransferEnabled = Prefs.isAutoTransferWhenPlayingEnabled(this)
         switchEnabled.isChecked = isEnabled
         switchNotifications.isChecked = notifEnabled
+        switchAutoTransfer.isChecked = autoTransferEnabled
 
         cardToggle.setOnClickListener {
             val newState = !switchEnabled.isChecked
@@ -100,6 +108,14 @@ class MainActivity : AppCompatActivity() {
             switchNotifications.isChecked = newState
             Prefs.setShowNotifications(this, newState)
             coordinator.logEvent("SYS", "User", "Toast notifications ${if (newState) "ENABLED" else "DISABLED"}")
+            updateUi()
+        }
+
+        cardToggleAutoTransfer.setOnClickListener {
+            val newState = !switchAutoTransfer.isChecked
+            switchAutoTransfer.isChecked = newState
+            Prefs.setAutoTransferWhenPlayingEnabled(this, newState)
+            coordinator.logEvent("SYS", "User", "Auto-transfer when playing ${if (newState) "ENABLED" else "DISABLED"}")
             updateUi()
         }
     }
@@ -142,6 +158,13 @@ class MainActivity : AppCompatActivity() {
         tvNotificationsLabel.text = if (notifEnabled) "Enabled" else "Disabled"
         tvNotificationsLabel.setTextColor(
             ContextCompat.getColor(this, if (notifEnabled) R.color.status_connected else R.color.status_disabled)
+        )
+
+        val autoTransferEnabled = Prefs.isAutoTransferWhenPlayingEnabled(this)
+        switchAutoTransfer.isChecked = autoTransferEnabled
+        tvAutoTransferLabel.text = if (autoTransferEnabled) "Enabled" else "Disabled"
+        tvAutoTransferLabel.setTextColor(
+            ContextCompat.getColor(this, if (autoTransferEnabled) R.color.status_connected else R.color.status_disabled)
         )
 
         val pairedDevices = bluetoothController.getPairedDevices()

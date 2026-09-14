@@ -34,12 +34,15 @@ drawable ic_launcher_foreground
 drawable tv_banner
 id card_status
 id card_toggle
+id card_toggle_auto_transfer
 id card_toggle_notifications
 id cb_managed
 id recycler_devices
 id recycler_logs
+id switch_auto_transfer
 id switch_enabled
 id switch_notifications
+id tv_auto_transfer_label
 id tv_device_address
 id tv_device_badge
 id tv_device_count
