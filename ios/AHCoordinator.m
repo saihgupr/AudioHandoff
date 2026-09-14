@@ -271,6 +271,9 @@ static NSTimeInterval sLastHUDTime = 0;
     NSString *_lastYieldTarget;
     NSTimeInterval _lastYieldTime;
     NSMutableDictionary<NSString *, NSDictionary *> *_peerPlaybackStates;
+    // Cooldowns to prevent ping-pong REQUEST_AUDIO loops
+    NSTimeInterval _lastRequestAudioTime;          // for handlePlaybackStateChanged
+    NSMutableDictionary<NSString *, NSNumber *> *_autoTransferLastRequestTime; // per-target for CLAIM_AUDIO
 }
 
 
@@ -292,6 +295,8 @@ static NSTimeInterval sLastHUDTime = 0;
         _isCurrentlyPlaying = NO;
         _managedHeadphones = @[];
         _peerPlaybackStates = [NSMutableDictionary dictionary];
+        _lastRequestAudioTime = 0;
+        _autoTransferLastRequestTime = [NSMutableDictionary dictionary];
         [self loadPreferences];
     }
     return self;
@@ -468,9 +473,10 @@ static NSTimeInterval sLastHUDTime = 0;
         }
         
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-        static NSTimeInterval sLastRequestTime = 0;
-        if (!connectedDev && !_isConnecting && (now - sLastRequestTime > 2.5 || stateChanged)) {
-            sLastRequestTime = now;
+        // Cooldown: 20s minimum between broadcasts (longer than any realistic trigger loop)
+        // Reset on actual state transition so genuine play→pause→play always fires
+        if (!connectedDev && !_isConnecting && (stateChanged || (now - _lastRequestAudioTime) > 20.0)) {
+            _lastRequestAudioTime = now;
             AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@", _managedHeadphones.firstObject);
             [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
                                           targetHeadphone:_managedHeadphones.firstObject ?: @""
@@ -480,6 +486,8 @@ static NSTimeInterval sLastHUDTime = 0;
                                                       @"app_id": app ?: @"",
                                                       @"priority": @(10)
                                                   }];
+        } else if (!stateChanged) {
+            AHLog(@"Suppressed duplicate REQUEST_AUDIO (cooldown, last: %.0fs ago)", now - _lastRequestAudioTime);
         }
     } else if (stateChanged) {
         AHLog(@"iOS Playback Paused/Stopped");
@@ -664,18 +672,29 @@ static NSTimeInterval sLastHUDTime = 0;
                     NSString *name = message[@"target_bt"][@"name"];
                     NSString *addr = message[@"target_bt"][@"address"];
                     NSString *target = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
-                    AHLog(@"Auto-transferring %@: only iOS is playing", target);
-                    [self showHUDWithTitle:@"Auto-Transfer" subtitle:[NSString stringWithFormat:@"Requesting %@", target] icon:@"arrow.triangle.swap"];
 
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                        [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                                      targetHeadphone:target ?: @""
-                                                        targetAddress:addr ?: @""
-                                                              payload:@{
-                                                                  @"playback_state": @"playing",
-                                                                  @"priority": @(10)
-                                                              }];
-                    });
+                    // Cooldown: prevent ping-pong — don't fire REQUEST_AUDIO for the same target
+                    // more than once every 30 seconds from the CLAIM_AUDIO auto-transfer path.
+                    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+                    NSString *cooldownKey = target ?: @"__default__";
+                    NSTimeInterval lastAutoReq = [_autoTransferLastRequestTime[cooldownKey] doubleValue];
+                    if ((now - lastAutoReq) < 30.0) {
+                        AHLog(@"Auto-transfer suppressed for '%@' (cooldown, last: %.0fs ago)", target, now - lastAutoReq);
+                    } else {
+                        _autoTransferLastRequestTime[cooldownKey] = @(now);
+                        AHLog(@"Auto-transferring %@: only iOS is playing", target);
+                        [self showHUDWithTitle:@"Auto-Transfer" subtitle:[NSString stringWithFormat:@"Requesting %@", target] icon:@"arrow.triangle.swap"];
+
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                                          targetHeadphone:target ?: @""
+                                                            targetAddress:addr ?: @""
+                                                                  payload:@{
+                                                                      @"playback_state": @"playing",
+                                                                      @"priority": @(10)
+                                                                  }];
+                        });
+                    }
                 } else {
                     AHLog(@"Skipping auto-transfer: %lu other peer(s) are actively playing", (unsigned long)otherCount);
                 }
