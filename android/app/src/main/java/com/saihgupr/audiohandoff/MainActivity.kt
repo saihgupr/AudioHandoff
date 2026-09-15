@@ -47,12 +47,12 @@ class MainActivity : AppCompatActivity() {
         coordinator = HandoffCoordinator.getInstance(this)
         bluetoothController = BluetoothController.getInstance(this)
 
+        // Start background foreground service immediately
+        AudioHandoffService.startService(this)
+
         initViews()
         setupAdapters()
         checkPermissions()
-
-        // Start background foreground service
-        AudioHandoffService.startService(this)
 
         updateUi()
     }

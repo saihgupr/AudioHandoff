@@ -2,6 +2,7 @@ package com.saihgupr.audiohandoff
 
 import android.content.ComponentName
 import android.content.Context
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -10,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.util.Log
+import android.view.KeyEvent
 
 class MediaSessionListenerService : NotificationListenerService(), MediaSessionManager.OnActiveSessionsChangedListener {
 
@@ -32,6 +34,14 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         instance = this
         Log.i(TAG, "MediaSessionListenerService Created")
         mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+
+        // Ensure background service and mesh UDP listener are active
+        try {
+            AudioHandoffService.startService(this)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to start AudioHandoffService from onCreate: ${e.message}")
+        }
+        HandoffCoordinator.getInstance(this).start()
     }
 
     override fun onDestroy() {
@@ -55,6 +65,14 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         } catch (e: Exception) {
             Log.e(TAG, "Error registering active session listener: ${e.message}", e)
         }
+
+        // Keep background service running and mesh socket listening
+        try {
+            AudioHandoffService.startService(this)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to start AudioHandoffService from onListenerConnected: ${e.message}")
+        }
+        HandoffCoordinator.getInstance(this).start()
     }
 
     override fun onActiveSessionsChanged(activeControllers: List<MediaController>?) {
@@ -177,6 +195,13 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
                     Log.w(TAG, "Failed to pause controller for $pkg: ${e.message}")
                 }
             }
+        }
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            audioManager?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            audioManager?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to dispatch KEYCODE_MEDIA_PAUSE: ${e.message}")
         }
     }
 }
