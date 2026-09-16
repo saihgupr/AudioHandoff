@@ -47,6 +47,10 @@ public final class MenubarViewModel: ObservableObject {
     @Published public var recentEvents: [HandoffCoordinator.LogItem] = []
     @Published public var connectingDeviceId: String? = nil
     
+    @Published public var clusterPeers: [HandoffCoordinator.ClusterPeerInfo] = []
+    @Published public var diagnostics: [HandoffCoordinator.DiagnosticEntry] = []
+    @Published public var localConnectedHeadphone: BTDeviceInfo? = nil
+    
     private let timeFormatter: DateFormatter = {
         let df = DateFormatter()
         df.dateFormat = "HH:mm:ss"
@@ -76,6 +80,13 @@ public final class MenubarViewModel: ObservableObject {
         self.lastStateChangeFormatted = timeFormatter.string(from: observer.lastStateChangeDate)
         self.meshStatus = coord.lastMeshEventDescription
         self.recentEvents = coord.recentEvents
+        self.diagnostics = Array(coord.diagnostics.prefix(15))
+        
+        // Sort cluster peers by recency
+        self.clusterPeers = coord.clusterPeers.values.sorted(by: { $0.lastHeard > $1.lastHeard })
+        
+        let connectedAudio = BluetoothController.shared.connectedDevices(audioOnly: true)
+        self.localConnectedHeadphone = connectedAudio.first
         
         let paired = BluetoothController.shared.pairedDevices()
         self.devices = paired.map { dev in
@@ -100,6 +111,16 @@ public final class MenubarViewModel: ObservableObject {
                 connectedPeerName: peerName
             )
         }
+    }
+    
+    public func copyDiagnosticLog() {
+        let lines = diagnostics.map { entry in
+            let details = entry.details != nil ? " (\(entry.details!))" : ""
+            return "[\(entry.timeFormatted)] [\(entry.decision)] \(entry.reason)\(details)"
+        }
+        let text = lines.isEmpty ? "No diagnostics recorded yet." : lines.joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
     
     public func toggleEnabled() {

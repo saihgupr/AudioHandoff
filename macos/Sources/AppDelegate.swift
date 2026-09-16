@@ -50,7 +50,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         if #available(macOS 13.0, *) {
             hostingController.sizingOptions = [.intrinsicContentSize]
         }
+        hostingController.preferredContentSize = NSSize(width: 350, height: 460)
         popover.contentViewController = hostingController
+        popover.contentSize = NSSize(width: 350, height: 460)
         self.popover = popover
     }
     
@@ -82,13 +84,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
             
             button.target = self
             button.action = #selector(handleStatusItemClick(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
     }
     
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp {
+        guard let event = NSApp.currentEvent else {
+            togglePopover(sender)
+            return
+        }
+        
+        if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
             showContextMenu(sender)
         } else {
             togglePopover(sender)
@@ -107,13 +113,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     
     private func showPopover(_ button: NSStatusBarButton) {
         MenubarViewModel.shared.refresh()
+        
+        // Ensure popover always has a healthy non-zero size before presenting
         if let hc = popover.contentViewController {
-            let fitting = hc.view.fittingSize
-            if fitting.width > 0 && fitting.height > 0 {
-                popover.contentSize = fitting
-            }
+            let fit = hc.view.fittingSize
+            let w: CGFloat = max(350, fit.width)
+            let h: CGFloat = max(300, fit.height)
+            popover.contentSize = NSSize(width: w, height: h)
         }
+        
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        
+        // Bring app to foreground so popover gets active key status
+        NSApp.activate(ignoringOtherApps: true)
         
         startEventMonitors()
     }
@@ -126,29 +138,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     private func startEventMonitors() {
         stopEventMonitors()
         
-        // Monitor global clicks outside of this application's windows
+        // Monitor global clicks outside of this application's windows to close popover
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self, self.popover.isShown else { return }
             self.closePopover(nil)
-        }
-        
-        // Monitor local clicks inside this application but outside the popover window/button
-        localEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard let self = self, self.popover.isShown else { return event }
-            
-            if let eventWindow = event.window {
-                // If the click is inside the popover window itself, let it proceed normally
-                if eventWindow == self.popover.contentViewController?.view.window {
-                    return event
-                }
-                // If the click is on the status bar button, togglePopover handles it
-                if eventWindow == self.statusItem.button?.window {
-                    return event
-                }
-            }
-            
-            self.closePopover(nil)
-            return event
         }
     }
     

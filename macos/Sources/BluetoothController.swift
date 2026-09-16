@@ -110,20 +110,113 @@ public final class BluetoothController: NSObject {
         }
     }
     
+    /// Returns all currently connected paired devices (audio or all)
+    public func connectedDevices(audioOnly: Bool = true) -> [BTDeviceInfo] {
+        return pairedDevices(audioOnly: audioOnly).filter { $0.isConnected }
+    }
+    
+    /// Normalizes a name or MAC address string for robust cross-platform fuzzy comparison
+    public static func normalizeIdentifier(_ str: String) -> String {
+        return str.lowercased()
+            .replacingOccurrences(of: ":", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    /// Checks if two device names/identifiers match using robust fuzzy comparison
+    public static func matches(target: String, candidate: String) -> Bool {
+        let t = normalizeIdentifier(target)
+        let c = normalizeIdentifier(candidate)
+        guard !t.isEmpty && !c.isEmpty else { return false }
+        if t == c { return true }
+        if t.contains(c) || c.contains(t) { return true }
+        
+        // Handle common variations: "qc45" vs "quietcomfort45", "xm4" vs "wh1000xm4"
+        let tExp = t.replacingOccurrences(of: "quietcomfort", with: "qc")
+        let cExp = c.replacingOccurrences(of: "quietcomfort", with: "qc")
+        if tExp == cExp || tExp.contains(cExp) || cExp.contains(tExp) { return true }
+        
+        return false
+    }
+
     /// Check if a specific device or any whitelisted device is connected
     public func isAnyConnected(targets: [String]) -> BTDeviceInfo? {
         let paired = pairedDevices()
         for target in targets {
-            let clean = target.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let cleanNoPunct = clean.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
+            let clean = target.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { continue }
             if let found = paired.first(where: {
-                let addr = ($0.address).lowercased().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
-                let name = ($0.name).lowercased()
-                return ($0.isConnected && (addr == cleanNoPunct || name == clean || name.contains(clean) || clean.contains(name)))
+                $0.isConnected && (
+                    BluetoothController.matches(target: clean, candidate: $0.address) ||
+                    BluetoothController.matches(target: clean, candidate: $0.name)
+                )
             }) {
                 return found
             }
         }
+        return nil
+    }
+    
+    /// Flexible fuzzy matcher to identify if the requested target is connected locally on the Mac.
+    /// Falls back to checking managed headphones and any connected audio device.
+    public func findMatchingConnectedDevice(requestedName: String?, requestedAddress: String?, managed: [String] = []) -> (device: BTDeviceInfo, matchType: String)? {
+        let connected = connectedDevices(audioOnly: true)
+        guard !connected.isEmpty else { return nil }
+        
+        let reqName = requestedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let reqAddr = requestedAddress?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        
+        // 1. Direct address match
+        if !reqAddr.isEmpty {
+            if let dev = connected.first(where: { BluetoothController.matches(target: reqAddr, candidate: $0.address) }) {
+                return (dev, "Direct address match '\(reqAddr)'")
+            }
+        }
+        
+        // 2. Direct name match / substring match
+        if !reqName.isEmpty {
+            if let dev = connected.first(where: { BluetoothController.matches(target: reqName, candidate: $0.name) }) {
+                return (dev, "Direct name match '\(reqName)'")
+            }
+        }
+        
+        // 3. Match against any managed headphones that are currently connected
+        for m in managed {
+            let cleanM = m.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanM.isEmpty else { continue }
+            
+            // If requested target mentions the managed item or vice versa
+            let matchesReq = (!reqName.isEmpty && BluetoothController.matches(target: reqName, candidate: cleanM)) ||
+                             (!reqAddr.isEmpty && BluetoothController.matches(target: reqAddr, candidate: cleanM))
+            
+            if matchesReq {
+                if let dev = connected.first(where: {
+                    BluetoothController.matches(target: cleanM, candidate: $0.address) ||
+                    BluetoothController.matches(target: cleanM, candidate: $0.name)
+                }) {
+                    return (dev, "Managed headphone match '\(cleanM)'")
+                }
+            }
+        }
+        
+        // 4. If requestedTarget was specified but didn't match directly, check if ANY managed headphone is connected
+        for m in managed {
+            let cleanM = m.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanM.isEmpty else { continue }
+            if let dev = connected.first(where: {
+                BluetoothController.matches(target: cleanM, candidate: $0.address) ||
+                BluetoothController.matches(target: cleanM, candidate: $0.name)
+            }) {
+                return (dev, "Fallback to connected managed headphone '\(dev.name)'")
+            }
+        }
+        
+        // 5. If only 1 audio device is connected to the Mac, yield it as best-effort fallback
+        if connected.count == 1, let singleDev = connected.first {
+            return (singleDev, "Single active connected audio device fallback '\(singleDev.name)'")
+        }
+        
         return nil
     }
     

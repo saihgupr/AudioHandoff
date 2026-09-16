@@ -45,6 +45,51 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         public let timestamp: Date
     }
     
+    public struct ClusterPeerInfo: Identifiable, Equatable {
+        public var id: String
+        public var name: String
+        public var platform: String
+        public var playbackState: String  // "playing", "paused", "idle"
+        public var currentApp: String?
+        public var heldDeviceName: String?
+        public var lastHeard: Date
+        
+        public var isPlaying: Bool { playbackState.lowercased() == "playing" }
+        
+        public var relativeTime: String {
+            let elapsed = Int(Date().timeIntervalSince(lastHeard))
+            if elapsed < 5 { return "Active now" }
+            if elapsed < 60 { return "\(elapsed)s ago" }
+            let mins = elapsed / 60
+            return "\(mins)m ago"
+        }
+        
+        public var iconName: String {
+            let p = platform.lowercased()
+            let n = name.lowercased()
+            if p.contains("ipad") || n.contains("ipad") { return "ipad" }
+            if p.contains("iphone") || n.contains("iphone") { return "iphone" }
+            if p.contains("tv") || n.contains("tv") || p.contains("android") { return "tv" }
+            if n.contains("mini") { return "macmini" }
+            if p.contains("mac") || n.contains("mac") { return "laptopcomputer" }
+            return "display"
+        }
+    }
+    
+    public struct DiagnosticEntry: Identifiable, Equatable {
+        public let id = UUID()
+        public let timestamp: Date
+        public let decision: String // "YIELDED", "IGNORED", "MISMATCH", "CLAIMED", "CONNECTED", "ERROR"
+        public let reason: String
+        public let details: String?
+        
+        public var timeFormatted: String {
+            let df = DateFormatter()
+            df.dateFormat = "HH:mm:ss"
+            return df.string(from: timestamp)
+        }
+    }
+    
     public struct LogItem: Identifiable, Equatable {
         public let id = UUID()
         public let timestamp: String
@@ -64,6 +109,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     
     public private(set) var activePeerHolder: PeerHolderInfo? = nil
     public private(set) var recentEvents: [LogItem] = []
+    public private(set) var diagnostics: [DiagnosticEntry] = []
+    public private(set) var clusterPeers: [String: ClusterPeerInfo] = [:]
     public private(set) var currentMediaDescription: String = "Idle"
     public private(set) var lastMeshEventDescription: String = "Idle (Port \(MeshNetworkManager.port))"
     
@@ -173,11 +220,50 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var lastLogRecord: LastLogRecord?
     private let logLock = NSLock()
     
+    public func recordDiagnostic(decision: String, reason: String, details: String? = nil) {
+        let entry = DiagnosticEntry(timestamp: Date(), decision: decision, reason: reason, details: details)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.diagnostics.insert(entry, at: 0)
+            if self.diagnostics.count > 30 {
+                self.diagnostics.removeLast()
+            }
+            self.onStateChanged?(self.statusDescription)
+        }
+        AHLogMac("[DIAGNOSTIC] [\(decision)] \(reason)\(details != nil ? " (\(details!))" : "")")
+    }
+    
+    public func updatePeer(from sender: HandoffSender, playbackState: String?, currentApp: String?, heldDeviceName: String?) {
+        var peer = clusterPeers[sender.id] ?? ClusterPeerInfo(
+            id: sender.id,
+            name: sender.name,
+            platform: sender.platform,
+            playbackState: playbackState ?? "idle",
+            currentApp: currentApp,
+            heldDeviceName: heldDeviceName,
+            lastHeard: Date()
+        )
+        peer.name = sender.name
+        peer.platform = sender.platform
+        peer.lastHeard = Date()
+        if let state = playbackState {
+            peer.playbackState = state
+        }
+        if let app = currentApp {
+            peer.currentApp = app
+        }
+        if let held = heldDeviceName {
+            peer.heldDeviceName = held
+        }
+        clusterPeers[sender.id] = peer
+    }
+
     public func clearLog() {
         logLock.lock()
         lastLogRecord = nil
         logLock.unlock()
         recentEvents.removeAll()
+        diagnostics.removeAll()
         onStateChanged?(statusDescription)
     }
     
@@ -406,28 +492,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastMeshEventDescription = "\(message.type) from \(message.sender.name) (\(dateFormatter.string(from: Date())))"
         guard isEnabled else { return }
         
+        // Update cluster peer registry from every valid mesh message
+        let msgApp = message.payload?.app_id
+        
         switch message.type {
         case "REQUEST_AUDIO":
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: true)
+            updatePeer(from: message.sender, playbackState: "playing", currentApp: msgApp, heldDeviceName: nil)
+            
             let targetAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let targetName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let requestedTarget = !targetName.isEmpty ? targetName : targetAddr
             let resolvedTarget = resolveDeviceName(target: requestedTarget)
-            
-            let targetsToCheck: [String]
-            if !requestedTarget.isEmpty {
-                targetsToCheck = [requestedTarget]
-            } else if !managedHeadphones.isEmpty {
-                targetsToCheck = managedHeadphones
-            } else {
-                let paired = BluetoothController.shared.pairedDevices()
-                let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
-                let preferred = paired.filter { dev in
-                    let n = dev.name.lowercased()
-                    return audioKeywords.contains { n.contains($0) }
-                }
-                targetsToCheck = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
-            }
             
             AHLogMac("[Coordinator] Recv REQUEST_AUDIO from '\(message.sender.name)' for '\(requestedTarget.isEmpty ? "all" : requestedTarget)'")
             
@@ -441,27 +517,38 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             logEvent(tag: "REQUEST", sender: message.sender.name, message: "Requested audio for \(resolvedTarget)", notify: false)
             
-            if let activeDev = BluetoothController.shared.isAnyConnected(targets: targetsToCheck) {
+            // Robust fuzzy matching against connected devices on Mac
+            let matchResult = BluetoothController.shared.findMatchingConnectedDevice(
+                requestedName: targetName.isEmpty ? nil : targetName,
+                requestedAddress: targetAddr.isEmpty ? nil : targetAddr,
+                managed: managedHeadphones
+            )
+            
+            if let (activeDev, matchReason) = matchResult {
                 let now = Date().timeIntervalSince1970
                 if activeDev.name == lastYieldDevice && (now - lastYieldTime) < 1.5 {
+                    recordDiagnostic(decision: "IGNORED", reason: "Duplicate REQUEST_AUDIO from \(message.sender.name) within cooldown", details: "Device: \(activeDev.name)")
                     return
                 }
                 lastYieldDevice = activeDev.name
                 lastYieldTime = now
 
                 let activeName = resolveDeviceName(target: activeDev.name)
-                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "AudioHandoff", subtitle: "")
+                recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(message.sender.name) (\(matchReason))", details: "Playback initiated on \(message.sender.name)")
+                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "Audio Handoff", subtitle: "Transferring to \(message.sender.name)")
                 
-                // Pause any local media on Mac
+                // 1. Pause local media immediately
                 MediaRemoteObserver.shared.sendPauseCommand()
                 
                 let requesterId = message.sender.id
                 let requesterName = message.sender.name
                 
+                // 2. Disconnect Bluetooth device
                 BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
                     guard let self = self else { return }
-                    self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected for \(message.sender.name)", notify: false)
+                    self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected \(activeName) for \(message.sender.name)", notify: false)
                     
+                    // 3. Broadcast RELEASE_AUDIO over mesh
                     let sendRelease = {
                         MeshNetworkManager.shared.broadcast(
                             type: "RELEASE_AUDIO",
@@ -485,6 +572,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     self.onStateChanged?(self.statusDescription)
                 }
             } else {
+                let connected = BluetoothController.shared.connectedDevices(audioOnly: true)
+                let connectedStr = connected.isEmpty ? "None" : connected.map { "\($0.name) (\($0.address))" }.joined(separator: ", ")
+                let reason = "REQUEST_AUDIO from \(message.sender.name) for '\(requestedTarget.isEmpty ? "any" : requestedTarget)': target not connected on Mac"
+                recordDiagnostic(decision: "IGNORED", reason: reason, details: "Connected locally: [\(connectedStr)]")
                 onStateChanged?(statusDescription)
             }
             
@@ -496,11 +587,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let resolved = resolveDeviceName(target: rawTarget)
             let hasResolvedDevice = !resolved.isEmpty && resolved != "Headphones" && !resolved.contains(":")
             
+            updatePeer(from: message.sender, playbackState: "playing", currentApp: msgApp, heldDeviceName: hasResolvedDevice ? resolved : nil)
+            
             let statusText = hasResolvedDevice ? "Active on \(resolved)" : "Playing audio"
             logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
             
         case "RELEASE_AUDIO":
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: false)
+            updatePeer(from: message.sender, playbackState: "paused", currentApp: msgApp, heldDeviceName: nil)
             if activePeerHolder?.peerName == message.sender.name {
                 activePeerHolder = nil
             }
@@ -520,13 +614,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let matchesName = (message.payload?.recipient_name?.lowercased() == myName.lowercased())
                 if !matchesId && !matchesName {
                     AHLogMac("[Coordinator] Recv RELEASE_AUDIO for '\(message.payload?.recipient_name ?? targetRecipient)' (not me: '\(myName)'). Ignoring.")
+                    recordDiagnostic(decision: "IGNORED", reason: "RELEASE_AUDIO addressed to '\(message.payload?.recipient_name ?? targetRecipient)', not this Mac")
                     onStateChanged?(statusDescription)
                     return
                 }
             }
             
             guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
-                AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac is not playing media. Ignoring.")
+                AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac has no active audio playing. Ignoring.")
+                recordDiagnostic(decision: "IGNORED", reason: "RELEASE_AUDIO from \(message.sender.name) ignored: Mac is not currently playing media")
                 onStateChanged?(statusDescription)
                 return
             }
@@ -547,6 +643,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             if !targetsToConnect.isEmpty {
                 logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(resolvedTarget)...", notify: false)
+                recordDiagnostic(decision: "CONNECTED", reason: "Connecting to \(resolvedTarget) following peer release from \(message.sender.name)")
                 // Allow Bluetooth radio 150ms to settle after peer disconnects
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                     self?.performDirectConnection(targets: targetsToConnect, reason: "Peer Released Audio")
@@ -556,6 +653,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         case "ANNOUNCE":
             let isAnnouncePlaying = (message.payload?.playback_state == "playing")
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: isAnnouncePlaying)
+            updatePeer(from: message.sender, playbackState: message.payload?.playback_state ?? "idle", currentApp: msgApp, heldDeviceName: nil)
             logEvent(tag: "ANNOUNCE", sender: message.sender.name, message: "Announced presence (\(message.sender.platform))", notify: false)
             
         case "CLAIM_AUDIO":
@@ -567,6 +665,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             let claimantPlaying = (message.payload?.playback_state == "playing")
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: claimantPlaying)
+            updatePeer(from: message.sender, playbackState: claimantPlaying ? "playing" : "idle", currentApp: msgApp, heldDeviceName: hasResolvedDevice ? resolved : nil)
             
             peerHolders[message.sender.id] = [resolved]
             activePeerHolder = PeerHolderInfo(
@@ -581,6 +680,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 ? "Connected to \(resolved)"
                 : "Took headphone audio"
             logEvent(tag: "CLAIM", sender: message.sender.name, message: claimText, notify: false)
+            recordDiagnostic(decision: "CLAIMED", reason: "\(message.sender.name) claimed ownership of \(resolved)", details: "Playback state: \(claimantPlaying ? "playing" : "idle")")
             
             // Auto-Transfer When Playing:
             // If this Mac is playing media, the claimant peer is idle,
@@ -595,7 +695,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let otherCount = otherPeersPlayingCount(excluding: [message.sender.id, message.sender.name, myId, myName])
                 
                 if otherCount == 0 {
-                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: true, title: "AudioHandoff", subtitle: "Transferring to Mac")
+                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: true, title: "Audio Handoff", subtitle: "Transferring to Mac")
+                    recordDiagnostic(decision: "YIELDED", reason: "Auto-transfer requested for \(resolved): only Mac is playing")
                     
                     let primaryTarget = !rawTarget.isEmpty ? rawTarget : (managedHeadphones.first ?? "")
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
@@ -619,6 +720,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     }
                 } else {
                     AHLogMac("[Coordinator] Skipping auto-transfer: \(otherCount) other peer(s) are actively playing.")
+                    recordDiagnostic(decision: "IGNORED", reason: "Skipped auto-transfer: \(otherCount) other peer(s) are actively playing")
                 }
             }
             
