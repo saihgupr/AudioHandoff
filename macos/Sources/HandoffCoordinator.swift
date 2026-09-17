@@ -234,6 +234,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     }
     
     public func updatePeer(from sender: HandoffSender, playbackState: String?, currentApp: String?, heldDeviceName: String?) {
+        let now = Date()
+        // Prune peers not heard from in > 120 seconds
+        clusterPeers = clusterPeers.filter { _, info in
+            now.timeIntervalSince(info.lastHeard) < 120.0
+        }
+        
         var peer = clusterPeers[sender.id] ?? ClusterPeerInfo(
             id: sender.id,
             name: sender.name,
@@ -241,11 +247,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             playbackState: playbackState ?? "idle",
             currentApp: currentApp,
             heldDeviceName: heldDeviceName,
-            lastHeard: Date()
+            lastHeard: now
         )
         peer.name = sender.name
         peer.platform = sender.platform
-        peer.lastHeard = Date()
+        peer.lastHeard = now
         if let state = playbackState {
             peer.playbackState = state
         }

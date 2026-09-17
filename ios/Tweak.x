@@ -7,11 +7,13 @@
 typedef void (*MRRegisterFunc)(dispatch_queue_t);
 typedef void (*MRIsPlayingFunc)(dispatch_queue_t, void (^)(Boolean));
 
+#import <AVFoundation/AVFoundation.h>
+
 static MRIsPlayingFunc sMRGetIsPlaying = NULL;
 
 static void checkPlaybackStateAndNotify() {
     BOOL isPlaying = NO;
-    NSString *appName = @"Media";
+    NSString *appName = nil;
     
     // Check 1: SBMediaController (authoritative in SpringBoard)
     Class sbMediaClass = objc_getClass("SBMediaController");
@@ -26,25 +28,39 @@ static void checkPlaybackStateAndNotify() {
             }
             if ([mediaCtrl respondsToSelector:@selector(nowPlayingApplication)]) {
                 id app = [mediaCtrl performSelector:@selector(nowPlayingApplication)];
-                if (app && [app respondsToSelector:@selector(displayName)]) {
-                    appName = [app performSelector:@selector(displayName)] ?: @"Media";
+                if (app) {
+                    if ([app respondsToSelector:@selector(displayName)]) {
+                        appName = [app performSelector:@selector(displayName)];
+                    }
+                    if ((!appName || appName.length == 0) && [app respondsToSelector:@selector(bundleIdentifier)]) {
+                        appName = [app performSelector:@selector(bundleIdentifier)];
+                    }
                 }
             }
         }
     }
     
+    // Check 2: AVAudioSession isOtherAudioPlaying (detects third-party audio apps e.g. Podcasts, YouTube)
+    if (!isPlaying) {
+        AVAudioSession *session = [AVAudioSession sharedInstance];
+        if (session.isOtherAudioPlaying) {
+            isPlaying = YES;
+        }
+    }
+    
     if (isPlaying) {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName];
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media"];
         return;
     }
     
-    // Check 2: MRMediaRemoteGetNowPlayingApplicationIsPlaying
+    // Check 3: MRMediaRemoteGetNowPlayingApplicationIsPlaying
     if (sMRGetIsPlaying) {
         sMRGetIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:(BOOL)isPlayingNow app:@"Media"];
+            BOOL active = (BOOL)isPlayingNow || [AVAudioSession sharedInstance].isOtherAudioPlaying;
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:appName ?: @"Media"];
         });
     } else {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:@"Media"];
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:appName ?: @"Media"];
     }
 }
 

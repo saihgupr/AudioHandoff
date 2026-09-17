@@ -28,6 +28,7 @@ public final class MediaRemoteObserver: NSObject {
     
     private var pollTimer: Timer?
     private var isQuerying = false
+    private var consecutiveIdleCount = 0
     private let queryQueue = DispatchQueue(label: "com.saihgupr.AudioHandoff.MediaRemoteQuery", qos: .userInitiated)
     
     // MediaRemote C function types
@@ -196,7 +197,21 @@ public final class MediaRemoteObserver: NSObject {
             let result = self.queryMediaInfo()
             
             DispatchQueue.main.async {
-                self.updateState(newState: result.state, app: result.app, track: result.track)
+                if result.state == .idle {
+                    // Debounce: If we previously had active/paused media, require 3 consecutive idle checks
+                    // (~6 seconds) before dropping to .idle, to avoid flipping on sporadic query drops.
+                    if self.currentState != .idle {
+                        self.consecutiveIdleCount += 1
+                        if self.consecutiveIdleCount < 3 {
+                            return
+                        }
+                    }
+                    self.consecutiveIdleCount = 0
+                    self.updateState(newState: .idle, app: nil, track: nil)
+                } else {
+                    self.consecutiveIdleCount = 0
+                    self.updateState(newState: result.state, app: result.app, track: result.track)
+                }
             }
         }
     }
@@ -354,7 +369,7 @@ public final class MediaRemoteObserver: NSObject {
         do {
             try process.run()
             // Use a timeout — don't block the query queue for long
-            let deadline = DispatchTime.now() + .milliseconds(800)
+            let deadline = DispatchTime.now() + .milliseconds(1500)
             let sem = DispatchSemaphore(value: 0)
             DispatchQueue.global().async {
                 process.waitUntilExit()

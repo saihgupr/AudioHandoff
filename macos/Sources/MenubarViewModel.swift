@@ -82,8 +82,11 @@ public final class MenubarViewModel: ObservableObject {
         self.recentEvents = coord.recentEvents
         self.diagnostics = Array(coord.diagnostics.prefix(15))
         
-        // Sort cluster peers by recency
-        self.clusterPeers = coord.clusterPeers.values.sorted(by: { $0.lastHeard > $1.lastHeard })
+        // Filter out stale peers (not heard from in > 60s) and sort by recency
+        let now = Date()
+        self.clusterPeers = coord.clusterPeers.values
+            .filter { now.timeIntervalSince($0.lastHeard) < 60.0 }
+            .sorted(by: { $0.lastHeard > $1.lastHeard })
         
         let connectedAudio = BluetoothController.shared.connectedDevices(audioOnly: true)
         self.localConnectedHeadphone = connectedAudio.first
