@@ -488,7 +488,7 @@ static NSTimeInterval sLastHUDTime = 0;
         if (connectedDev) return;
 
         AHLog(@"Fallback timeout expired (600ms) -> triggering direct connect to %@ (reason: Fallback Timeout)", target);
-        [strongSelf performConnectionToTarget:target reason:@"Fallback Timeout (No Peer Holding Link)"];
+        [strongSelf performConnectionToTarget:target reason:@"Fallback Timeout (No Peer Holding Link)" showToast:NO];
     });
     _fallbackConnectTimer = timer;
     dispatch_resume(timer);
@@ -540,6 +540,10 @@ static NSTimeInterval sLastHUDTime = 0;
 }
 
 - (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason {
+    [self performConnectionToTarget:target reason:reason showToast:NO];
+}
+
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast {
     [self cancelFallbackTimeout];
     if (!target.length) return;
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
@@ -556,8 +560,10 @@ static NSTimeInterval sLastHUDTime = 0;
     AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
     NSString *displayName = dev.name.length ? dev.name : target;
 
-    AHLog(@"Connecting to %@ (%@) (reason: %@)...", displayName, target, reason);
-    [self showHUDWithTitle:@"Connecting..." subtitle:displayName icon:@"headphones"];
+    AHLog(@"Connecting to %@ (%@) (reason: %@, showToast: %d)...", displayName, target, reason, showToast);
+    if (showToast) {
+        [self showHUDWithTitle:@"Connecting..." subtitle:displayName icon:@"headphones"];
+    }
 
     __weak typeof(self) weakSelf = self;
     [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target completion:^(BOOL success, AHBluetoothDevice *connectedDevice) {
@@ -691,7 +697,7 @@ static NSTimeInterval sLastHUDTime = 0;
         AHLog(@"Remote node '%@' released audio for '%@'. Connecting immediately on iOS!", senderName, reqTarget);
         
         if (reqTarget) {
-            [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio"];
+            [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio" showToast:YES];
         }
     } else if ([type isEqualToString:@"ANNOUNCE"]) {
         BOOL isPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
