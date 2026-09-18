@@ -45,9 +45,16 @@ public final class MediaRemoteObserver: NSObject {
     private let selBundleIdentifier    = NSSelectorFromString("bundleIdentifier")
     private let selLocalNowPlayingItem = NSSelectorFromString("localNowPlayingItem")
     private let selNowPlayingInfo      = NSSelectorFromString("nowPlayingInfo")
+    private let selMetadata            = NSSelectorFromString("metadata")
+    private let selTitle               = NSSelectorFromString("title")
+    private let selTrackArtistName     = NSSelectorFromString("trackArtistName")
+    private let selAlbumName           = NSSelectorFromString("albumName")
+    private let selPlaybackRate        = NSSelectorFromString("playbackRate")
     
-    
-    // Pre-compiled NSAppleScript for Music/Spotify (in-process, no subprocess)
+    // Concurrency and rate limiting for fallback osascript subprocess
+    private var isRunningOsascript = false
+    private var lastOsascriptTime: Date = .distantPast
+    private let osascriptLock = NSLock()
     private var musicScript: NSAppleScript?
     private var spotifyScript: NSAppleScript?
     
@@ -230,9 +237,14 @@ public final class MediaRemoteObserver: NSObject {
             return result
         }
         
-        // Step 3: osascript fallback (mirrors getMediaInfo.scpt from MediaStateMonitorMac)
-        if let result = queryViaOsascript() {
-            return result
+        // Step 3: Only if MRNowPlayingRequest class is unavailable in-process,
+        //         fall back to the osascript subprocess.
+        //         If MRNowPlayingRequest is loaded, we already confirmed in-process that no media is playing;
+        //         do NOT run subprocesses while idle!
+        if NSClassFromString("MRNowPlayingRequest") == nil {
+            if let result = queryViaOsascript() {
+                return result
+            }
         }
         
         return (.idle, nil, nil)
@@ -273,17 +285,22 @@ public final class MediaRemoteObserver: NSObject {
         var rate = 0.0
         
         // 1. Check item.metadata (MRContentItemMetadata) — modern macOS (Sonoma, Sequoia, etc.)
-        if let metadata = item.value(forKey: "metadata") as? NSObject {
-            if let t = metadata.value(forKey: "title") as? String {
+        if item.responds(to: selMetadata),
+           let metadata = item.perform(selMetadata)?.takeUnretainedValue() as? NSObject {
+            if metadata.responds(to: selTitle),
+               let t = metadata.perform(selTitle)?.takeUnretainedValue() as? String {
                 title = t.trimmed
             }
-            if let a = metadata.value(forKey: "trackArtistName") as? String {
+            if metadata.responds(to: selTrackArtistName),
+               let a = metadata.perform(selTrackArtistName)?.takeUnretainedValue() as? String {
                 artist = a.trimmed
             }
-            if let alb = metadata.value(forKey: "albumName") as? String {
+            if metadata.responds(to: selAlbumName),
+               let alb = metadata.perform(selAlbumName)?.takeUnretainedValue() as? String {
                 album = alb.trimmed
             }
-            if let r = metadata.value(forKey: "playbackRate") as? NSNumber {
+            if metadata.responds(to: selPlaybackRate),
+               let r = metadata.perform(selPlaybackRate)?.takeUnretainedValue() as? NSNumber {
                 rate = r.doubleValue
             }
         }
@@ -316,9 +333,29 @@ public final class MediaRemoteObserver: NSObject {
     }
     
     // MARK: - Step 2: osascript subprocess (mirrors getMediaInfoFromMediaRemote in getMediaInfo.scpt)
-    //         Only invoked when in-process TCC is blocked. Called at most every 2s via timer.
+    //         Only invoked when in-process reflection is unavailable. Cooldown + terminationHandler to avoid leaks.
     
     private func queryViaOsascript() -> (state: PlaybackState, app: String?, track: String?)? {
+        osascriptLock.lock()
+        guard !isRunningOsascript else {
+            osascriptLock.unlock()
+            return nil
+        }
+        let now = Date()
+        guard now.timeIntervalSince(lastOsascriptTime) >= 3.0 else {
+            osascriptLock.unlock()
+            return nil
+        }
+        isRunningOsascript = true
+        lastOsascriptTime = now
+        osascriptLock.unlock()
+        
+        defer {
+            osascriptLock.lock()
+            isRunningOsascript = false
+            osascriptLock.unlock()
+        }
+        
         // Inline AppleScript source mirroring getMediaInfoFromMediaRemote() from getMediaInfo.scpt
         let scriptSource = """
         use framework "AppKit"
@@ -366,24 +403,27 @@ public final class MediaRemoteObserver: NSObject {
         process.standardOutput = pipe
         process.standardError = Pipe()   // swallow stderr
         
+        let sem = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            sem.signal()
+        }
+        
         do {
             try process.run()
-            // Use a timeout — don't block the query queue for long
-            let deadline = DispatchTime.now() + .milliseconds(1500)
-            let sem = DispatchSemaphore(value: 0)
-            DispatchQueue.global().async {
-                process.waitUntilExit()
-                sem.signal()
-            }
-            guard sem.wait(timeout: deadline) == .success else {
-                process.terminate()
-                return nil
-            }
         } catch {
             return nil
         }
         
+        let waitResult = sem.wait(timeout: .now() + .milliseconds(1500))
+        if waitResult == .timedOut {
+            process.terminationHandler = nil
+            process.terminate()
+            try? pipe.fileHandleForReading.close()
+            return nil
+        }
+        
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        try? pipe.fileHandleForReading.close()
         let output = String(data: data, encoding: .utf8)?.trimmed ?? ""
         
         AHLogMac("[MediaRemote] osascript result: \(output)")

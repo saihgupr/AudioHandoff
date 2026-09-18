@@ -23,29 +23,34 @@ public final class BluetoothController: NSObject {
         super.init()
     }
     
-    /// Safely fetches paired IOBluetoothDevices without deadlocking on the main queue during coordinator initialization
-    private func safePairedIOBluetoothDevices() -> [IOBluetoothDevice] {
-        if Thread.isMainThread {
-            var fetched: [IOBluetoothDevice]?
-            let sem = DispatchSemaphore(value: 0)
-            DispatchQueue.global(qos: .userInitiated).async {
-                fetched = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]
-                sem.signal()
-            }
-            let deadline = Date().addingTimeInterval(2.0)
-            while sem.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
-                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-                if Date() > deadline { break }
-            }
-            return fetched ?? []
-        } else {
-            return (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+    private var cachedPairedDevices: [IOBluetoothDevice] = []
+    private var lastPairedDevicesFetch: Date = .distantPast
+    private let cacheLock = NSLock()
+    
+    /// Thread-safe fetch of paired IOBluetoothDevices with a 1.0s TTL cache to avoid redundant IPC and eliminate runloop spinning
+    private func getPairedIOBluetoothDevices(forceRefresh: Bool = false) -> [IOBluetoothDevice] {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        let now = Date()
+        if !forceRefresh && now.timeIntervalSince(lastPairedDevicesFetch) < 1.0 {
+            return cachedPairedDevices
         }
+        let list = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+        cachedPairedDevices = list
+        lastPairedDevicesFetch = now
+        return list
+    }
+    
+    /// Invalidates the device cache (e.g. after connection state changes)
+    public func invalidateDeviceCache() {
+        cacheLock.lock()
+        lastPairedDevicesFetch = .distantPast
+        cacheLock.unlock()
     }
     
     /// Returns all paired Bluetooth devices, filtering to audio output devices and deduplicating
     public func pairedDevices(audioOnly: Bool = true) -> [BTDeviceInfo] {
-        let list = safePairedIOBluetoothDevices()
+        let list = getPairedIOBluetoothDevices()
         guard !list.isEmpty else {
             return []
         }
@@ -237,8 +242,11 @@ public final class BluetoothController: NSObject {
                 let p = Process()
                 p.launchPath = blueutil
                 p.arguments = ["--connect", addr]
-                try? p.run()
-                p.waitUntilExit()
+                let sem = DispatchSemaphore(value: 0)
+                p.terminationHandler = { _ in sem.signal() }
+                if (try? p.run()) != nil {
+                    _ = sem.wait(timeout: .now() + .seconds(3))
+                }
             }
             
             // If not connected yet, try IOBluetooth openConnection
@@ -247,6 +255,7 @@ public final class BluetoothController: NSObject {
                 Thread.sleep(forTimeInterval: 0.5)
             }
             
+            self?.invalidateDeviceCache()
             let success = dev.isConnected()
             
             DispatchQueue.main.async {
@@ -269,6 +278,7 @@ public final class BluetoothController: NSObject {
         
         // 1. Instantly sever connection via IOBluetooth (takes ~20ms)
         _ = dev.closeConnection()
+        invalidateDeviceCache()
         
         // 2. Also ensure blueutil cleans up state in background asynchronously
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -276,9 +286,13 @@ public final class BluetoothController: NSObject {
                 let p = Process()
                 p.launchPath = blueutil
                 p.arguments = ["--disconnect", addr]
-                try? p.run()
-                p.waitUntilExit()
+                let sem = DispatchSemaphore(value: 0)
+                p.terminationHandler = { _ in sem.signal() }
+                if (try? p.run()) != nil {
+                    _ = sem.wait(timeout: .now() + .seconds(3))
+                }
             }
+            self?.invalidateDeviceCache()
         }
         
         // 3. Immediately notify completion without blocking
@@ -290,7 +304,7 @@ public final class BluetoothController: NSObject {
     
     /// Finds a paired device by address or friendly name
     public func findDevice(target: String) -> IOBluetoothDevice? {
-        let list = safePairedIOBluetoothDevices()
+        let list = getPairedIOBluetoothDevices()
         guard !list.isEmpty else { return nil }
         
         let targetTrimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
