@@ -20,6 +20,9 @@ fi
 if [ -f "$DIR/Resources/MenuBarIcon.png" ]; then
     cp "$DIR/Resources/MenuBarIcon"*.png "$APP_DIR/Contents/Resources/" 2>/dev/null || true
 fi
+if [ -f "$DIR/Resources/getMediaInfo.scpt" ]; then
+    cp "$DIR/Resources/getMediaInfo.scpt" "$APP_DIR/Contents/Resources/getMediaInfo.scpt"
+fi
 
 cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>

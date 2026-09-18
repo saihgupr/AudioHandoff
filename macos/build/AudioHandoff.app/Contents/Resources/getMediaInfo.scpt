@@ -54,7 +54,7 @@ on getMediaInfoFromMediaRemote()
             set artist to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoArtist") as text
             set playbackRate to (infoDict's valueForKey:"kMRMediaRemoteNowPlayingInfoPlaybackRate") as real
             
-            if playbackRate = 1 then
+            if playbackRate > 0 or playbackRate = 1 then
                 return "Playing: " & title & " - " & album & " - " & artist & " | " & appName
             else if title ≠ "" then
                 return "Paused: " & title & " - " & album & " - " & artist & " | " & appName
