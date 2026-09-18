@@ -18,7 +18,7 @@ public struct MenubarPopdownView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             // 1. Header with Master Switch & Mode
             headerSection
             
@@ -42,13 +42,13 @@ public struct MenubarPopdownView: View {
             }
             
             Divider()
-                .padding(.vertical, 2)
+                .padding(.vertical, 1)
             
             // 7. Footer Status Bar
             footerSection
         }
-        .padding(14)
-        .frame(width: 350)
+        .padding(12)
+        .frame(width: 340)
         .fixedSize(horizontal: false, vertical: true)
     }
     

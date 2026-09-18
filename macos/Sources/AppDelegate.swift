@@ -50,9 +50,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         if #available(macOS 13.0, *) {
             hostingController.sizingOptions = [.intrinsicContentSize]
         }
-        hostingController.preferredContentSize = NSSize(width: 350, height: 460)
         popover.contentViewController = hostingController
-        popover.contentSize = NSSize(width: 350, height: 460)
         self.popover = popover
     }
     
@@ -114,11 +112,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     private func showPopover(_ button: NSStatusBarButton) {
         MenubarViewModel.shared.refresh()
         
-        // Ensure popover always has a healthy non-zero size before presenting
+        // Size popover dynamically to content's natural fitting size
         if let hc = popover.contentViewController {
             let fit = hc.view.fittingSize
-            let w: CGFloat = max(350, fit.width)
-            let h: CGFloat = max(300, fit.height)
+            let w: CGFloat = fit.width > 0 ? fit.width : 350
+            let h: CGFloat = fit.height > 0 ? fit.height : 100
             popover.contentSize = NSSize(width: w, height: h)
         }
         
