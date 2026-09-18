@@ -273,6 +273,7 @@ static NSTimeInterval sLastHUDTime = 0;
     NSMutableDictionary<NSString *, NSDictionary *> *_peerPlaybackStates;
     // Cooldowns to prevent ping-pong REQUEST_AUDIO loops
     NSTimeInterval _lastRequestAudioTime;          // for handlePlaybackStateChanged
+    NSTimeInterval _lastPlaybackStopTime;         // to distinguish track transitions from genuine play starts
     NSMutableDictionary<NSString *, NSNumber *> *_autoTransferLastRequestTime; // per-target for CLAIM_AUDIO
     dispatch_source_t _fallbackConnectTimer;
 }
@@ -297,6 +298,7 @@ static NSTimeInterval sLastHUDTime = 0;
         _managedHeadphones = @[];
         _peerPlaybackStates = [NSMutableDictionary dictionary];
         _lastRequestAudioTime = 0;
+        _lastPlaybackStopTime = 0;
         _autoTransferLastRequestTime = [NSMutableDictionary dictionary];
         [self loadPreferences];
     }
@@ -501,15 +503,18 @@ static NSTimeInterval sLastHUDTime = 0;
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
 
     if (isPlaying) {
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        // Distinguish brief track transitions (gap < 2.0s) from genuine new playback starts
+        BOOL isSongTransition = (stateChanged && _lastPlaybackStopTime > 0 && (now - _lastPlaybackStopTime) < 2.0);
+
         NSString *appName = app.length > 0 ? app : @"Media";
-        if (stateChanged) {
+        if (stateChanged && !isSongTransition) {
             AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
         }
         
-        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-        // Cooldown: 20s minimum between broadcasts (longer than any realistic trigger loop)
-        // Reset on actual state transition so genuine play→pause→play always fires
-        if (!connectedDev && !_isConnecting && (stateChanged || (now - _lastRequestAudioTime) > 20.0)) {
+        // Only request audio when playback genuinely starts from a stopped/paused state.
+        // Never trigger or arm fallback on ongoing playback, track changes, or metadata updates.
+        if (!connectedDev && !_isConnecting && stateChanged && !isSongTransition && (now - _lastRequestAudioTime > 2.0)) {
             _lastRequestAudioTime = now;
             NSString *primaryTarget = _managedHeadphones.firstObject ?: @"";
             AHBluetoothDevice *targetDev = [[AHBluetoothManager sharedInstance] findDeviceNamed:primaryTarget orAddress:primaryTarget];
@@ -526,11 +531,10 @@ static NSTimeInterval sLastHUDTime = 0;
                                                       @"priority": @(10)
                                                   }];
             [self armFallbackTimeoutToTarget:targetName];
-        } else if (!stateChanged) {
-            AHLog(@"Suppressed duplicate REQUEST_AUDIO (cooldown, last: %.0fs ago)", now - _lastRequestAudioTime);
         }
     } else if (stateChanged) {
         AHLog(@"iOS Playback Paused/Stopped");
+        _lastPlaybackStopTime = [[NSDate date] timeIntervalSince1970];
         [self cancelFallbackTimeout];
     }
 }

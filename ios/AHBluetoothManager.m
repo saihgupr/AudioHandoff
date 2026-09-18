@@ -1,6 +1,7 @@
 #import "AHBluetoothManager.h"
 #import <objc/runtime.h>
 #import <dlfcn.h>
+#import <AVFoundation/AVFoundation.h>
 
 @implementation AHBluetoothDevice
 @end
@@ -8,12 +9,15 @@
 @interface BluetoothManager : NSObject
 + (instancetype)sharedInstance;
 - (NSArray *)pairedDevices;
+- (NSArray *)connectedDevices;
 @end
 
 @interface BluetoothDevice : NSObject
 - (NSString *)name;
 - (NSString *)address;
 - (BOOL)connected;
+- (BOOL)audioConnected;
+- (unsigned int)connectedServicesCount;
 - (void)connect;
 - (void)disconnect;
 @end
@@ -97,7 +101,17 @@
     AHBluetoothDevice *dev = [[AHBluetoothDevice alloc] init];
     dev.name = [raw name] ?: @"Unknown Device";
     dev.address = [raw address] ?: @"";
-    dev.connected = [raw connected];
+    BOOL conn = NO;
+    if ([raw respondsToSelector:@selector(connected)]) {
+        conn = [raw connected];
+    }
+    if (!conn && [raw respondsToSelector:@selector(audioConnected)]) {
+        conn = [raw audioConnected];
+    }
+    if (!conn && [raw respondsToSelector:@selector(connectedServicesCount)]) {
+        conn = ([raw connectedServicesCount] > 0);
+    }
+    dev.connected = conn;
     return dev;
 }
 
@@ -199,8 +213,32 @@
 }
 
 - (AHBluetoothDevice *)anyConnectedDeviceInList:(NSArray<NSString *> *)list {
+    if (list.count == 0) return nil;
+
+    // First check: AVAudioSession currentRoute (authoritative when audio is actively playing or routed)
+    AVAudioSessionRouteDescription *route = [[AVAudioSession sharedInstance] currentRoute];
+    for (AVAudioSessionPortDescription *port in route.outputs) {
+        if ([port.portType isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
+            [port.portType isEqualToString:AVAudioSessionPortBluetoothHFP] ||
+            [port.portType isEqualToString:AVAudioSessionPortBluetoothLE] ||
+            [port.portType isEqualToString:AVAudioSessionPortAirPlay] ||
+            [port.portType isEqualToString:AVAudioSessionPortHeadphones]) {
+            NSString *portName = [[port.portName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            for (NSString *target in list) {
+                NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+                if (cleanTarget.length > 0 && ([portName isEqualToString:cleanTarget] || [portName containsString:cleanTarget] || [cleanTarget containsString:portName])) {
+                    AHBluetoothDevice *audioDev = [[AHBluetoothDevice alloc] init];
+                    audioDev.name = port.portName;
+                    audioDev.address = @"";
+                    audioDev.connected = YES;
+                    return audioDev;
+                }
+            }
+        }
+    }
+
+    // Second check: BluetoothManager paired/connected devices
     NSArray<AHBluetoothDevice *> *paired = [self pairedDevices];
-    
     for (AHBluetoothDevice *dev in paired) {
         if (!dev.connected) continue;
         NSString *devName = [[dev.name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
