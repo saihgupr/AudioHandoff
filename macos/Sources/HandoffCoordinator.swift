@@ -77,11 +77,21 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     }
     
     public struct DiagnosticEntry: Identifiable, Equatable {
-        public let id = UUID()
+        public let id: UUID
         public let timestamp: Date
-        public let decision: String // "YIELDED", "IGNORED", "MISMATCH", "CLAIMED", "CONNECTED", "ERROR"
+        public let decision: String // "YIELDED", "IGNORED", "MISMATCH", "CLAIMED", "CONNECTED", "BUSY", "STANDBY", "ERROR"
         public let reason: String
         public let details: String?
+        public var count: Int
+        
+        public init(id: UUID = UUID(), timestamp: Date = Date(), decision: String, reason: String, details: String? = nil, count: Int = 1) {
+            self.id = id
+            self.timestamp = timestamp
+            self.decision = decision
+            self.reason = reason
+            self.details = details
+            self.count = count
+        }
         
         public var timeFormatted: String {
             let df = DateFormatter()
@@ -220,8 +230,49 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var lastLogRecord: LastLogRecord?
     private let logLock = NSLock()
     
-    public func recordDiagnostic(decision: String, reason: String, details: String? = nil) {
-        let entry = DiagnosticEntry(timestamp: Date(), decision: decision, reason: reason, details: details)
+    private struct LastDiagnosticRecord {
+        let decision: String
+        let reason: String
+        let timestamp: Date
+        var count: Int
+    }
+    private var lastDiagnosticRecord: LastDiagnosticRecord?
+    private let diagLock = NSLock()
+    
+    public func recordDiagnostic(decision: String, reason: String, details: String? = nil, userFacing: Bool = true) {
+        AHLogMac("[DIAGNOSTIC] [\(decision)] \(reason)\(details != nil ? " (\(details!))" : "")")
+        
+        guard userFacing else { return }
+        
+        diagLock.lock()
+        let now = Date()
+        if let last = lastDiagnosticRecord,
+           last.decision == decision && last.reason == reason,
+           now.timeIntervalSince(last.timestamp) < 3.0 {
+            let newCount = last.count + 1
+            lastDiagnosticRecord = LastDiagnosticRecord(decision: decision, reason: reason, timestamp: now, count: newCount)
+            diagLock.unlock()
+            
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, !self.diagnostics.isEmpty else { return }
+                let existing = self.diagnostics[0]
+                self.diagnostics[0] = DiagnosticEntry(
+                    id: existing.id,
+                    timestamp: existing.timestamp,
+                    decision: existing.decision,
+                    reason: existing.reason,
+                    details: existing.details,
+                    count: newCount
+                )
+                self.onStateChanged?(self.statusDescription)
+            }
+            return
+        }
+        
+        lastDiagnosticRecord = LastDiagnosticRecord(decision: decision, reason: reason, timestamp: now, count: 1)
+        diagLock.unlock()
+        
+        let entry = DiagnosticEntry(timestamp: now, decision: decision, reason: reason, details: details, count: 1)
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.diagnostics.insert(entry, at: 0)
@@ -230,7 +281,6 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             self.onStateChanged?(self.statusDescription)
         }
-        AHLogMac("[DIAGNOSTIC] [\(decision)] \(reason)\(details != nil ? " (\(details!))" : "")")
     }
     
     public func updatePeer(from sender: HandoffSender, playbackState: String?, currentApp: String?, heldDeviceName: String?) {
@@ -533,7 +583,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if let (activeDev, matchReason) = matchResult {
                 let now = Date().timeIntervalSince1970
                 if activeDev.name == lastYieldDevice && (now - lastYieldTime) < 1.5 {
-                    recordDiagnostic(decision: "IGNORED", reason: "Duplicate REQUEST_AUDIO from \(message.sender.name) within cooldown", details: "Device: \(activeDev.name)")
+                    recordDiagnostic(decision: "IGNORED", reason: "Duplicate REQUEST_AUDIO from \(message.sender.name) within cooldown", details: "Device: \(activeDev.name)", userFacing: false)
                     return
                 }
                 lastYieldDevice = activeDev.name
@@ -581,7 +631,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let connected = BluetoothController.shared.connectedDevices(audioOnly: true)
                 let connectedStr = connected.isEmpty ? "None" : connected.map { "\($0.name) (\($0.address))" }.joined(separator: ", ")
                 let reason = "REQUEST_AUDIO from \(message.sender.name) for '\(requestedTarget.isEmpty ? "any" : requestedTarget)': target not connected on Mac"
-                recordDiagnostic(decision: "IGNORED", reason: reason, details: "Connected locally: [\(connectedStr)]")
+                recordDiagnostic(decision: "IGNORED", reason: reason, details: "Connected locally: [\(connectedStr)]", userFacing: false)
                 onStateChanged?(statusDescription)
             }
             
@@ -620,7 +670,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let matchesName = (message.payload?.recipient_name?.lowercased() == myName.lowercased())
                 if !matchesId && !matchesName {
                     AHLogMac("[Coordinator] Recv RELEASE_AUDIO for '\(message.payload?.recipient_name ?? targetRecipient)' (not me: '\(myName)'). Ignoring.")
-                    recordDiagnostic(decision: "IGNORED", reason: "RELEASE_AUDIO addressed to '\(message.payload?.recipient_name ?? targetRecipient)', not this Mac")
+                    recordDiagnostic(decision: "IGNORED", reason: "RELEASE_AUDIO addressed to '\(message.payload?.recipient_name ?? targetRecipient)', not this Mac", userFacing: false)
                     onStateChanged?(statusDescription)
                     return
                 }
@@ -628,7 +678,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
                 AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac has no active audio playing. Ignoring.")
-                recordDiagnostic(decision: "IGNORED", reason: "RELEASE_AUDIO from \(message.sender.name) ignored: Mac is not currently playing media")
+                recordDiagnostic(decision: "STANDBY", reason: "Headphones released by \(message.sender.name), but Mac is idle")
                 onStateChanged?(statusDescription)
                 return
             }
@@ -726,7 +776,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     }
                 } else {
                     AHLogMac("[Coordinator] Skipping auto-transfer: \(otherCount) other peer(s) are actively playing.")
-                    recordDiagnostic(decision: "IGNORED", reason: "Skipped auto-transfer: \(otherCount) other peer(s) are actively playing")
+                    recordDiagnostic(decision: "BUSY", reason: "Skipped auto-transfer: \(otherCount) other peer(s) are actively playing")
                 }
             }
             

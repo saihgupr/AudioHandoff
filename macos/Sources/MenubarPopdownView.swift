@@ -417,6 +417,12 @@ public struct MenubarPopdownView: View {
                     .font(.system(size: 8.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
                 
+                if diag.count > 1 {
+                    Text("×\(diag.count)")
+                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                
                 Spacer()
             }
             
@@ -439,7 +445,7 @@ public struct MenubarPopdownView: View {
         switch decision {
         case "YIELDED", "RELEASE":
             return Color.green
-        case "IGNORED", "MISMATCH":
+        case "IGNORED", "MISMATCH", "BUSY", "STANDBY":
             return Color.orange
         case "CLAIMED", "CONNECT", "CONNECTED":
             return Color.blue

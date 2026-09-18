@@ -118,8 +118,9 @@ public final class MenubarViewModel: ObservableObject {
     
     public func copyDiagnosticLog() {
         let lines = diagnostics.map { entry in
+            let countStr = entry.count > 1 ? " (x\(entry.count))" : ""
             let details = entry.details != nil ? " (\(entry.details!))" : ""
-            return "[\(entry.timeFormatted)] [\(entry.decision)] \(entry.reason)\(details)"
+            return "[\(entry.timeFormatted)]\(countStr) [\(entry.decision)] \(entry.reason)\(details)"
         }
         let text = lines.isEmpty ? "No diagnostics recorded yet." : lines.joined(separator: "\n")
         NSPasteboard.general.clearContents()
