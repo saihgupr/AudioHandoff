@@ -6,7 +6,7 @@
 
 AudioHandoff brings Apple's seamless AirPods automatic switching experience to **any standard Bluetooth headphones** (Sony WH-1000XM3/XM4/XM5, Bose QuietComfort / Ultra, Sennheiser, Pixel Buds, Beats, etc.).
 
-When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, or Android TV, the holding device automatically pauses playback and yields the Bluetooth connection, allowing the active device to capture the audio stream in real time.
+When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, or Google TV, the holding device automatically pauses playback and yields the Bluetooth connection, allowing the active device to capture the audio stream in real time.
 
 ---
 
@@ -14,7 +14,7 @@ When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, o
 
 - **Zero-Configuration Local Mesh**: Peer nodes auto-discover and communicate over your local Wi-Fi network using UDP broadcast on port `58240`.
 - **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` -> `RELEASE_AUDIO` -> `CLAIM_AUDIO`).
-- **Universal Android Support**: Adaptive responsive layout runs natively on Android TV / Google TV (D-pad optimized split view) and Android mobile phones/tablets (touch-friendly portrait scroll).
+- **Universal Android Support**: Adaptive responsive layout runs natively on Google TV (D-pad optimized split view) and Android mobile phones/tablets (touch-friendly portrait scroll).
 - **Intelligent Media & Splash Filter**:
   - **Metadata Content Gating**: Distinguishes real playback from cold-launch splash animations (e.g. Tubi opening sting, UI sound effects) by gating handoffs on valid media metadata.
   - **Short Duration Threshold**: Filters out preview clips and trailers (<60s) to prevent unwanted switching while browsing.
@@ -22,7 +22,7 @@ When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, o
 - **Native Glassmorphic HUD & Toast Feedback**:
   - **iOS**: Apple-style Glassmorphism blur HUD (`AHBannerHUD`) with dynamic sizing, SF Symbols, and spring physics.
   - **macOS**: Native system notifications for connection and release events.
-  - **Android / Android TV**: Clean on-screen toast feedback for explicit user actions; automated background connection attempts fail silently without spamming notifications when headphones are powered off.
+  - **Android / Google TV**: Clean on-screen toast feedback for explicit user actions; automated background connection attempts fail silently without spamming notifications when headphones are powered off.
   - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
 - **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
 - **Persistent Background Services**: Starts on boot (`BOOT_COMPLETED`) on Android and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
@@ -124,8 +124,8 @@ Deploy directly over SSH with `deploy.sh`:
 ```
 - Open **Settings -> AudioHandoff** to toggle automatic switching, notifications, and manage individual headphones.
 
-### 3. Android TV / Google TV
-Deploy directly to your Chromecast / Android TV device via ADB:
+### 3. Google TV
+Deploy directly to your Chromecast / Google TV device via ADB:
 
 ```bash
 # Deploys to default 192.168.1.105:5555
@@ -156,7 +156,7 @@ AudioHandoff is strictly **event-driven** with **zero background polling loops o
 
 - **iOS (iPhone / iPad)**: Hooks directly into the system `MediaRemote` notification stream. Mesh sockets use asynchronous GCD kernel listeners. Consumes **0.0% idle CPU** and **~2-3 MB RAM** inside SpringBoard, resulting in undetectable battery impact (<0.2%/day).
 - **macOS**: Built with 100% native Swift and Apple's `Network.framework`. Consumes **0.0% idle CPU** and **~15-20 MB RAM** with 0.0 energy impact in Activity Monitor.
-- **Android TV / Google TV**: Relies on system-dispatched `MediaSession` and `AudioPlaybackCallback` notifications with blocking socket threads. Operates at **0.0% idle CPU** and **~20-30 MB RAM**.
+- **Google TV**: Relies on system-dispatched `MediaSession` and `AudioPlaybackCallback` notifications with blocking socket threads. Operates at **0.0% idle CPU** and **~20-30 MB RAM**.
 
 ---
 

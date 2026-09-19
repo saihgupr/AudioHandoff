@@ -1,14 +1,14 @@
 # AudioHandoff: Android Universal Companion App & Service
 
 ## Overview
-AudioHandoff for Android is a native application and persistent background service (`com.saihgupr.audiohandoff`) that coordinates automatic Bluetooth headphone switching across macOS, iOS, Android TV / Google TV, and Android mobile phones and tablets.
+AudioHandoff for Android is a native application and persistent background service (`com.saihgupr.audiohandoff`) that coordinates automatic Bluetooth headphone switching across macOS, iOS, Google TV, and Android mobile phones and tablets.
 
 ---
 
 ## Features
 
 - **Universal Responsive Interface**:
-  - **Android TV / Google TV**: Split landscape dashboard with D-Pad navigation, live connection & mesh state, and real-time mesh activity stream.
+  - **Google TV**: Split landscape dashboard with D-Pad navigation, live connection & mesh state, and real-time mesh activity stream.
   - **Phones & Tablets**: Touch-friendly scrollable portrait layout with adaptive badges and controls.
 - **Intelligent Playback Filtering & Splash Protection**:
   - **Content Metadata Gating**: Distinguishes actual video/audio content from cold-launch splash animations (e.g., Tubi launch sting) and UI audio by requiring valid media metadata before initiating audio handoffs.
@@ -26,7 +26,7 @@ AudioHandoff for Android is a native application and persistent background servi
 
 ## 1. Quick Deployment via ADB
 
-Deploy directly to your Android TV / Google TV using `deploy.sh`:
+Deploy directly to your Google TV using `deploy.sh`:
 
 ```bash
 # Deploys to default 192.168.1.105:5555

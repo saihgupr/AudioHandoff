@@ -56,7 +56,7 @@
 30-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:5-78
 30-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:22-75
 31
-32    <!-- Android TV Leanback Hardware Features -->
+32    <!-- Google TV Leanback Hardware Features -->
 33    <uses-feature
 33-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:27:5-29:36
 34        android:name="android.software.leanback"

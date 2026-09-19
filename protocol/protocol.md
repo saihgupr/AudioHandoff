@@ -10,7 +10,7 @@ Encoding: JSON (UTF-8)
 ## 1. Overview
 The AudioHandoff protocol coordinates automatic audio and Bluetooth headphone routing across multiple devices on the same local network (LAN / Wi-Fi).
 
-Every participant node (iOS, macOS, Android TV) runs an AudioHandoff service that:
+Every participant node (iOS, macOS, Google TV) runs an AudioHandoff service that:
 1. Monitors local media playback state.
 2. Manages local Bluetooth connections to target headphones.
 3. Broadcasts and listens for state changes over UDP port `58240`.

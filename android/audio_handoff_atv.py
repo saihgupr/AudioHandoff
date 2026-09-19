@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AudioHandoff Android TV Daemon
+AudioHandoff Google TV Daemon
 Listens on UDP 58240 and integrates with com.saihgupr.btcontrol
 """
 
@@ -25,7 +25,7 @@ def connect_bt(target_name, target_addr=None):
         cmd = f'am broadcast -a com.saihgupr.btcontrol.ACTION_CONNECT -n com.saihgupr.btcontrol/.BluetoothControlReceiver -e address "{target_addr}"'
     else:
         cmd = f'am broadcast -a com.saihgupr.btcontrol.ACTION_CONNECT -n com.saihgupr.btcontrol/.BluetoothControlReceiver -e name "{target_name}"'
-    print(f"[BT] Connecting to {target_name} on Android TV...")
+    print(f"[BT] Connecting to {target_name} on Google TV...")
     run_cmd(cmd)
 
 def disconnect_bt(target_name, target_addr=None):
@@ -33,11 +33,11 @@ def disconnect_bt(target_name, target_addr=None):
         cmd = f'am broadcast -a com.saihgupr.btcontrol.ACTION_DISCONNECT -n com.saihgupr.btcontrol/.BluetoothControlReceiver -e address "{target_addr}"'
     else:
         cmd = f'am broadcast -a com.saihgupr.btcontrol.ACTION_DISCONNECT -n com.saihgupr.btcontrol/.BluetoothControlReceiver -e name "{target_name}"'
-    print(f"[BT] Disconnecting from {target_name} on Android TV...")
+    print(f"[BT] Disconnecting from {target_name} on Google TV...")
     run_cmd(cmd)
 
 def main():
-    parser = argparse.ArgumentParser(description="AudioHandoff Android TV Daemon")
+    parser = argparse.ArgumentParser(description="AudioHandoff Google TV Daemon")
     parser.add_argument("--headphone", default="Sony WH-1000XM5", help="Target headphone name")
     parser.add_argument("--mac", default="", help="Target headphone MAC address")
     args = parser.parse_args()
@@ -47,7 +47,7 @@ def main():
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.bind(("", UDP_PORT))
 
-    print(f"[*] AudioHandoff Android TV daemon listening on UDP {UDP_PORT}")
+    print(f"[*] AudioHandoff Google TV daemon listening on UDP {UDP_PORT}")
     print(f"[*] Target Headphone: {args.headphone} ({args.mac or 'Name Match'})")
 
     while True:
@@ -73,7 +73,7 @@ def main():
                     "timestamp": time.time(),
                     "sender": {
                         "id": "android-tv",
-                        "name": "Android TV",
+                        "name": "Google TV",
                         "platform": "android"
                     },
                     "target_bt": {

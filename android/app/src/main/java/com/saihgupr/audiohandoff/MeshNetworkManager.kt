@@ -72,7 +72,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
 
     val localDeviceName: String by lazy {
         if (isTvDevice) {
-            "Android TV"
+            "Google TV"
         } else {
             val model = Build.MODEL ?: "Android"
             "Android ($model)"

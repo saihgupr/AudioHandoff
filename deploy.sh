@@ -11,7 +11,7 @@ fi
 
 if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
     ATV_HOST="${ATV_HOST:-192.168.1.105:5555}"
-    echo "🏗️ Building AudioHandoff Android TV APK..."
+    echo "🏗️ Building AudioHandoff Google TV APK..."
     (cd android && ./gradlew assembleDebug)
 
     APK_FILE="android/app/build/outputs/apk/debug/AudioHandoff.apk"
@@ -19,7 +19,7 @@ if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
         APK_FILE=$(ls -t android/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1)
     fi
 
-    echo "📺 Connecting to Android TV at $ATV_HOST..."
+    echo "📺 Connecting to Google TV at $ATV_HOST..."
     adb connect "$ATV_HOST" || true
 
     echo "📦 Installing $APK_FILE on $ATV_HOST..."
@@ -32,10 +32,10 @@ if [ "$TARGET_DEVICE" = "android" ] || [ "$TARGET_DEVICE" = "atv" ]; then
     adb -s "$ATV_HOST" shell cmd notification allow_listener com.saihgupr.audiohandoff/.MediaSessionListenerService 2>/dev/null || true
     adb -s "$ATV_HOST" shell appops set com.saihgupr.audiohandoff SYSTEM_ALERT_WINDOW allow 2>/dev/null || true
 
-    echo "🚀 Launching AudioHandoff on Android TV..."
+    echo "🚀 Launching AudioHandoff on Google TV..."
     adb -s "$ATV_HOST" shell am start -n com.saihgupr.audiohandoff/.MainActivity
 
-    echo "✅ AudioHandoff Android TV companion successfully deployed to $ATV_HOST!"
+    echo "✅ AudioHandoff Google TV companion successfully deployed to $ATV_HOST!"
     exit 0
 fi
 

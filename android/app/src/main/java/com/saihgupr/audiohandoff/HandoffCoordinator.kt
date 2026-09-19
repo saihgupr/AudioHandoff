@@ -452,7 +452,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     logEvent("YIELD", "Local", "Releasing $devName to ${message.senderName}")
                     showToast("Releasing $devName to ${message.senderName}")
 
-                    // Pause active playback on Android TV
+                    // Pause active playback on Google TV
                     MediaSessionListenerService.pauseActiveMedia()
 
                     // Disconnect Bluetooth link

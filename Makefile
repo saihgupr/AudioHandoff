@@ -11,7 +11,7 @@ ios:
 	cd ios && make package
 
 android:
-	@echo "==> Building Android TV Companion APK..."
+	@echo "==> Building Google TV Companion APK..."
 	cd android && ./gradlew assembleDebug
 
 clean:
