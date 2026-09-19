@@ -390,6 +390,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
                     targetAddress = dev?.address ?: target,
+                    playbackState = if (isCurrentlyPlaying) "playing" else "idle",
+                    appId = currentMediaApp,
                     success = true
                 )
             } else {

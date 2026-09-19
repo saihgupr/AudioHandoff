@@ -36,6 +36,7 @@ class AudioHandoffService : Service() {
     private var audioManager: AudioManager? = null
     private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingAudioStreamRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -112,9 +113,26 @@ class AudioHandoffService : Service() {
                         }
                         val isPlaying = activeConfigs.isNotEmpty()
                         Log.d(TAG, "AudioPlaybackCallback: active audio streams = ${activeConfigs.size}")
-                        mainHandler.post {
+
+                        pendingAudioStreamRunnable?.let {
+                            mainHandler.removeCallbacks(it)
+                            pendingAudioStreamRunnable = null
+                        }
+
+                        if (isPlaying) {
+                            // Debounce by 400ms to ignore short UI sounds, remote navigation clicks, etc.
+                            val runnable = Runnable {
+                                pendingAudioStreamRunnable = null
+                                Log.i(TAG, "AudioPlaybackCallback: sustained audio stream detected -> onPlaybackStateChanged(true)")
+                                HandoffCoordinator.getInstance(this@AudioHandoffService)
+                                    .onPlaybackStateChanged(true, "AudioStream", "")
+                            }
+                            pendingAudioStreamRunnable = runnable
+                            mainHandler.postDelayed(runnable, 400L)
+                        } else {
+                            // Audio stream ended
                             HandoffCoordinator.getInstance(this@AudioHandoffService)
-                                .onPlaybackStateChanged(isPlaying, "AudioStream", "")
+                                .onPlaybackStateChanged(false, "AudioStream", "")
                         }
                     }
                 }
@@ -128,6 +146,10 @@ class AudioHandoffService : Service() {
     }
 
     private fun unregisterAudioPlaybackCallback() {
+        pendingAudioStreamRunnable?.let {
+            mainHandler.removeCallbacks(it)
+            pendingAudioStreamRunnable = null
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 playbackCallback?.let {

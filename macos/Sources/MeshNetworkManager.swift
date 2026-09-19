@@ -86,6 +86,10 @@ public final class MeshNetworkManager: NSObject {
     private var knownPeerIPs: Set<String> = []
     private let peerIPLock = NSLock()
     
+    private var seenMessageIds: [String] = []
+    private var seenMessageIdSet: Set<String> = []
+    private let seenMsgLock = NSLock()
+    
     private override init() {
         self.localDeviceId = Host.current().name ?? UUID().uuidString
         self.localDeviceName = Host.current().localizedName ?? Host.current().name ?? "Mac"
@@ -184,6 +188,24 @@ public final class MeshNetworkManager: NSObject {
                         continue
                     }
                     
+                    if !msg.msg_id.isEmpty {
+                        self.seenMsgLock.lock()
+                        if self.seenMessageIdSet.contains(msg.msg_id) {
+                            self.seenMsgLock.unlock()
+                            continue
+                        }
+                        self.seenMessageIdSet.insert(msg.msg_id)
+                        self.seenMessageIds.append(msg.msg_id)
+                        if self.seenMessageIds.count > 300 {
+                            let toRemove = self.seenMessageIds.prefix(100)
+                            for id in toRemove {
+                                self.seenMessageIdSet.remove(id)
+                            }
+                            self.seenMessageIds.removeFirst(100)
+                        }
+                        self.seenMsgLock.unlock()
+                    }
+                    
                     AHLogMac("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
                     
                     DispatchQueue.main.async {
@@ -226,10 +248,23 @@ public final class MeshNetworkManager: NSObject {
     }
 
     public func broadcast(type: String, targetHeadphone: String?, targetAddress: String?, payload: HandoffPayload?) {
+        let msgId = UUID().uuidString
+        seenMsgLock.lock()
+        seenMessageIdSet.insert(msgId)
+        seenMessageIds.append(msgId)
+        if seenMessageIds.count > 300 {
+            let toRemove = seenMessageIds.prefix(100)
+            for id in toRemove {
+                seenMessageIdSet.remove(id)
+            }
+            seenMessageIds.removeFirst(100)
+        }
+        seenMsgLock.unlock()
+
         let msg = HandoffMessage(
             v: 1,
             type: type,
-            msg_id: UUID().uuidString,
+            msg_id: msgId,
             timestamp: Date().timeIntervalSince1970,
             sender: HandoffSender(id: localDeviceId, name: localDeviceName, platform: "macos"),
             target_bt: HandoffTargetBT(name: targetHeadphone, address: targetAddress),

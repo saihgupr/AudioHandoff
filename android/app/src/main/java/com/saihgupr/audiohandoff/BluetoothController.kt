@@ -1,11 +1,17 @@
 package com.saihgupr.audiohandoff
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -39,8 +45,36 @@ class BluetoothController(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
+    private val connectionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            Log.d(TAG, "Bluetooth state broadcast received: $action")
+            notifyChanged()
+        }
+    }
+
     init {
         initProfiles()
+        registerBroadcastReceiver()
+    }
+
+    private fun registerBroadcastReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(connectionReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                context.registerReceiver(connectionReceiver, filter)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register Bluetooth state broadcast receiver: ${e.message}")
+        }
     }
 
     fun addListener(listener: () -> Unit) {
@@ -232,6 +266,12 @@ class BluetoothController(private val context: Context) {
             return
         }
 
+        if (isConnected(device)) {
+            Log.i(TAG, "Device already connected: ${device.name} [${device.address}]")
+            callback?.invoke(true)
+            return
+        }
+
         Log.i(TAG, "Connecting to Bluetooth device: ${device.name} [${device.address}]")
         performAction(device, "connect", callback)
     }
@@ -244,13 +284,19 @@ class BluetoothController(private val context: Context) {
             return
         }
 
+        if (!isConnected(device)) {
+            Log.i(TAG, "Device already disconnected: ${device.name} [${device.address}]")
+            callback?.invoke(true)
+            return
+        }
+
         Log.i(TAG, "Disconnecting Bluetooth device: ${device.name} [${device.address}]")
         performAction(device, "disconnect", callback)
     }
 
     private fun performAction(device: BluetoothDevice, actionName: String, callback: ((Boolean) -> Unit)?) {
         Thread {
-            var anySuccess = false
+            var invoked = false
             try {
                 synchronized(profileLock) {
                     val timeout = 2000L
@@ -269,8 +315,8 @@ class BluetoothController(private val context: Context) {
                             val method: Method = profile.javaClass.getMethod(actionName, BluetoothDevice::class.java)
                             val result = method.invoke(profile, device)
                             val ok = (result as? Boolean) ?: true
-                            if (ok) anySuccess = true
-                            Log.i(TAG, "$actionName on ${device.name} (${profile.javaClass.simpleName}) result: $ok")
+                            if (ok) invoked = true
+                            Log.i(TAG, "$actionName on ${device.name} (${profile.javaClass.simpleName}) initiated: $ok")
                         } catch (e: Exception) {
                             Log.w(TAG, "Method $actionName failed on profile ${profile.javaClass.simpleName}: ${e.message}")
                         }
@@ -280,8 +326,41 @@ class BluetoothController(private val context: Context) {
                 Log.e(TAG, "Failed to execute $actionName on ${device.name}: ${e.message}", e)
             }
 
+            if (!invoked) {
+                Log.w(TAG, "Could not invoke $actionName on any profile for ${device.name}")
+                mainHandler.post {
+                    callback?.invoke(false)
+                    notifyChanged()
+                }
+                return@Thread
+            }
+
+            // Verify actual connection state before declaring success
+            val maxWaitTime = if (actionName == "connect") 3500L else 1500L
+            val pollInterval = 200L
+            val startWait = System.currentTimeMillis()
+            var succeeded = false
+
+            while ((System.currentTimeMillis() - startWait) < maxWaitTime) {
+                val connected = isConnected(device)
+                if (actionName == "connect" && connected) {
+                    succeeded = true
+                    break
+                } else if (actionName == "disconnect" && !connected) {
+                    succeeded = true
+                    break
+                }
+                try {
+                    Thread.sleep(pollInterval)
+                } catch (e: InterruptedException) {
+                    break
+                }
+            }
+
+            Log.i(TAG, "$actionName result for ${device.name}: $succeeded (isConnected: ${isConnected(device)})")
+
             mainHandler.post {
-                callback?.invoke(anySuccess)
+                callback?.invoke(succeeded)
                 notifyChanged()
             }
         }.start()
