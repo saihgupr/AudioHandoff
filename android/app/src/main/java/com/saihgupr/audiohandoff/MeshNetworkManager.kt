@@ -55,6 +55,31 @@ class MeshNetworkManager private constructor(private val context: Context) {
                     (uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
         }
 
+        fun isGoogleTv(context: Context): Boolean {
+            val pm = context.packageManager
+            // Check for Google TV specific package (Google TV launcher) or system features
+            if (pm.hasSystemFeature("com.google.android.feature.AMATI_EXPERIENCE")) return true
+            return try {
+                pm.getPackageInfo("com.google.android.apps.tv.launcherx", 0)
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        fun getTvTypeName(context: Context): String {
+            return if (isGoogleTv(context)) "Google TV" else "Android TV"
+        }
+
+        fun getPlatformName(context: Context): String {
+            return if (isTv(context)) {
+                getTvTypeName(context)
+            } else {
+                val model = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Device"
+                "Android ($model)"
+            }
+        }
+
         fun getInstance(context: Context): MeshNetworkManager {
             return instance ?: synchronized(this) {
                 instance ?: MeshNetworkManager(context.applicationContext).also { instance = it }
@@ -71,12 +96,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
     }
 
     val localDeviceName: String by lazy {
-        if (isTvDevice) {
-            "Google TV"
-        } else {
-            val model = Build.MODEL ?: "Android"
-            "Android ($model)"
-        }
+        getPlatformName(context)
     }
 
     private var socket: DatagramSocket? = null

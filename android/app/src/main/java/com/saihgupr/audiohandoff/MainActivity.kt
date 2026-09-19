@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         recyclerDevices = findViewById(R.id.recycler_devices)
         recyclerLogs = findViewById(R.id.recycler_logs)
 
-        tvDeviceBadge.text = if (MeshNetworkManager.isTv(this)) "Google TV" else "Android"
+        tvDeviceBadge.text = if (MeshNetworkManager.isTv(this)) MeshNetworkManager.getTvTypeName(this) else "Android"
 
         val isEnabled = Prefs.isEnabled(this)
         val notifEnabled = Prefs.showNotifications(this)
@@ -173,7 +173,7 @@ class MainActivity : AppCompatActivity() {
 
         tvDeviceCount.text = "(${managedTargets.size} managed)"
 
-        val devicePlatformName = if (MeshNetworkManager.isTv(this)) "Google TV" else "Android"
+        val devicePlatformName = MeshNetworkManager.getPlatformName(this)
 
         if (!enabled) {
             tvStatusTitle.text = "AudioHandoff Disabled"
