@@ -80,6 +80,37 @@ object Prefs {
         getPrefs(context).edit().putInt(KEY_MIN_PLAYBACK_DURATION_SEC, sec).apply()
     }
 
+    private const val KEY_IGNORED_PACKAGES = "ignored_packages"
+    val DEFAULT_IGNORED_PACKAGES: Set<String> = setOf("com.tvbro")
+
+    fun getIgnoredPackages(context: Context): Set<String> {
+        val set = getPrefs(context).getStringSet(KEY_IGNORED_PACKAGES, null)
+        return set ?: DEFAULT_IGNORED_PACKAGES
+    }
+
+    fun setIgnoredPackages(context: Context, packages: Set<String>) {
+        getPrefs(context).edit().putStringSet(KEY_IGNORED_PACKAGES, packages).apply()
+    }
+
+    fun isPackageIgnored(context: Context, packageName: String?): Boolean {
+        if (packageName.isNullOrBlank()) return false
+        return getIgnoredPackages(context).contains(packageName)
+    }
+
+    fun toggleIgnoredPackage(context: Context, packageName: String): Boolean {
+        val current = getIgnoredPackages(context).toMutableSet()
+        val isAdded: Boolean
+        if (current.contains(packageName)) {
+            current.remove(packageName)
+            isAdded = false
+        } else {
+            current.add(packageName)
+            isAdded = true
+        }
+        setIgnoredPackages(context, current)
+        return isAdded
+    }
+
     fun isHeadphoneManaged(context: Context, name: String, address: String): Boolean {
         val managed = getManagedHeadphones(context)
         if (managed.isEmpty()) {

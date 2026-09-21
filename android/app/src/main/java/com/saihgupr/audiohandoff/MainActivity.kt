@@ -32,6 +32,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardToggleAutoTransfer: View
     private lateinit var switchAutoTransfer: SwitchMaterial
     private lateinit var tvAutoTransferLabel: TextView
+    private lateinit var cardIgnoredApps: View
+    private lateinit var tvIgnoredAppsLabel: TextView
+    private lateinit var tvIgnoredAppsBadge: TextView
     private lateinit var viewStatusDot: View
     private lateinit var tvStatusTitle: TextView
     private lateinit var tvStatusDetail: TextView
@@ -78,6 +81,9 @@ class MainActivity : AppCompatActivity() {
         cardToggleAutoTransfer = findViewById(R.id.card_toggle_auto_transfer)
         switchAutoTransfer = findViewById(R.id.switch_auto_transfer)
         tvAutoTransferLabel = findViewById(R.id.tv_auto_transfer_label)
+        cardIgnoredApps = findViewById(R.id.card_ignored_apps)
+        tvIgnoredAppsLabel = findViewById(R.id.tv_ignored_apps_label)
+        tvIgnoredAppsBadge = findViewById(R.id.tv_ignored_apps_badge)
         viewStatusDot = findViewById(R.id.view_status_dot)
         tvStatusTitle = findViewById(R.id.tv_status_title)
         tvStatusDetail = findViewById(R.id.tv_status_detail)
@@ -117,6 +123,10 @@ class MainActivity : AppCompatActivity() {
             Prefs.setAutoTransferWhenPlayingEnabled(this, newState)
             coordinator.logEvent("SYS", "User", "Auto-transfer when playing ${if (newState) "ENABLED" else "DISABLED"}")
             updateUi()
+        }
+
+        cardIgnoredApps.setOnClickListener {
+            showIgnoredAppsDialog()
         }
     }
 
@@ -167,6 +177,15 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (autoTransferEnabled) R.color.status_connected else R.color.status_disabled)
         )
 
+        val ignoredPackages = Prefs.getIgnoredPackages(this)
+        tvIgnoredAppsLabel.text = if (ignoredPackages.isEmpty()) {
+            "No apps excluded (all sessions monitored)"
+        } else if (ignoredPackages.contains("com.tvbro") && ignoredPackages.size == 1) {
+            "TV Bro (com.tvbro) excluded"
+        } else {
+            "${ignoredPackages.size} apps excluded: " + ignoredPackages.joinToString(", ") { coordinator.resolveAppName(it) }
+        }
+
         val pairedDevices = bluetoothController.getPairedDevices()
         val managedTargets = coordinator.getTargetHeadphones()
         val connectedDev = bluetoothController.isAnyConnected(managedTargets)
@@ -200,6 +219,88 @@ class MainActivity : AppCompatActivity() {
 
         deviceAdapter.submitList(pairedDevices)
         logAdapter.submitList(coordinator.recentLogs.toList())
+    }
+
+    private fun showIgnoredAppsDialog() {
+        val currentIgnored = Prefs.getIgnoredPackages(this).toMutableSet()
+        val candidatePackages = linkedSetOf("com.tvbro")
+        
+        // Also add currently installed or known packages that are ignored
+        candidatePackages.addAll(currentIgnored)
+
+        // Query installed packages with launcher or leanback intent or media sessions
+        try {
+            val pm = packageManager
+            val packages = pm.getInstalledPackages(0)
+            for (p in packages) {
+                val pkgName = p.packageName
+                if (pkgName.startsWith("com.android.") || pkgName == packageName) continue
+                // Include if user already added it or if it's TV Bro or standard app
+                if (pkgName == "com.tvbro" || currentIgnored.contains(pkgName)) {
+                    candidatePackages.add(pkgName)
+                }
+            }
+        } catch (e: Exception) {
+            // ignore
+        }
+
+        val packageList = candidatePackages.toList()
+        val displayNames = packageList.map { pkg ->
+            val appLabel = coordinator.resolveAppName(pkg)
+            if (appLabel.equals(pkg, ignoreCase = true)) pkg else "$appLabel ($pkg)"
+        }.toTypedArray()
+
+        val checkedItems = packageList.map { currentIgnored.contains(it) }.toBooleanArray()
+
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+        builder.setTitle("Excluded Apps (Ignore Playback)")
+        builder.setMultiChoiceItems(displayNames, checkedItems) { _, which, isChecked ->
+            val pkg = packageList[which]
+            if (isChecked) {
+                currentIgnored.add(pkg)
+            } else {
+                currentIgnored.remove(pkg)
+            }
+        }
+        builder.setPositiveButton("Save") { dialog, _ ->
+            Prefs.setIgnoredPackages(this, currentIgnored)
+            coordinator.logEvent("PREFS", "User", "Updated excluded apps: ${currentIgnored.joinToString(", ")}")
+            updateUi()
+            dialog.dismiss()
+        }
+        builder.setNeutralButton("Add Custom") { dialog, _ ->
+            dialog.dismiss()
+            showAddCustomAppDialog()
+        }
+        builder.setNegativeButton("Cancel") { dialog, _ ->
+            dialog.dismiss()
+        }
+        builder.show()
+    }
+
+    private fun showAddCustomAppDialog() {
+        val input = android.widget.EditText(this)
+        input.hint = "e.g. com.example.app"
+        input.setSingleLine()
+
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+        builder.setTitle("Exclude App by Package Name")
+        builder.setView(input)
+        builder.setPositiveButton("Add") { dialog, _ ->
+            val customPkg = input.text.toString().trim()
+            if (customPkg.isNotBlank()) {
+                val current = Prefs.getIgnoredPackages(this).toMutableSet()
+                current.add(customPkg)
+                Prefs.setIgnoredPackages(this, current)
+                coordinator.logEvent("PREFS", "User", "Added excluded app: $customPkg")
+                updateUi()
+            }
+            dialog.dismiss()
+        }
+        builder.setNegativeButton("Cancel") { dialog, _ ->
+            dialog.dismiss()
+        }
+        builder.show()
     }
 
     private fun checkPermissions() {

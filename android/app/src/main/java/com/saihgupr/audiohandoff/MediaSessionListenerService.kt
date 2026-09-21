@@ -129,6 +129,11 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         val minDurationMs = minDurationSec * 1000L
 
         for ((pkg, controller) in controllers) {
+            if (Prefs.isPackageIgnored(this, pkg)) {
+                Log.d(TAG, "Ignoring playback from excluded app: $pkg")
+                continue
+            }
+
             val playbackState = controller.playbackState
             val state = playbackState?.state
             val speed = playbackState?.playbackSpeed ?: 0f
@@ -168,13 +173,16 @@ class MediaSessionListenerService : NotificationListenerService(), MediaSessionM
         }
 
         if (!isAnyPlaying && controllers.isNotEmpty()) {
-            val first = controllers.values.first()
-            activeApp = first.packageName
-            val firstMeta = first.metadata
-            activeTitle = (firstMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-                ?: "").trim()
+            val nonIgnoredControllers = controllers.values.filter { !Prefs.isPackageIgnored(this, it.packageName) }
+            if (nonIgnoredControllers.isNotEmpty()) {
+                val first = nonIgnoredControllers.first()
+                activeApp = first.packageName
+                val firstMeta = first.metadata
+                activeTitle = (firstMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                    ?: firstMeta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+                    ?: "").trim()
+            }
         }
 
         Log.d(TAG, "Aggregate state: isPlaying=$isAnyPlaying activeApp='$activeApp' title='$activeTitle' duration=${activeDurationMs}ms")

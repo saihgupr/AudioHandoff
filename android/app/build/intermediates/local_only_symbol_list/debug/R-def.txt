@@ -32,6 +32,7 @@ drawable card_bg_selector
 drawable ic_launcher_background
 drawable ic_launcher_foreground
 drawable tv_banner
+id card_ignored_apps
 id card_status
 id card_toggle
 id card_toggle_auto_transfer
@@ -48,6 +49,8 @@ id tv_device_badge
 id tv_device_count
 id tv_device_name
 id tv_device_status
+id tv_ignored_apps_badge
+id tv_ignored_apps_label
 id tv_log_message
 id tv_log_sender
 id tv_log_tag
