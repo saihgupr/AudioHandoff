@@ -591,7 +591,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
 
                 let activeName = resolveDeviceName(target: activeDev.name)
                 recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(message.sender.name) (\(matchReason))", details: "Playback initiated on \(message.sender.name)")
-                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "Audio Handoff", subtitle: "Transferring to \(message.sender.name)")
+                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "Audio Handoff", subtitle: "")
                 
                 // 1. Pause local media immediately
                 MediaRemoteObserver.shared.sendPauseCommand()
