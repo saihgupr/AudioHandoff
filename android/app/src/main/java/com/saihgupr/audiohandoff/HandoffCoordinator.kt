@@ -278,6 +278,20 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     )
 
     fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String, durationMs: Long = -1L) {
+        if (Prefs.isPackageIgnored(context, app)) {
+            Log.d(TAG, "Playback event for excluded app '$app' (isPlaying=$isPlaying) ignored by coordinator")
+            if (isPlaying) {
+                return
+            }
+            if (currentMediaApp == app) {
+                isCurrentlyPlaying = false
+                currentMediaApp = ""
+                cancelFallbackTimeout()
+                notifyStateChanged()
+            }
+            return
+        }
+
         val stateChanged = (isPlaying != isCurrentlyPlaying)
         isCurrentlyPlaying = isPlaying
         currentMediaApp = app
@@ -546,6 +560,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 if (Prefs.isAutoTransferWhenPlayingEnabled(context) &&
                     isCurrentlyPlaying &&
                     !claimantPlaying &&
+                    !Prefs.isPackageIgnored(context, currentMediaApp) &&
                     bluetoothController.isAnyConnected(getTargetHeadphones()) == null) {
 
                     val myId = meshManager.localDeviceId

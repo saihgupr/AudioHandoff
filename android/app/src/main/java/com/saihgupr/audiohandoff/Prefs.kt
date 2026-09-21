@@ -81,7 +81,7 @@ object Prefs {
     }
 
     private const val KEY_IGNORED_PACKAGES = "ignored_packages"
-    val DEFAULT_IGNORED_PACKAGES: Set<String> = setOf("com.tvbro")
+    val DEFAULT_IGNORED_PACKAGES: Set<String> = setOf("com.phlox.tvwebbrowser", "com.tvbro")
 
     fun getIgnoredPackages(context: Context): Set<String> {
         val set = getPrefs(context).getStringSet(KEY_IGNORED_PACKAGES, null)
