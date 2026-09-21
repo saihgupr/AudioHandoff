@@ -27,6 +27,57 @@ public struct DeviceRowModel: Identifiable, Equatable {
     }
 }
 
+public struct EcosystemDevice: Identifiable, Equatable {
+    public let id: String
+    public let name: String
+    public let isLocal: Bool
+    public let platform: String
+    public let iconName: String
+    public let playbackState: PlaybackState
+    public let playbackApp: String?
+    public let trackTitle: String?
+    public let hasHeadphones: Bool
+    public let headphoneName: String?
+    public let lastSeen: Date
+    public let relativeTime: String
+    
+    public var isPlaying: Bool {
+        playbackState == .playing
+    }
+    
+    public var isPaused: Bool {
+        playbackState == .paused
+    }
+    
+    public var headphoneDisplayName: String {
+        if hasHeadphones, let hp = headphoneName, !hp.isEmpty {
+            return hp
+        }
+        return "No Headphones"
+    }
+    
+    public var playbackSummary: String {
+        if isPlaying {
+            if let track = trackTitle, !track.isEmpty {
+                if let app = playbackApp, !app.isEmpty && app != "Media" {
+                    return "\(track) • \(app)"
+                }
+                return track
+            } else if let app = playbackApp, !app.isEmpty {
+                return "Playing (\(app))"
+            }
+            return "Playing"
+        } else if isPaused {
+            if let app = playbackApp, !app.isEmpty {
+                return "Paused (\(app))"
+            }
+            return "Paused"
+        } else {
+            return "Idle"
+        }
+    }
+}
+
 public final class MenubarViewModel: ObservableObject {
     public static let shared = MenubarViewModel()
     
@@ -50,6 +101,9 @@ public final class MenubarViewModel: ObservableObject {
     @Published public var clusterPeers: [HandoffCoordinator.ClusterPeerInfo] = []
     @Published public var diagnostics: [HandoffCoordinator.DiagnosticEntry] = []
     @Published public var localConnectedHeadphone: BTDeviceInfo? = nil
+    
+    @Published public var ecosystemDevices: [EcosystemDevice] = []
+    @Published public var isProcessingAction: Bool = false
     
     private let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -84,12 +138,14 @@ public final class MenubarViewModel: ObservableObject {
         
         // Filter out stale peers (not heard from in > 60s) and sort by recency
         let now = Date()
-        self.clusterPeers = coord.clusterPeers.values
+        let activePeers = coord.clusterPeers.values
             .filter { now.timeIntervalSince($0.lastHeard) < 60.0 }
             .sorted(by: { $0.lastHeard > $1.lastHeard })
+        self.clusterPeers = activePeers
         
         let connectedAudio = BluetoothController.shared.connectedDevices(audioOnly: true)
-        self.localConnectedHeadphone = connectedAudio.first
+        let localHP = connectedAudio.first
+        self.localConnectedHeadphone = localHP
         
         let paired = BluetoothController.shared.pairedDevices()
         self.devices = paired.map { dev in
@@ -113,6 +169,215 @@ public final class MenubarViewModel: ObservableObject {
                 isManaged: isManaged,
                 connectedPeerName: peerName
             )
+        }
+        
+        // Build Unified Ecosystem Devices
+        var unified: [EcosystemDevice] = []
+        
+        // 1. Local Mac Device (Always first)
+        let localDeviceName = MeshNetworkManager.shared.localDeviceName
+        let localDeviceId = MeshNetworkManager.shared.localDeviceId
+        let localMac = EcosystemDevice(
+            id: localDeviceId,
+            name: localDeviceName,
+            isLocal: true,
+            platform: "macOS",
+            iconName: "laptopcomputer",
+            playbackState: observer.currentState,
+            playbackApp: observer.currentApp,
+            trackTitle: observer.currentTrack,
+            hasHeadphones: (localHP != nil),
+            headphoneName: localHP?.name,
+            lastSeen: now,
+            relativeTime: "Now"
+        )
+        unified.append(localMac)
+        
+        // 2. Active Mesh Peers
+        for peer in activePeers {
+            let pState: PlaybackState = {
+                switch peer.playbackState.lowercased() {
+                case "playing": return .playing
+                case "paused": return .paused
+                case "stopped": return .stopped
+                default: return .idle
+                }
+            }()
+            
+            // Check if this peer is holding headphones
+            let heldName: String? = {
+                if let direct = peer.heldDeviceName, !direct.isEmpty {
+                    return direct
+                }
+                if let holder = coord.activePeerHolder, holder.peerName.lowercased() == peer.name.lowercased() {
+                    return holder.deviceName
+                }
+                return nil
+            }()
+            
+            let peerDev = EcosystemDevice(
+                id: peer.id,
+                name: peer.name,
+                isLocal: false,
+                platform: peer.platform,
+                iconName: peer.iconName,
+                playbackState: pState,
+                playbackApp: peer.currentApp,
+                trackTitle: nil,
+                hasHeadphones: (heldName != nil && !heldName!.isEmpty),
+                headphoneName: heldName,
+                lastSeen: peer.lastHeard,
+                relativeTime: peer.relativeTime
+            )
+            unified.append(peerDev)
+        }
+        
+        self.ecosystemDevices = unified
+    }
+    
+    // MARK: - Device Context / Quick Actions
+    
+    public func handleDeviceAction(for device: EcosystemDevice) {
+        if device.hasHeadphones {
+            disconnectHeadphones(for: device)
+        } else {
+            connectHeadphones(for: device)
+        }
+    }
+    
+    public func connectHeadphones(for device: EcosystemDevice) {
+        let coord = HandoffCoordinator.shared
+        isProcessingAction = true
+        
+        if device.isLocal {
+            // Local Mac: Connect preferred managed headphone or first paired audio device
+            var targets = coord.managedHeadphones
+            if targets.isEmpty {
+                let paired = BluetoothController.shared.pairedDevices()
+                let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+                let preferred = paired.filter { dev in
+                    let n = dev.name.lowercased()
+                    return audioKeywords.contains { n.contains($0) }
+                }
+                targets = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
+            }
+            
+            guard let primaryTarget = targets.first, !primaryTarget.isEmpty else {
+                AHLogMac("[ViewModel] No target headphone available to connect on Mac")
+                isProcessingAction = false
+                return
+            }
+            
+            connectingDeviceId = primaryTarget
+            coord.performDirectConnection(targets: targets, reason: "Manual User Connect from Menu Bar")
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                self?.connectingDeviceId = nil
+                self?.isProcessingAction = false
+                self?.refresh()
+            }
+        } else {
+            // Remote Peer: Request audio handoff or yield so peer takes headphones
+            // If Mac has headphones connected, release them so the peer can take them
+            if let active = BluetoothController.shared.connectedDevices(audioOnly: true).first {
+                let devName = active.name
+                let devAddr = active.address.replacingOccurrences(of: "-", with: ":").uppercased()
+                BluetoothController.shared.disconnect(target: active.address) { [weak self] success in
+                    MeshNetworkManager.shared.broadcast(
+                        type: "RELEASE_AUDIO",
+                        targetHeadphone: devName,
+                        targetAddress: devAddr,
+                        payload: HandoffPayload(
+                            playback_state: "paused",
+                            app_id: nil,
+                            priority: nil,
+                            success: success,
+                            latency_ms: nil,
+                            recipient_id: device.id,
+                            recipient_name: device.name
+                        )
+                    )
+                    DispatchQueue.main.async {
+                        self?.isProcessingAction = false
+                        self?.refresh()
+                    }
+                }
+            } else {
+                // Broadcast REQUEST_AUDIO addressed to the ecosystem on behalf of target peer
+                let targetHp = coord.managedHeadphones.first ?? "Headphones"
+                MeshNetworkManager.shared.broadcast(
+                    type: "REQUEST_AUDIO",
+                    targetHeadphone: targetHp,
+                    targetAddress: "",
+                    payload: HandoffPayload(
+                        playback_state: "playing",
+                        app_id: nil,
+                        priority: 10,
+                        success: nil,
+                        latency_ms: nil,
+                        recipient_id: device.id,
+                        recipient_name: device.name
+                    )
+                )
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                    self?.isProcessingAction = false
+                    self?.refresh()
+                }
+            }
+        }
+    }
+    
+    public func disconnectHeadphones(for device: EcosystemDevice) {
+        let coord = HandoffCoordinator.shared
+        isProcessingAction = true
+        
+        if device.isLocal {
+            // Local Mac: Disconnect currently connected headphone and broadcast RELEASE_AUDIO
+            if let active = BluetoothController.shared.connectedDevices(audioOnly: true).first {
+                let devName = active.name
+                let devAddr = active.address.replacingOccurrences(of: "-", with: ":").uppercased()
+                BluetoothController.shared.disconnect(target: active.address) { [weak self] success in
+                    MeshNetworkManager.shared.broadcast(
+                        type: "RELEASE_AUDIO",
+                        targetHeadphone: devName,
+                        targetAddress: devAddr,
+                        payload: HandoffPayload(
+                            playback_state: "paused",
+                            app_id: nil,
+                            priority: nil,
+                            success: success,
+                            latency_ms: nil
+                        )
+                    )
+                    DispatchQueue.main.async {
+                        self?.isProcessingAction = false
+                        self?.refresh()
+                    }
+                }
+            } else {
+                isProcessingAction = false
+            }
+        } else {
+            // Remote Peer: Broadcast RELEASE_AUDIO or handoff request instructing peer to release
+            let hpTarget = device.headphoneName ?? coord.managedHeadphones.first ?? "Headphones"
+            MeshNetworkManager.shared.broadcast(
+                type: "RELEASE_AUDIO",
+                targetHeadphone: hpTarget,
+                targetAddress: "",
+                payload: HandoffPayload(
+                    playback_state: "paused",
+                    app_id: nil,
+                    priority: nil,
+                    success: true,
+                    latency_ms: nil,
+                    recipient_id: device.id,
+                    recipient_name: device.name
+                )
+            )
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.isProcessingAction = false
+                self?.refresh()
+            }
         }
     }
     

@@ -2,7 +2,7 @@
 //  MenubarPopdownView.swift
 //  AudioHandoff
 //
-//  Design inspired by GoogleDriveSync MenuBarView
+//  Unified, streamlined ecosystem device menu bar view
 //
 
 import SwiftUI
@@ -10,7 +10,6 @@ import AppKit
 
 public struct MenubarPopdownView: View {
     @ObservedObject var viewModel: MenubarViewModel
-    @State private var copiedLogFeedback: Bool = false
     @State private var showSettings: Bool = false
     
     public init(viewModel: MenubarViewModel = .shared) {
@@ -18,25 +17,14 @@ public struct MenubarPopdownView: View {
     }
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            // 1. Header with Master Switch & Mode
+        VStack(alignment: .leading, spacing: 10) {
+            // 1. Header Section
             headerSection
             
-            // 2. Local Mac Status Card (Media State & Local Headphone)
-            localMacStatusCard
+            // 2. Unified Devices Section
+            ecosystemDevicesSection
             
-            // 3. Cluster Device Matrix ("What the App Knows")
-            clusterDeviceMatrixSection
-            
-            // 4. Handoff Diagnostics Panel ("Why did/didn't it pass?")
-            diagnosticsSection
-            
-            // 5. Audio Devices & Auto-Switch Management
-            if !viewModel.devices.isEmpty {
-                devicesSection
-            }
-            
-            // 6. Settings Drawer (Collapsible)
+            // 3. Settings Drawer (Collapsible)
             if showSettings {
                 settingsSection
             }
@@ -44,11 +32,11 @@ public struct MenubarPopdownView: View {
             Divider()
                 .padding(.vertical, 1)
             
-            // 7. Footer Status Bar
+            // 4. Footer Status Bar
             footerSection
         }
         .padding(12)
-        .frame(width: 340)
+        .frame(width: 330)
         .fixedSize(horizontal: false, vertical: true)
     }
     
@@ -82,407 +70,32 @@ public struct MenubarPopdownView: View {
         }
     }
     
-    // MARK: - 2. Local Mac Status Card
+    // MARK: - 2. Unified Ecosystem Devices Section
     
-    private var localMacStatusCard: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            // Media State
-            HStack(spacing: 8) {
-                mediaPlaybackBadge
-                
-                VStack(alignment: .leading, spacing: 1) {
-                    if viewModel.isPlaying {
-                        let track = viewModel.currentTrackTitle.isEmpty ? "Active Audio" : viewModel.currentTrackTitle
-                        let app = viewModel.currentAppName.isEmpty ? "" : " • \(viewModel.currentAppName)"
-                        Text("\(track)\(app)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    } else if viewModel.playbackState == .paused {
-                        let app = viewModel.currentAppName.isEmpty ? "Media" : viewModel.currentAppName
-                        Text("Paused (\(app))")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("No active media playing on Mac")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                
-                Spacer()
-                
-                if !viewModel.lastStateChangeFormatted.isEmpty {
-                    Text(viewModel.lastStateChangeFormatted)
-                        .font(.system(size: 9.5, weight: .regular, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            
-            Divider()
-                .opacity(0.4)
-            
-            // Local Headphone Connection
-            HStack(spacing: 7) {
-                Image(systemName: viewModel.localConnectedHeadphone != nil ? "headphones" : "headphones.circle")
-                    .foregroundStyle(viewModel.localConnectedHeadphone != nil ? Color.green : Color.secondary.opacity(0.6))
-                    .font(.system(size: 12))
-                
-                if let hp = viewModel.localConnectedHeadphone {
-                    Text(hp.name)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    
-                    Text("(\(hp.address))")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                    
-                    Spacer()
-                    
-                    Text("CONNECTED")
-                        .font(.system(size: 8, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(Color.green.opacity(0.18))
-                        .foregroundStyle(Color.green)
-                        .clipShape(Capsule())
-                } else {
-                    Text("No headphones connected directly to Mac")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                    
-                    Spacer()
-                    
-                    Text("DISCONNECTED")
-                        .font(.system(size: 8, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1.5)
-                        .background(Color.primary.opacity(0.06))
-                        .foregroundStyle(.secondary)
-                        .clipShape(Capsule())
-                }
-            }
-        }
-        .padding(9)
-        .background(localCardBackgroundColor)
-        .cornerRadius(8)
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(localCardBorderColor, lineWidth: 0.8)
-        )
-    }
-    
-    @ViewBuilder
-    private var mediaPlaybackBadge: some View {
-        HStack(spacing: 4) {
-            switch viewModel.playbackState {
-            case .playing:
-                Image(systemName: "waveform")
-                    .font(.system(size: 9, weight: .bold))
-                Text("PLAYING")
-                    .font(.system(size: 8.5, weight: .bold))
-            case .paused:
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 8, weight: .bold))
-                Text("PAUSED")
-                    .font(.system(size: 8.5, weight: .bold))
-            case .stopped, .idle:
-                Image(systemName: "speaker.slash")
-                    .font(.system(size: 8, weight: .regular))
-                Text("IDLE")
-                    .font(.system(size: 8.5, weight: .bold))
-            }
-        }
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        .background(badgeBackgroundColor)
-        .foregroundStyle(badgeForegroundColor)
-        .clipShape(Capsule())
-    }
-    
-    private var localCardBackgroundColor: Color {
-        if viewModel.isPlaying {
-            return Color.green.opacity(0.08)
-        } else if viewModel.localConnectedHeadphone != nil {
-            return Color.accentColor.opacity(0.06)
-        }
-        return Color.primary.opacity(0.03)
-    }
-    
-    private var localCardBorderColor: Color {
-        if viewModel.isPlaying {
-            return Color.green.opacity(0.25)
-        } else if viewModel.localConnectedHeadphone != nil {
-            return Color.accentColor.opacity(0.2)
-        }
-        return Color.primary.opacity(0.08)
-    }
-    
-    private var badgeBackgroundColor: Color {
-        switch viewModel.playbackState {
-        case .playing:
-            return Color.green.opacity(0.2)
-        case .paused:
-            return Color.orange.opacity(0.2)
-        case .stopped, .idle:
-            return Color.primary.opacity(0.08)
-        }
-    }
-    
-    private var badgeForegroundColor: Color {
-        switch viewModel.playbackState {
-        case .playing:
-            return Color.green
-        case .paused:
-            return Color.orange
-        case .stopped, .idle:
-            return Color.secondary
-        }
-    }
-    
-    // MARK: - 3. Cluster Device Matrix
-    
-    private var clusterDeviceMatrixSection: some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private var ecosystemDevicesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("Cluster Devices", systemImage: "network")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                
-                Spacer()
-                
-                Text("\(viewModel.clusterPeers.count) discovered")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
-            }
-            
-            if viewModel.clusterPeers.isEmpty {
-                HStack {
-                    Spacer()
-                    Text("Listening for peers on UDP \(MeshNetworkManager.port)...")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 8)
-                    Spacer()
-                }
-                .background(Color.primary.opacity(0.03))
-                .cornerRadius(6)
-            } else {
-                VStack(spacing: 4) {
-                    ForEach(viewModel.clusterPeers) { peer in
-                        peerRow(peer)
-                    }
-                }
-            }
-        }
-    }
-    
-    private func peerRow(_ peer: HandoffCoordinator.ClusterPeerInfo) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: peer.iconName)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(peer.isPlaying ? Color.blue : Color.secondary)
-                .frame(width: 16)
-            
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(peer.name)
-                        .font(.system(size: 11, weight: .medium))
-                        .lineLimit(1)
-                    
-                    if let app = peer.currentApp, !app.isEmpty {
-                        Text("• \(app)")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                
-                if let held = peer.heldDeviceName, !held.isEmpty {
-                    Text("🎧 Holds \(held)")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.blue)
-                        .lineLimit(1)
-                }
-            }
-            
-            Spacer()
-            
-            // Playback state indicator
-            HStack(spacing: 4) {
-                if peer.isPlaying {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                    Text("Playing")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(Color.green)
-                } else {
-                    Circle()
-                        .fill(Color.secondary.opacity(0.4))
-                        .frame(width: 5, height: 5)
-                    Text(peer.playbackState.capitalized)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
-                
-                Text(peer.relativeTime)
-                    .font(.system(size: 8.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, 2)
-            }
-        }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 7)
-        .background(peer.isPlaying ? Color.blue.opacity(0.07) : Color.primary.opacity(0.025))
-        .cornerRadius(6)
-    }
-    
-    // MARK: - 4. Handoff Diagnostics Panel
-    
-    private var diagnosticsSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Label("Handoff Diagnostics", systemImage: "stethoscope")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                
-                Spacer()
-                
-                Button {
-                    viewModel.copyDiagnosticLog()
-                    copiedLogFeedback = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        copiedLogFeedback = false
-                    }
-                } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: copiedLogFeedback ? "checkmark" : "doc.on.doc")
-                        Text(copiedLogFeedback ? "Copied!" : "Copy Log")
-                    }
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                }
-                .buttonStyle(.plain)
-            }
-            
-            VStack(alignment: .leading, spacing: 0) {
-                if viewModel.diagnostics.isEmpty {
-                    HStack {
-                        Spacer()
-                        Text("No handoff events recorded yet")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 8)
-                        Spacer()
-                    }
-                } else {
-                    VStack(spacing: 3) {
-                        ForEach(Array(viewModel.diagnostics.prefix(5).enumerated()), id: \.element.id) { index, diag in
-                            diagnosticRow(diag)
-                            if index < min(4, viewModel.diagnostics.count - 1) {
-                                Divider()
-                                    .opacity(0.3)
-                                    .padding(.vertical, 1)
-                            }
-                        }
-                    }
-                    .padding(6)
-                }
-            }
-            .background(Color.primary.opacity(0.035))
-            .cornerRadius(6)
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
-            )
-        }
-    }
-    
-    private func diagnosticRow(_ diag: HandoffCoordinator.DiagnosticEntry) -> some View {
-        VStack(alignment: .leading, spacing: 1.5) {
-            HStack(spacing: 5) {
-                Text("[\(diag.decision)]")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(diagnosticTagColor(diag.decision).opacity(0.18))
-                    .foregroundStyle(diagnosticTagColor(diag.decision))
-                    .cornerRadius(3)
-                
-                Text(diag.timeFormatted)
-                    .font(.system(size: 8.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                
-                if diag.count > 1 {
-                    Text("×\(diag.count)")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                }
-                
-                Spacer()
-            }
-            
-            Text(diag.reason)
-                .font(.system(size: 9.5))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            
-            if let details = diag.details, !details.isEmpty {
-                Text(details)
-                    .font(.system(size: 8.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-    }
-    
-    private func diagnosticTagColor(_ decision: String) -> Color {
-        switch decision {
-        case "YIELDED", "RELEASE":
-            return Color.green
-        case "IGNORED", "MISMATCH", "BUSY", "STANDBY":
-            return Color.orange
-        case "CLAIMED", "CONNECT", "CONNECTED":
-            return Color.blue
-        case "ERROR":
-            return Color.red
-        default:
-            return Color.secondary
-        }
-    }
-    
-    // MARK: - 5. Audio Devices Section
-    
-    private var devicesSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text("Bluetooth Headphones")
+                Text("Devices")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 
                 Spacer()
                 
-                let managedCount = viewModel.devices.filter { $0.isManaged }.count
-                Text("\(managedCount) auto-managed")
+                let peerCount = viewModel.ecosystemDevices.filter { !$0.isLocal }.count
+                Text(peerCount > 0 ? "\(peerCount) mesh peer\(peerCount == 1 ? "" : "s")" : "Local only")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
             }
             
-            let displayDevices = viewModel.devices.filter { $0.isManaged || $0.isConnected }
-            let devicesToShow = displayDevices.isEmpty ? Array(viewModel.devices.prefix(2)) : displayDevices
-            
-            ForEach(devicesToShow) { dev in
-                DeviceRowView(dev: dev, viewModel: viewModel)
+            VStack(spacing: 6) {
+                ForEach(viewModel.ecosystemDevices) { dev in
+                    EcosystemDeviceRowView(dev: dev, viewModel: viewModel)
+                }
             }
         }
     }
     
-    // MARK: - 6. Settings Drawer
+    // MARK: - 3. Settings Drawer
     
     private var settingsSection: some View {
         VStack(spacing: 4) {
@@ -503,7 +116,7 @@ public struct MenubarPopdownView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.vertical, 1)
+            .padding(.vertical, 2)
             
             Button {
                 viewModel.toggleAutoTransferWhenPlaying()
@@ -519,7 +132,7 @@ public struct MenubarPopdownView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.vertical, 1)
+            .padding(.vertical, 2)
             
             Button {
                 viewModel.toggleLaunchAtLogin()
@@ -535,11 +148,11 @@ public struct MenubarPopdownView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.vertical, 1)
+            .padding(.vertical, 2)
         }
     }
     
-    // MARK: - 7. Footer Section
+    // MARK: - 4. Footer Section
     
     private var footerSection: some View {
         HStack {
@@ -578,98 +191,221 @@ public struct MenubarPopdownView: View {
     }
 }
 
-// MARK: - Device Row (GoogleDriveSync FolderRow Style)
+// MARK: - Ecosystem Device Row View
 
-private struct DeviceRowView: View {
-    let dev: DeviceRowModel
+private struct EcosystemDeviceRowView: View {
+    let dev: EcosystemDevice
     @ObservedObject var viewModel: MenubarViewModel
     
+    @State private var isHovered: Bool = false
+    
     var body: some View {
-        HStack(spacing: 8) {
-            statusIcon
+        HStack(spacing: 9) {
+            // Device Category / Platform Icon
+            ZStack {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(deviceIconBackground)
+                    .frame(width: 30, height: 30)
+                
+                Image(systemName: dev.iconName)
+                    .font(.system(size: 15))
+                    .foregroundStyle(deviceIconForeground)
+            }
             
-            VStack(alignment: .leading, spacing: 1) {
-                Text(dev.name)
-                    .font(.subheadline)
-                    .lineLimit(1)
-                
-                let statusText: String = {
-                    if dev.isConnected {
-                        return "Connected to Mac"
-                    } else if let peer = dev.connectedPeerName {
-                        return "Connected to \(peer)"
-                    } else if dev.isManaged {
-                        return "Auto-switch enabled"
-                    } else {
-                        return "Paired"
+            // Middle: Device Identity + Headphone + Playback State
+            VStack(alignment: .leading, spacing: 2) {
+                // Top line: Name + Local / Peer Indicator
+                HStack(spacing: 5) {
+                    Text(dev.name)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    
+                    if dev.isLocal {
+                        Text("This Mac")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.primary.opacity(0.08))
+                            .foregroundStyle(.secondary)
+                            .clipShape(Capsule())
                     }
-                }()
+                }
                 
-                Text(statusText)
-                    .font(.caption)
-                    .foregroundStyle(dev.connectedPeerName != nil ? Color.blue : .secondary)
-                    .lineLimit(1)
+                // Headphone status line
+                HStack(spacing: 4) {
+                    Image(systemName: dev.hasHeadphones ? "headphones" : "headphones.circle")
+                        .font(.system(size: 10))
+                        .foregroundStyle(dev.hasHeadphones ? Color.green : Color.secondary.opacity(0.6))
+                    
+                    Text(dev.headphoneDisplayName)
+                        .font(.system(size: 10, weight: dev.hasHeadphones ? .medium : .regular))
+                        .foregroundStyle(dev.hasHeadphones ? .primary : .secondary)
+                        .lineLimit(1)
+                }
+                
+                // Playback status badge line
+                playbackBadge
             }
             
             Spacer()
             
-            // Dropdown menu (GoogleDriveSync style)
-            Menu {
-                if dev.isConnected {
-                    Button("Disconnect") {
-                        viewModel.disconnect(device: dev)
-                    }
-                } else {
-                    Button("Connect Now") {
-                        viewModel.connect(device: dev)
-                    }
-                }
-                
-                Divider()
-                
-                Button(dev.isManaged ? "Exclude from Auto-Switch" : "Include in Auto-Switch") {
-                    viewModel.toggleManaged(device: dev)
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(4)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .frame(width: 20)
+            // Action Menu / Quick Button
+            actionControl
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 8)
-        .background(dev.isConnected ? Color.accentColor.opacity(0.08) : (dev.connectedPeerName != nil ? Color.blue.opacity(0.08) : Color.primary.opacity(0.04)))
-        .cornerRadius(6)
+        .padding(8)
+        .background(rowBackgroundColor)
+        .cornerRadius(8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(rowBorderColor, lineWidth: 0.8)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .onTapGesture {
+            viewModel.handleDeviceAction(for: dev)
+        }
+        .contextMenu {
+            if dev.hasHeadphones {
+                Button {
+                    viewModel.disconnectHeadphones(for: dev)
+                } label: {
+                    Label("Disconnect Headphones", systemImage: "xmark.circle")
+                }
+            } else {
+                Button {
+                    viewModel.connectHeadphones(for: dev)
+                } label: {
+                    Label("Connect Headphones", systemImage: "headphones")
+                }
+            }
+        }
     }
     
-    private var statusIcon: some View {
-        Group {
-            if viewModel.connectingDeviceId == dev.address {
-                ProgressView()
-                    .controlSize(.mini)
-            } else if dev.isConnected {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.system(size: 14))
-            } else if let peer = dev.connectedPeerName {
-                let icon = peer.lowercased().contains("ipad") ? "ipad" : (peer.lowercased().contains("tv") ? "tv" : "iphone")
-                Image(systemName: icon)
-                    .foregroundStyle(Color.blue)
-                    .font(.system(size: 13, weight: .semibold))
-            } else if dev.isManaged {
-                Image(systemName: "headphones")
-                    .foregroundStyle(Color.accentColor)
-                    .font(.system(size: 13))
-            } else {
-                Image(systemName: "circle")
-                    .foregroundStyle(.secondary.opacity(0.5))
-                    .font(.system(size: 13))
+    // MARK: - Row Visual Elements
+    
+    @ViewBuilder
+    private var playbackBadge: some View {
+        HStack(spacing: 4) {
+            switch dev.playbackState {
+            case .playing:
+                Image(systemName: "waveform")
+                    .font(.system(size: 8, weight: .bold))
+                Text(dev.playbackSummary.uppercased())
+                    .font(.system(size: 8, weight: .bold))
+                    .lineLimit(1)
+            case .paused:
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 7.5, weight: .bold))
+                Text(dev.playbackSummary.uppercased())
+                    .font(.system(size: 8, weight: .bold))
+                    .lineLimit(1)
+            case .stopped, .idle:
+                Circle()
+                    .fill(Color.secondary.opacity(0.4))
+                    .frame(width: 4, height: 4)
+                Text("IDLE")
+                    .font(.system(size: 8, weight: .medium))
             }
         }
-        .frame(width: 16)
+        .padding(.horizontal, 4.5)
+        .padding(.vertical, 1.5)
+        .background(playbackBadgeBg)
+        .foregroundStyle(playbackBadgeFg)
+        .clipShape(Capsule())
+    }
+    
+    @ViewBuilder
+    private var actionControl: some View {
+        Menu {
+            if dev.hasHeadphones {
+                Button("Disconnect Headphones") {
+                    viewModel.disconnectHeadphones(for: dev)
+                }
+            } else {
+                Button("Connect Headphones") {
+                    viewModel.connectHeadphones(for: dev)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                if dev.hasHeadphones {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.green)
+                } else {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 13))
+                        .foregroundStyle(isHovered ? Color.primary : Color.secondary.opacity(0.8))
+                }
+            }
+            .padding(4)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 24, height: 24)
+        .help(dev.hasHeadphones ? "Right-click or click to disconnect headphones" : "Right-click or click to connect headphones")
+    }
+    
+    // MARK: - Color Tokens
+    
+    private var rowBackgroundColor: Color {
+        if dev.isPlaying {
+            return Color.green.opacity(isHovered ? 0.12 : 0.08)
+        } else if dev.hasHeadphones {
+            return Color.accentColor.opacity(isHovered ? 0.09 : 0.05)
+        }
+        return isHovered ? Color.primary.opacity(0.06) : Color.primary.opacity(0.03)
+    }
+    
+    private var rowBorderColor: Color {
+        if dev.isPlaying {
+            return Color.green.opacity(0.25)
+        } else if dev.hasHeadphones {
+            return Color.accentColor.opacity(0.2)
+        }
+        return Color.primary.opacity(0.08)
+    }
+    
+    private var deviceIconBackground: Color {
+        if dev.isPlaying {
+            return Color.green.opacity(0.2)
+        } else if dev.hasHeadphones {
+            return Color.accentColor.opacity(0.18)
+        }
+        return Color.primary.opacity(0.07)
+    }
+    
+    private var deviceIconForeground: Color {
+        if dev.isPlaying {
+            return Color.green
+        } else if dev.hasHeadphones {
+            return Color.accentColor
+        }
+        return Color.secondary
+    }
+    
+    private var playbackBadgeBg: Color {
+        switch dev.playbackState {
+        case .playing:
+            return Color.green.opacity(0.18)
+        case .paused:
+            return Color.orange.opacity(0.18)
+        case .stopped, .idle:
+            return Color.primary.opacity(0.06)
+        }
+    }
+    
+    private var playbackBadgeFg: Color {
+        switch dev.playbackState {
+        case .playing:
+            return Color.green
+        case .paused:
+            return Color.orange
+        case .stopped, .idle:
+            return Color.secondary
+        }
     }
 }
