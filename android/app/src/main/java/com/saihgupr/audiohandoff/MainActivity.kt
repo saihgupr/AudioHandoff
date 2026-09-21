@@ -13,8 +13,12 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.switchmaterial.SwitchMaterial
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
 
@@ -222,70 +226,217 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showIgnoredAppsDialog() {
-        val currentIgnored = Prefs.getIgnoredPackages(this).toMutableSet()
-        val candidatePackages = linkedSetOf("com.tvbro")
-        
-        // Also add currently installed or known packages that are ignored
-        candidatePackages.addAll(currentIgnored)
+        val dialogView = layoutInflater.inflate(R.layout.dialog_manage_excluded_apps, null)
+        val tvEmpty = dialogView.findViewById<TextView>(R.id.tv_empty_excluded)
+        val recycler = dialogView.findViewById<RecyclerView>(R.id.recycler_excluded_apps)
+        val btnAdd = dialogView.findViewById<Button>(R.id.btn_add_app)
+        val btnClose = dialogView.findViewById<Button>(R.id.btn_close_excluded)
 
-        // Query installed packages with launcher or leanback intent or media sessions
-        try {
-            val pm = packageManager
-            val packages = pm.getInstalledPackages(0)
-            for (p in packages) {
-                val pkgName = p.packageName
-                if (pkgName.startsWith("com.android.") || pkgName == packageName) continue
-                // Include if user already added it or if it's TV Bro or standard app
-                if (pkgName == "com.tvbro" || currentIgnored.contains(pkgName)) {
-                    candidatePackages.add(pkgName)
-                }
-            }
-        } catch (e: Exception) {
-            // ignore
-        }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this, R.style.Theme_AudioHandoff_Dialog)
+            .setView(dialogView)
+            .create()
 
-        val packageList = candidatePackages.toList()
-        val displayNames = packageList.map { pkg ->
-            val appLabel = coordinator.resolveAppName(pkg)
-            if (appLabel.equals(pkg, ignoreCase = true)) pkg else "$appLabel ($pkg)"
-        }.toTypedArray()
+        recycler.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
 
-        val checkedItems = packageList.map { currentIgnored.contains(it) }.toBooleanArray()
+        lateinit var adapter: ExcludedAppsAdapter
 
-        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
-        builder.setTitle("Excluded Apps (Ignore Playback)")
-        builder.setMultiChoiceItems(displayNames, checkedItems) { _, which, isChecked ->
-            val pkg = packageList[which]
-            if (isChecked) {
-                currentIgnored.add(pkg)
+        fun refreshList() {
+            val ignoredPackages = Prefs.getIgnoredPackages(this)
+            if (ignoredPackages.isEmpty()) {
+                tvEmpty.visibility = View.VISIBLE
+                recycler.visibility = View.GONE
             } else {
-                currentIgnored.remove(pkg)
+                tvEmpty.visibility = View.GONE
+                recycler.visibility = View.VISIBLE
+                val pm = packageManager
+                val items = ignoredPackages.sorted().map { pkg ->
+                    val appName = coordinator.resolveAppName(pkg)
+                    val icon = try {
+                        pm.getApplicationIcon(pkg)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    ExcludedAppItem(
+                        packageName = pkg,
+                        appName = if (appName.isBlank() || appName.equals(pkg, ignoreCase = true)) pkg else appName,
+                        icon = icon
+                    )
+                }
+                adapter.submitList(items)
             }
         }
-        builder.setPositiveButton("Save") { dialog, _ ->
-            Prefs.setIgnoredPackages(this, currentIgnored)
-            coordinator.logEvent("PREFS", "User", "Updated excluded apps: ${currentIgnored.joinToString(", ")}")
+
+        adapter = ExcludedAppsAdapter { itemToRemove ->
+            val current = Prefs.getIgnoredPackages(this).toMutableSet()
+            current.remove(itemToRemove.packageName)
+            Prefs.setIgnoredPackages(this, current)
+            coordinator.logEvent("PREFS", "User", "Removed excluded app: ${itemToRemove.packageName}")
+            refreshList()
             updateUi()
+        }
+        recycler.adapter = adapter
+
+        refreshList()
+
+        btnAdd.setOnClickListener {
+            showVisualAppPickerDialog {
+                refreshList()
+                updateUi()
+            }
+        }
+
+        btnClose.setOnClickListener {
             dialog.dismiss()
         }
-        builder.setNeutralButton("Add Custom") { dialog, _ ->
-            dialog.dismiss()
-            showAddCustomAppDialog()
-        }
-        builder.setNegativeButton("Cancel") { dialog, _ ->
-            dialog.dismiss()
-        }
-        builder.show()
+
+        dialog.show()
     }
 
-    private fun showAddCustomAppDialog() {
-        val input = android.widget.EditText(this)
-        input.hint = "e.g. com.example.app"
-        input.setSingleLine()
+    private fun showVisualAppPickerDialog(onAppsUpdated: () -> Unit) {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_app_picker, null)
+        val tvEmpty = dialogView.findViewById<TextView>(R.id.tv_empty_picker)
+        val progressBar = dialogView.findViewById<android.widget.ProgressBar>(R.id.progress_loading_apps)
+        val recycler = dialogView.findViewById<RecyclerView>(R.id.recycler_picker_apps)
+        val btnManual = dialogView.findViewById<Button>(R.id.btn_manual_package)
+        val btnCancel = dialogView.findViewById<Button>(R.id.btn_cancel_picker)
 
-        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this, R.style.Theme_AudioHandoff_Dialog)
+            .setView(dialogView)
+            .create()
+
+        recycler.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+
+        val adapter = AppPickerAdapter { selectedItem ->
+            val current = Prefs.getIgnoredPackages(this).toMutableSet()
+            current.add(selectedItem.packageName)
+            Prefs.setIgnoredPackages(this, current)
+            coordinator.logEvent("PREFS", "User", "Added excluded app: ${selectedItem.packageName}")
+            onAppsUpdated()
+            dialog.dismiss()
+        }
+        recycler.adapter = adapter
+
+        btnManual.setOnClickListener {
+            dialog.dismiss()
+            showAddCustomAppDialog(onAppsUpdated)
+        }
+
+        btnCancel.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        progressBar.visibility = View.VISIBLE
+        recycler.visibility = View.GONE
+        tvEmpty.visibility = View.GONE
+
+        // Load apps in background coroutine to prevent any UI lag or ANR
+        lifecycleScope.launch(Dispatchers.IO) {
+            val currentIgnored = Prefs.getIgnoredPackages(this@MainActivity)
+            val pm = packageManager
+            val discoveredPackages = mutableSetOf<String>()
+
+            // 1. Leanback TV Launcher intent
+            try {
+                val tvIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                val tvApps = pm.queryIntentActivities(tvIntent, 0)
+                for (info in tvApps) {
+                    val pkg = info.activityInfo?.packageName
+                    if (pkg != null && pkg != packageName) {
+                        discoveredPackages.add(pkg)
+                    }
+                }
+            } catch (e: Exception) {
+                // ignore
+            }
+
+            // 2. Standard Launcher intent
+            try {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val regularApps = pm.queryIntentActivities(launcherIntent, 0)
+                for (info in regularApps) {
+                    val pkg = info.activityInfo?.packageName
+                    if (pkg != null && pkg != packageName) {
+                        discoveredPackages.add(pkg)
+                    }
+                }
+            } catch (e: Exception) {
+                // ignore
+            }
+
+            // 3. User-installed apps or popular TV streaming apps
+            try {
+                val allPackages = pm.getInstalledPackages(0)
+                for (p in allPackages) {
+                    val pkg = p.packageName
+                    if (pkg == packageName) continue
+                    if (pkg.startsWith("com.android.internal") || pkg == "android" || pkg == "com.android.systemui") continue
+                    val appInfo = p.applicationInfo ?: continue
+                    val isSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val isUpdatedSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                    if (!isSystemApp || isUpdatedSystemApp || pkg == "com.tvbro") {
+                        discoveredPackages.add(pkg)
+                    }
+                }
+            } catch (e: Exception) {
+                // ignore
+            }
+
+            // Filter out apps already in excluded list
+            val availablePackages = discoveredPackages.filter { !currentIgnored.contains(it) }
+
+            val items = availablePackages.map { pkg ->
+                val appLabel = try {
+                    val appInfo = pm.getApplicationInfo(pkg, 0)
+                    pm.getApplicationLabel(appInfo).toString()
+                } catch (e: Exception) {
+                    pkg
+                }
+                val icon = try {
+                    pm.getApplicationIcon(pkg)
+                } catch (e: Exception) {
+                    null
+                }
+                AppPickerItem(
+                    packageName = pkg,
+                    appName = if (appLabel.isBlank()) pkg else appLabel,
+                    icon = icon
+                )
+            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.appName })
+
+            withContext(Dispatchers.Main) {
+                progressBar.visibility = View.GONE
+                if (items.isEmpty()) {
+                    tvEmpty.visibility = View.VISIBLE
+                    recycler.visibility = View.GONE
+                } else {
+                    tvEmpty.visibility = View.GONE
+                    recycler.visibility = View.VISIBLE
+                    adapter.submitList(items)
+                }
+            }
+        }
+
+        dialog.show()
+    }
+
+    private fun showAddCustomAppDialog(onAppsUpdated: () -> Unit = {}) {
+        val input = android.widget.EditText(this).apply {
+            hint = "e.g. com.example.app"
+            setSingleLine()
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.white))
+            setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+            backgroundTintList = ContextCompat.getColorStateList(this@MainActivity, R.color.colorPrimary)
+            setPadding(32, 24, 32, 24)
+        }
+
+        val container = android.widget.FrameLayout(this).apply {
+            setPadding(40, 20, 40, 10)
+            addView(input)
+        }
+
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this, R.style.Theme_AudioHandoff_Dialog)
         builder.setTitle("Exclude App by Package Name")
-        builder.setView(input)
+        builder.setView(container)
         builder.setPositiveButton("Add") { dialog, _ ->
             val customPkg = input.text.toString().trim()
             if (customPkg.isNotBlank()) {
@@ -293,6 +444,7 @@ class MainActivity : AppCompatActivity() {
                 current.add(customPkg)
                 Prefs.setIgnoredPackages(this, current)
                 coordinator.logEvent("PREFS", "User", "Added excluded app: $customPkg")
+                onAppsUpdated()
                 updateUi()
             }
             dialog.dismiss()
