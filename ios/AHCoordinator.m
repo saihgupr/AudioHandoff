@@ -1,5 +1,7 @@
 #import "AHCoordinator.h"
 #import <UIKit/UIKit.h>
+#import <AVFoundation/AVFoundation.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
@@ -495,6 +497,34 @@ static NSTimeInterval sLastHUDTime = 0;
     AHLog(@"REQUEST_AUDIO broadcast sent, 600ms fallback armed for %@", target);
 }
 
+- (BOOL)isLocalPlaybackActive {
+    Class wsClass = objc_getClass("SBMainWorkspace");
+    if (!wsClass || ![wsClass respondsToSelector:@selector(sharedInstance)] || [wsClass performSelector:@selector(sharedInstance)] == nil) {
+        return [AVAudioSession sharedInstance].isOtherAudioPlaying;
+    }
+    Class sbMediaClass = objc_getClass("SBMediaController");
+    if (sbMediaClass) {
+        id mediaCtrl = [sbMediaClass performSelector:@selector(sharedInstance)];
+        if (mediaCtrl) {
+            if ([mediaCtrl respondsToSelector:@selector(isPlaying)]) {
+                if (((BOOL (*)(id, SEL))objc_msgSend)(mediaCtrl, @selector(isPlaying))) {
+                    return YES;
+                }
+            }
+        }
+    }
+    if ([AVAudioSession sharedInstance].isOtherAudioPlaying) {
+        return YES;
+    }
+    return NO;
+}
+
+- (void)triggerPlaybackCheck {
+    if (self.playbackCheckBlock) {
+        self.playbackCheckBlock();
+    }
+}
+
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
     BOOL stateChanged = (isPlaying != _isCurrentlyPlaying);
     _isCurrentlyPlaying = isPlaying;
@@ -511,10 +541,23 @@ static NSTimeInterval sLastHUDTime = 0;
         if (stateChanged && !isSongTransition) {
             AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
         }
-        
-        // Only request audio when playback genuinely starts from a stopped/paused state.
-        // Never trigger or arm fallback on ongoing playback, track changes, or metadata updates.
-        if (!connectedDev && !_isConnecting && stateChanged && !isSongTransition && (now - _lastRequestAudioTime > 2.0)) {
+
+        // Determine if REQUEST_AUDIO should be broadcast:
+        // 1. Genuine start from stopped/paused state (stateChanged == YES)
+        // 2. Un-gated recovery: Playback is active, managed headphones are NOT connected locally,
+        //    and cooldown has elapsed since the last request (e.g. stale state recovery or missed release).
+        BOOL shouldRequest = NO;
+        if (!connectedDev && !_isConnecting && !isSongTransition) {
+            if (stateChanged && (now - _lastRequestAudioTime > 2.0)) {
+                shouldRequest = YES;
+            } else if (!stateChanged && (now - _lastRequestAudioTime > 5.0)) {
+                AHLog(@"iOS Playback Active (app: %@, un-gated recovery). Connected: None (last request: %.1fs ago)",
+                      appName, (now - _lastRequestAudioTime));
+                shouldRequest = YES;
+            }
+        }
+
+        if (shouldRequest) {
             _lastRequestAudioTime = now;
             NSString *primaryTarget = _managedHeadphones.firstObject ?: @"";
             AHBluetoothDevice *targetDev = [[AHBluetoothManager sharedInstance] findDeviceNamed:primaryTarget orAddress:primaryTarget];
@@ -610,6 +653,14 @@ static NSTimeInterval sLastHUDTime = 0;
 
     if ([type isEqualToString:@"REQUEST_AUDIO"]) {
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:YES];
+
+        // If remote peer is requesting audio and local audio is not actively playing, clear stale playback state
+        if (![self isLocalPlaybackActive] && _isCurrentlyPlaying) {
+            AHLog(@"[Mesh] Remote node '%@' requested audio; local audio not actively playing. Clearing stale _isCurrentlyPlaying.", senderName);
+            _isCurrentlyPlaying = NO;
+            [self cancelFallbackTimeout];
+        }
+
         NSString *addr = message[@"target_bt"][@"address"];
         NSString *name = message[@"target_bt"][@"name"];
         NSMutableArray *checkList = [NSMutableArray array];
@@ -685,6 +736,11 @@ static NSTimeInterval sLastHUDTime = 0;
             }
         }
 
+        if (!_isCurrentlyPlaying && [self isLocalPlaybackActive]) {
+            AHLog(@"[Mesh] Remote node '%@' released audio: reconciling _isCurrentlyPlaying from active audio session.", senderName);
+            _isCurrentlyPlaying = YES;
+        }
+
         if (!_isCurrentlyPlaying) {
             AHLog(@"Remote node '%@' released audio, but iOS is not playing media. Ignoring.", senderName);
             return;
@@ -707,6 +763,12 @@ static NSTimeInterval sLastHUDTime = 0;
         BOOL claimantPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:claimantPlaying];
         AHLog(@"[Mesh] Remote node '%@' claimed audio (playing: %d)", senderName, claimantPlaying);
+
+        // If remote peer claimed audio and local audio is not actively playing, clear stale playback state
+        if (![self isLocalPlaybackActive] && _isCurrentlyPlaying) {
+            AHLog(@"[Mesh] Remote node '%@' claimed audio; local audio not actively playing. Clearing stale _isCurrentlyPlaying.", senderName);
+            _isCurrentlyPlaying = NO;
+        }
 
         // Auto-Transfer When Playing:
         // If this iOS device is playing media, the claimant peer is idle,

@@ -18,6 +18,10 @@
 - (void)showBanner:(NSString *)text;
 - (void)showDebugBanner:(NSString *)text;
 - (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)icon;
+- (BOOL)isLocalPlaybackActive;
+- (void)triggerPlaybackCheck;
+
+@property (nonatomic, copy) void (^playbackCheckBlock)(void);
 
 @end
 
