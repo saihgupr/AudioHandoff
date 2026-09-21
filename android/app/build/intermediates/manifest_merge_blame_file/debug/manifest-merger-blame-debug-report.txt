@@ -55,192 +55,195 @@
 30    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 30-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:5-78
 30-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:24:22-75
-31
-32    <!-- Google TV Leanback Hardware Features -->
-33    <uses-feature
-33-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:27:5-29:36
-34        android:name="android.software.leanback"
-34-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:28:9-49
-35        android:required="false" />
-35-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:29:9-33
-36    <uses-feature
-36-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:30:5-32:36
-37        android:name="android.hardware.touchscreen"
-37-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:31:9-52
-38        android:required="false" />
-38-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:32:9-33
-39    <uses-feature
-39-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:33:5-35:35
-40        android:name="android.hardware.bluetooth"
-40-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:34:9-50
-41        android:required="true" />
-41-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:35:9-32
-42
-43    <permission
-43-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:22:5-24:47
-44        android:name="com.saihgupr.audiohandoff.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-44-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:23:9-81
-45        android:protectionLevel="signature" />
-45-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:24:9-44
-46
-47    <uses-permission android:name="com.saihgupr.audiohandoff.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
-47-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:26:5-97
-47-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:26:22-94
-48
-49    <application
-49-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:37:5-84:19
-50        android:allowBackup="true"
-50-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:9-35
-51        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
-51-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
-52        android:banner="@drawable/tv_banner"
-52-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-45
-53        android:debuggable="true"
-54        android:extractNativeLibs="false"
-55        android:icon="@mipmap/ic_launcher"
-55-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-43
-56        android:label="@string/app_name"
-56-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-41
-57        android:roundIcon="@mipmap/ic_launcher_round"
-57-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-54
-58        android:supportsRtl="true"
-58-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:43:9-35
-59        android:theme="@style/Theme.AudioHandoff" >
-59-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:44:9-50
-60
-61        <!-- Main Dashboard Activity (TV, Tablet & Mobile) -->
-62        <activity
-62-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:47:9-57:20
-63            android:name="com.saihgupr.audiohandoff.MainActivity"
-63-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:48:13-41
-64            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout"
-64-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-126
-65            android:exported="true"
-65-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:49:13-36
-66            android:screenOrientation="unspecified" >
-66-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-52
-67            <intent-filter>
-67-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:13-56:29
-68                <action android:name="android.intent.action.MAIN" />
-68-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:17-69
-68-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:25-66
-69
-70                <category android:name="android.intent.category.LAUNCHER" />
-70-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:17-77
-70-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:27-74
-71                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-71-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:17-86
-71-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:27-83
-72            </intent-filter>
-73        </activity>
-74
-75        <!-- Background UDP Mesh & Arbitration Service -->
-76        <service
-76-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:60:9-63:63
-77            android:name="com.saihgupr.audiohandoff.AudioHandoffService"
-77-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:61:13-48
-78            android:exported="false"
-78-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:62:13-37
-79            android:foregroundServiceType="connectedDevice" />
-79-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:63:13-60
-80
-81        <!-- MediaSession & Playback Listener Service -->
-82        <service
-82-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:66:9-73:19
-83            android:name="com.saihgupr.audiohandoff.MediaSessionListenerService"
-83-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:67:13-56
-84            android:exported="true"
-84-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:68:13-36
-85            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
-85-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:69:13-87
-86            <intent-filter>
-86-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:70:13-72:29
-87                <action android:name="android.service.notification.NotificationListenerService" />
-87-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:71:17-99
-87-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:71:25-96
-88            </intent-filter>
-89        </service>
-90
-91        <!-- Auto-Start on Boot Receiver -->
-92        <receiver
-92-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:76:9-82:20
-93            android:name="com.saihgupr.audiohandoff.BootReceiver"
-93-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:77:13-41
-94            android:exported="true" >
-94-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:78:13-36
-95            <intent-filter>
-95-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:79:13-81:29
-96                <action android:name="android.intent.action.BOOT_COMPLETED" />
-96-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:80:17-79
-96-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:80:25-76
-97            </intent-filter>
-98        </receiver>
-99
-100        <provider
-100-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:24:9-32:20
-101            android:name="androidx.startup.InitializationProvider"
-101-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:25:13-67
-102            android:authorities="com.saihgupr.audiohandoff.androidx-startup"
-102-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:26:13-68
-103            android:exported="false" >
-103-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:27:13-37
-104            <meta-data
-104-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:29:13-31:52
-105                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-105-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:30:17-75
-106                android:value="androidx.startup" />
-106-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:31:17-49
-107            <meta-data
-107-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:29:13-31:52
-108                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-108-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:30:17-78
-109                android:value="androidx.startup" />
-109-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:31:17-49
-110            <meta-data
-110-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:29:13-31:52
-111                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-111-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:30:17-85
-112                android:value="androidx.startup" />
-112-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:31:17-49
-113        </provider>
-114
-115        <receiver
-115-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:34:9-52:20
-116            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-116-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:35:13-76
-117            android:directBootAware="false"
-117-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:36:13-44
-118            android:enabled="true"
-118-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:37:13-35
-119            android:exported="true"
-119-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:38:13-36
-120            android:permission="android.permission.DUMP" >
-120-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:39:13-57
-121            <intent-filter>
-121-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:40:13-42:29
-122                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-122-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:41:17-91
-122-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:41:25-88
-123            </intent-filter>
-124            <intent-filter>
-124-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:43:13-45:29
-125                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-125-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:44:17-85
-125-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:44:25-82
-126            </intent-filter>
-127            <intent-filter>
-127-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:46:13-48:29
-128                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-128-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:47:17-88
-128-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:47:25-85
-129            </intent-filter>
-130            <intent-filter>
-130-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:49:13-51:29
-131                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-131-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:50:17-95
-131-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:50:25-92
-132            </intent-filter>
-133        </receiver>
-134    </application>
-135
-136</manifest>
+31    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+31-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:25:5-119
+31-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:25:22-74
+32
+33    <!-- Google TV Leanback Hardware Features -->
+34    <uses-feature
+34-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:28:5-30:36
+35        android:name="android.software.leanback"
+35-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:29:9-49
+36        android:required="false" />
+36-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:30:9-33
+37    <uses-feature
+37-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:31:5-33:36
+38        android:name="android.hardware.touchscreen"
+38-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:32:9-52
+39        android:required="false" />
+39-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:33:9-33
+40    <uses-feature
+40-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:34:5-36:35
+41        android:name="android.hardware.bluetooth"
+41-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:35:9-50
+42        android:required="true" />
+42-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:36:9-32
+43
+44    <permission
+44-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:22:5-24:47
+45        android:name="com.saihgupr.audiohandoff.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+45-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:23:9-81
+46        android:protectionLevel="signature" />
+46-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:24:9-44
+47
+48    <uses-permission android:name="com.saihgupr.audiohandoff.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+48-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:26:5-97
+48-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:26:22-94
+49
+50    <application
+50-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:38:5-85:19
+51        android:allowBackup="true"
+51-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:39:9-35
+52        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+52-->[androidx.core:core:1.9.0] /Users/chrislapointe/.gradle/caches/transforms-4/327f27a2c68623a962372bdb1abe54a9/transformed/core-1.9.0/AndroidManifest.xml:28:18-86
+53        android:banner="@drawable/tv_banner"
+53-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:40:9-45
+54        android:debuggable="true"
+55        android:extractNativeLibs="false"
+56        android:icon="@mipmap/ic_launcher"
+56-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:41:9-43
+57        android:label="@string/app_name"
+57-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:42:9-41
+58        android:roundIcon="@mipmap/ic_launcher_round"
+58-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:43:9-54
+59        android:supportsRtl="true"
+59-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:44:9-35
+60        android:theme="@style/Theme.AudioHandoff" >
+60-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:45:9-50
+61
+62        <!-- Main Dashboard Activity (TV, Tablet & Mobile) -->
+63        <activity
+63-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:48:9-58:20
+64            android:name="com.saihgupr.audiohandoff.MainActivity"
+64-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:49:13-41
+65            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout"
+65-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:52:13-126
+66            android:exported="true"
+66-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:50:13-36
+67            android:screenOrientation="unspecified" >
+67-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:51:13-52
+68            <intent-filter>
+68-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:53:13-57:29
+69                <action android:name="android.intent.action.MAIN" />
+69-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:17-69
+69-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:54:25-66
+70
+71                <category android:name="android.intent.category.LAUNCHER" />
+71-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:17-77
+71-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:55:27-74
+72                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+72-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:56:17-86
+72-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:56:27-83
+73            </intent-filter>
+74        </activity>
+75
+76        <!-- Background UDP Mesh & Arbitration Service -->
+77        <service
+77-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:61:9-64:63
+78            android:name="com.saihgupr.audiohandoff.AudioHandoffService"
+78-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:62:13-48
+79            android:exported="false"
+79-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:63:13-37
+80            android:foregroundServiceType="connectedDevice" />
+80-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:64:13-60
+81
+82        <!-- MediaSession & Playback Listener Service -->
+83        <service
+83-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:67:9-74:19
+84            android:name="com.saihgupr.audiohandoff.MediaSessionListenerService"
+84-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:68:13-56
+85            android:exported="true"
+85-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:69:13-36
+86            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+86-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:70:13-87
+87            <intent-filter>
+87-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:71:13-73:29
+88                <action android:name="android.service.notification.NotificationListenerService" />
+88-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:72:17-99
+88-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:72:25-96
+89            </intent-filter>
+90        </service>
+91
+92        <!-- Auto-Start on Boot Receiver -->
+93        <receiver
+93-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:77:9-83:20
+94            android:name="com.saihgupr.audiohandoff.BootReceiver"
+94-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:78:13-41
+95            android:exported="true" >
+95-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:79:13-36
+96            <intent-filter>
+96-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:80:13-82:29
+97                <action android:name="android.intent.action.BOOT_COMPLETED" />
+97-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:81:17-79
+97-->/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/android/app/src/main/AndroidManifest.xml:81:25-76
+98            </intent-filter>
+99        </receiver>
+100
+101        <provider
+101-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:24:9-32:20
+102            android:name="androidx.startup.InitializationProvider"
+102-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:25:13-67
+103            android:authorities="com.saihgupr.audiohandoff.androidx-startup"
+103-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:26:13-68
+104            android:exported="false" >
+104-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:27:13-37
+105            <meta-data
+105-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:29:13-31:52
+106                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+106-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:30:17-75
+107                android:value="androidx.startup" />
+107-->[androidx.emoji2:emoji2:1.2.0] /Users/chrislapointe/.gradle/caches/transforms-4/f2a9e1307802b69f9848cd29b4e35544/transformed/jetified-emoji2-1.2.0/AndroidManifest.xml:31:17-49
+108            <meta-data
+108-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:29:13-31:52
+109                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+109-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:30:17-78
+110                android:value="androidx.startup" />
+110-->[androidx.lifecycle:lifecycle-process:2.6.2] /Users/chrislapointe/.gradle/caches/transforms-4/00f472a2fb55c3afcad5ade5cd738b44/transformed/jetified-lifecycle-process-2.6.2/AndroidManifest.xml:31:17-49
+111            <meta-data
+111-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:29:13-31:52
+112                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+112-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:30:17-85
+113                android:value="androidx.startup" />
+113-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:31:17-49
+114        </provider>
+115
+116        <receiver
+116-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:34:9-52:20
+117            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+117-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:35:13-76
+118            android:directBootAware="false"
+118-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:36:13-44
+119            android:enabled="true"
+119-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:37:13-35
+120            android:exported="true"
+120-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:38:13-36
+121            android:permission="android.permission.DUMP" >
+121-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:39:13-57
+122            <intent-filter>
+122-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:40:13-42:29
+123                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+123-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:41:17-91
+123-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:41:25-88
+124            </intent-filter>
+125            <intent-filter>
+125-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:43:13-45:29
+126                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+126-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:44:17-85
+126-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:44:25-82
+127            </intent-filter>
+128            <intent-filter>
+128-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:46:13-48:29
+129                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+129-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:47:17-88
+129-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:47:25-85
+130            </intent-filter>
+131            <intent-filter>
+131-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:49:13-51:29
+132                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+132-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:50:17-95
+132-->[androidx.profileinstaller:profileinstaller:1.3.0] /Users/chrislapointe/.gradle/caches/transforms-4/0300fd62887cdef87a71fcd33654e474/transformed/jetified-profileinstaller-1.3.0/AndroidManifest.xml:50:25-92
+133            </intent-filter>
+134        </receiver>
+135    </application>
+136
+137</manifest>

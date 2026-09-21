@@ -335,13 +335,94 @@ class MainActivity : AppCompatActivity() {
             val pm = packageManager
             val discoveredPackages = mutableSetOf<String>()
 
-            // 1. Leanback TV Launcher intent
+            // System services / low-level daemons to exclude
+            val excludedPrefixes = listOf(
+                "com.android.internal",
+                "com.google.android.overlay",
+                "com.android.tv.overlay",
+                "com.google.android.tv.overlay",
+                "com.android.networkstack",
+                "com.google.android.networkstack",
+                "com.google.android.safetycenter",
+                "com.google.android.wifi.resources",
+                "com.google.android.uwb.resources",
+                "com.google.android.connectivity.resources"
+            )
+
+            val excludedExact = setOf(
+                "android",
+                "android.chromecast",
+                "com.android.systemui",
+                "com.android.shell",
+                "com.android.providers.settings",
+                "com.android.keychain",
+                "com.android.certinstaller",
+                "com.android.dynsystem",
+                "com.android.externalstorage",
+                "com.android.server.telecom",
+                "com.android.se",
+                "com.android.pacprocessor",
+                "com.android.vpndialogs",
+                "com.android.htmlviewer",
+                "com.android.managedprovisioning",
+                "com.android.backupconfirm",
+                "com.android.sharedstoragebackup",
+                "com.android.wallpaperbackup",
+                "com.android.localtransport",
+                "com.android.cts.ctsshim",
+                "com.android.cts.priv.ctsshim",
+                "com.google.android.gsf",
+                "com.google.android.feedback",
+                "com.google.android.onetimeinitializer",
+                "com.google.android.partnersetup",
+                "com.google.android.devicelockcontroller",
+                "com.google.android.configupdater",
+                "com.google.android.modulemetadata",
+                "com.google.android.sdksandbox",
+                "com.google.android.rkpdapp",
+                "com.google.android.marvin.talkback",
+                packageName
+            )
+
+            fun shouldExclude(pkg: String): Boolean {
+                if (pkg == packageName) return true
+                if (excludedExact.contains(pkg)) return true
+                return excludedPrefixes.any { pkg.startsWith(it) }
+            }
+
+            // 1. Check all installed packages
+            try {
+                val allPackages = pm.getInstalledPackages(0)
+                for (p in allPackages) {
+                    val pkg = p.packageName
+                    if (shouldExclude(pkg)) continue
+                    val appInfo = p.applicationInfo ?: continue
+
+                    val isSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    val isUpdatedSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+
+                    // Check if it has a launcher intent (leanback or regular)
+                    val hasLauncher = pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null
+
+                    // Include if:
+                    // - It is user-installed (not a system app, or updated system app)
+                    // - Or has a launcher / TV launcher icon
+                    // - Or has a recognizable UI label
+                    if (!isSystemApp || isUpdatedSystemApp || hasLauncher) {
+                        discoveredPackages.add(pkg)
+                    }
+                }
+            } catch (e: Exception) {
+                // ignore
+            }
+
+            // 2. Explicitly ensure any launcher activity is captured
             try {
                 val tvIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
                 val tvApps = pm.queryIntentActivities(tvIntent, 0)
                 for (info in tvApps) {
                     val pkg = info.activityInfo?.packageName
-                    if (pkg != null && pkg != packageName) {
+                    if (pkg != null && !shouldExclude(pkg)) {
                         discoveredPackages.add(pkg)
                     }
                 }
@@ -349,31 +430,12 @@ class MainActivity : AppCompatActivity() {
                 // ignore
             }
 
-            // 2. Standard Launcher intent
             try {
                 val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 val regularApps = pm.queryIntentActivities(launcherIntent, 0)
                 for (info in regularApps) {
                     val pkg = info.activityInfo?.packageName
-                    if (pkg != null && pkg != packageName) {
-                        discoveredPackages.add(pkg)
-                    }
-                }
-            } catch (e: Exception) {
-                // ignore
-            }
-
-            // 3. User-installed apps or popular TV streaming apps
-            try {
-                val allPackages = pm.getInstalledPackages(0)
-                for (p in allPackages) {
-                    val pkg = p.packageName
-                    if (pkg == packageName) continue
-                    if (pkg.startsWith("com.android.internal") || pkg == "android" || pkg == "com.android.systemui") continue
-                    val appInfo = p.applicationInfo ?: continue
-                    val isSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                    val isUpdatedSystemApp = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-                    if (!isSystemApp || isUpdatedSystemApp || pkg == "com.tvbro") {
+                    if (pkg != null && !shouldExclude(pkg)) {
                         discoveredPackages.add(pkg)
                     }
                 }
