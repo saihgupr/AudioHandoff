@@ -1,4 +1,5 @@
 #import "AHCoordinator.h"
+#import <MediaPlayer/MediaPlayer.h>
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
@@ -618,6 +619,7 @@ static NSTimeInterval sLastHUDTime = 0;
 
             if (success) {
                 AHLog(@"Successfully connected Bluetooth link to %@ (%@)", finalName, target);
+                [strongSelf applyConfiguredConnectedDeviceVolume];
 
                 [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
                                               targetHeadphone:finalName
@@ -639,6 +641,39 @@ static NSTimeInterval sLastHUDTime = 0;
             }
         });
     }];
+}
+
+- (void)applyConfiguredConnectedDeviceVolume {
+    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"];
+    NSNumber *configured = prefs[@"connectedDeviceVolume"];
+    if (!configured) {
+        prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"];
+        configured = prefs[@"connectedDeviceVolume"];
+    }
+    if (!configured || configured.integerValue < 0) return;
+
+    float volume = MAX(0.0f, MIN(1.0f, configured.floatValue / 100.0f));
+    dispatch_async(dispatch_get_main_queue(), ^{
+        MPVolumeView *volumeView = [[MPVolumeView alloc] initWithFrame:CGRectMake(-1000, -1000, 1, 1)];
+        volumeView.hidden = YES;
+        UIWindow *window = nil;
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+                if (candidate.isKeyWindow) { window = candidate; break; }
+            }
+            if (window) break;
+        }
+        if (!window) return;
+        [window addSubview:volumeView];
+        UISlider *slider = nil;
+        for (UIView *subview in volumeView.subviews) {
+            if ([subview isKindOfClass:[UISlider class]]) { slider = (UISlider *)subview; break; }
+        }
+        [slider setValue:volume animated:NO];
+        [slider sendActionsForControlEvents:UIControlEventTouchUpInside];
+        [volumeView removeFromSuperview];
+    });
 }
 
 
