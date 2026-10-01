@@ -650,7 +650,11 @@ static NSTimeInterval sLastHUDTime = 0;
         prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"];
         configured = prefs[@"connectedDeviceVolume"];
     }
-    if (!configured || configured.integerValue < 0) return;
+    NSNumber *enabled = prefs[@"connectedDeviceVolumeEnabled"];
+    if (!enabled) {
+        enabled = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"][@"connectedDeviceVolumeEnabled"];
+    }
+    if (!enabled.boolValue || !configured || configured.integerValue < 0) return;
 
     float volume = MAX(0.0f, MIN(1.0f, configured.floatValue / 100.0f));
     dispatch_async(dispatch_get_main_queue(), ^{
