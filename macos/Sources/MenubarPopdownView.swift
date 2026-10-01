@@ -117,6 +117,29 @@ public struct MenubarPopdownView: View {
             }
             .buttonStyle(.plain)
             .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Label("Volume after connection", systemImage: "speaker.wave.2")
+                        .font(.system(size: 11))
+                    Spacer()
+                    Text(viewModel.connectedDeviceVolume < 0 ? "Unchanged" : "\(Int(viewModel.connectedDeviceVolume))%")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(
+                    get: { viewModel.connectedDeviceVolume < 0 ? 70 : viewModel.connectedDeviceVolume },
+                    set: { viewModel.setConnectedDeviceVolume($0) }
+                ), in: 0...100, step: 1)
+                HStack {
+                    Text("Off")
+                    Spacer()
+                    Button("Reset") { viewModel.setConnectedDeviceVolume(-1) }
+                }
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
             
             Button {
                 viewModel.toggleAutoTransferWhenPlaying()

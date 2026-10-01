@@ -569,8 +569,6 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
                     if (otherCount == 0) {
                         logEvent("REQUEST", "Local", "Auto-transferring $resolved: only TV is playing")
-                        showToast("Transferring audio to TV")
-
                         mainHandler.postDelayed({
                             val targets = getTargetHeadphones()
                             val primaryTarget = if (reqTarget.isNotBlank()) reqTarget else (targets.firstOrNull() ?: "")

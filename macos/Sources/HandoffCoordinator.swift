@@ -28,6 +28,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
         }
     }
+
+    /// Output volume to apply whenever a managed Bluetooth device connects.
+    /// A value below zero disables automatic volume changes.
+    public var connectedDeviceVolume: Double = -1 {
+        didSet {
+            UserDefaults.standard.set(connectedDeviceVolume, forKey: "AH_ConnectedDeviceVolume")
+            onStateChanged?(statusDescription)
+        }
+    }
     
     /// Array of device MAC addresses or names enabled for automatic switching
     public var managedHeadphones: [String] = [] {
@@ -193,6 +202,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         self.isEnabled = UserDefaults.standard.object(forKey: "AH_Enabled") as? Bool ?? true
         self.showNotifications = UserDefaults.standard.object(forKey: "AH_ShowNotifications") as? Bool ?? true
         self.autoTransferWhenPlaying = UserDefaults.standard.object(forKey: "AH_AutoTransferWhenPlaying") as? Bool ?? true
+        self.connectedDeviceVolume = UserDefaults.standard.object(forKey: "AH_ConnectedDeviceVolume") as? Double ?? -1
         self.managedHeadphones = UserDefaults.standard.stringArray(forKey: "AH_ManagedHeadphones") ?? []
         
         if self.managedHeadphones.isEmpty {
@@ -751,7 +761,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let otherCount = otherPeersPlayingCount(excluding: [message.sender.id, message.sender.name, myId, myName])
                 
                 if otherCount == 0 {
-                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: true, title: "Audio Handoff", subtitle: "Transferring to Mac")
+                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: false)
                     recordDiagnostic(decision: "YIELDED", reason: "Auto-transfer requested for \(resolved): only Mac is playing")
                     
                     let primaryTarget = !rawTarget.isEmpty ? rawTarget : (managedHeadphones.first ?? "")
@@ -815,6 +825,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             if success {
                 self.activePeerHolder = nil
+                self.applyConnectedDeviceVolumeIfConfigured()
                 self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
@@ -832,6 +843,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             }
             
             self.onStateChanged?(self.statusDescription)
+        }
+    }
+
+    private func applyConnectedDeviceVolumeIfConfigured() {
+        guard connectedDeviceVolume >= 0 else { return }
+        let volume = max(0, min(100, Int(connectedDeviceVolume.rounded())))
+        DispatchQueue.global(qos: .utility).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            process.arguments = ["-e", "set volume output volume \(volume)"]
+            try? process.run()
+            process.waitUntilExit()
         }
     }
 }
