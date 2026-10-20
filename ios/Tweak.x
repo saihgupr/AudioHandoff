@@ -25,6 +25,25 @@ static void stopAdaptivePolling(void) {
 
 static void checkPlaybackStateAndNotify(void);
 
+static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    NSString *command = (__bridge NSString *)object;
+    AHCoordinator *coordinator = [AHCoordinator sharedInstance];
+    if ([command isEqualToString:@"auto on"]) coordinator.autoTransferWhenPlaying = YES;
+    else if ([command isEqualToString:@"auto off"]) coordinator.autoTransferWhenPlaying = NO;
+    else if ([command isEqualToString:@"auto toggle"]) coordinator.autoTransferWhenPlaying = !coordinator.autoTransferWhenPlaying;
+    else if ([command isEqualToString:@"connect"]) {
+        NSString *target = coordinator.managedHeadphones.firstObject;
+        if (target.length) [(id)coordinator performConnectionToTarget:target reason:@"Remote Companion Action" showToast:YES];
+    }
+    if ([command hasPrefix:@"auto " ] && ![command isEqualToString:@"auto connect"]) {
+        NSString *path = @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
+        NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
+        prefs[@"autoTransferWhenPlaying"] = @(coordinator.autoTransferWhenPlaying);
+        [prefs writeToFile:path atomically:YES];
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.saihgupr.audiohandoff.prefschanged"), NULL, NULL, true);
+    }
+}
+
 static void triggerAdaptivePolling(void) {
     if (!sSpringBoardLaunched) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
@@ -285,6 +304,8 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
             checkPlaybackStateAndNotify();
             triggerAdaptivePolling();
         };
+
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, handleRemoteCommand, CFSTR("com.saihgupr.audiohandoff.remotecommand"), NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
 
         // Delay until SpringBoard is fully initialized
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
