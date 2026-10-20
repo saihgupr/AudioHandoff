@@ -3,13 +3,13 @@ triple:          'arm64-apple-darwin'
 binary-path:     '/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/ios/.theos/obj/arm64/AudioHandoff.dylib'
 relocations:
   - { offset: 0x1E, size: 0x8, addend: 0x0, symName: __logosLocalCtor_6e13c15b, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x3F8 }
-  - { offset: 0x37, size: 0x8, addend: 0x0, symName: _sAdaptivePollTimer, symObjAddr: 0x6B00, symBinAddr: 0x195A0, symSize: 0x0 }
-  - { offset: 0x143, size: 0x8, addend: 0x0, symName: '__logos_orig$_ungrouped$SBMediaController$_nowPlayingAppIsPlayingDidChange', symObjAddr: 0x6B20, symBinAddr: 0x195C0, symSize: 0x0 }
-  - { offset: 0x18C, size: 0x8, addend: 0x0, symName: '__logos_orig$_ungrouped$SBMediaController$setNowPlayingInfo$', symObjAddr: 0x6B28, symBinAddr: 0x195C8, symSize: 0x0 }
-  - { offset: 0x1B7, size: 0x8, addend: 0x0, symName: _sMRGetIsPlaying, symObjAddr: 0x6B08, symBinAddr: 0x195A8, symSize: 0x0 }
-  - { offset: 0x281, size: 0x8, addend: 0x0, symName: _sMRGetPlaybackState, symObjAddr: 0x6B10, symBinAddr: 0x195B0, symSize: 0x0 }
-  - { offset: 0x300, size: 0x8, addend: 0x0, symName: _sAdaptivePollUntil, symObjAddr: 0x6B30, symBinAddr: 0x195D0, symSize: 0x0 }
-  - { offset: 0x315, size: 0x8, addend: 0x0, symName: _sSpringBoardLaunched, symObjAddr: 0x6B18, symBinAddr: 0x195B8, symSize: 0x0 }
+  - { offset: 0x37, size: 0x8, addend: 0x0, symName: _sAdaptivePollTimer, symObjAddr: 0x6AE8, symBinAddr: 0x195A0, symSize: 0x0 }
+  - { offset: 0x143, size: 0x8, addend: 0x0, symName: '__logos_orig$_ungrouped$SBMediaController$_nowPlayingAppIsPlayingDidChange', symObjAddr: 0x6B08, symBinAddr: 0x195C0, symSize: 0x0 }
+  - { offset: 0x18C, size: 0x8, addend: 0x0, symName: '__logos_orig$_ungrouped$SBMediaController$setNowPlayingInfo$', symObjAddr: 0x6B10, symBinAddr: 0x195C8, symSize: 0x0 }
+  - { offset: 0x1B7, size: 0x8, addend: 0x0, symName: _sMRGetIsPlaying, symObjAddr: 0x6AF0, symBinAddr: 0x195A8, symSize: 0x0 }
+  - { offset: 0x281, size: 0x8, addend: 0x0, symName: _sMRGetPlaybackState, symObjAddr: 0x6AF8, symBinAddr: 0x195B0, symSize: 0x0 }
+  - { offset: 0x300, size: 0x8, addend: 0x0, symName: _sAdaptivePollUntil, symObjAddr: 0x6B18, symBinAddr: 0x195D0, symSize: 0x0 }
+  - { offset: 0x315, size: 0x8, addend: 0x0, symName: _sSpringBoardLaunched, symObjAddr: 0x6B00, symBinAddr: 0x195B8, symSize: 0x0 }
   - { offset: 0x4B1, size: 0x8, addend: 0x0, symName: __logosLocalCtor_6e13c15b, symObjAddr: 0x0, symBinAddr: 0x4000, symSize: 0x3F8 }
   - { offset: 0x988, size: 0x8, addend: 0x0, symName: _onDarwinPlaybackNotification, symObjAddr: 0x3F8, symBinAddr: 0x43F8, symSize: 0x28 }
   - { offset: 0x9EF, size: 0x8, addend: 0x0, symName: _checkPlaybackStateAndNotify, symObjAddr: 0x470, symBinAddr: 0x4470, symSize: 0x534 }

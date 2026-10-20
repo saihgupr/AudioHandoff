@@ -29,9 +29,9 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
     NSString *commandName = (__bridge NSString *)name;
     dispatch_async(dispatch_get_main_queue(), ^{
         AHCoordinator *coordinator = [AHCoordinator sharedInstance];
-        if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.auto-on"]) coordinator.autoTransferWhenPlaying = YES;
-        else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.auto-off"]) coordinator.autoTransferWhenPlaying = NO;
-        else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.auto-toggle"]) coordinator.autoTransferWhenPlaying = !coordinator.autoTransferWhenPlaying;
+        if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.switch-on"]) coordinator.enabled = YES;
+        else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.switch-off"]) coordinator.enabled = NO;
+        else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.switch-toggle"]) coordinator.enabled = !coordinator.enabled;
         else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.connect"]) {
             NSString *target = coordinator.managedHeadphones.firstObject;
             if (target.length) [coordinator performConnectionToTarget:target reason:@"Remote Companion Action" showToast:YES];
@@ -45,7 +45,7 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
         NSString *rootlessPath = @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist";
         NSString *path = [[NSFileManager defaultManager] fileExistsAtPath:rootfulPath] ? rootfulPath : rootlessPath;
         NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithContentsOfFile:path] ?: [NSMutableDictionary dictionary];
-        prefs[@"autoTransferWhenPlaying"] = @(coordinator.autoTransferWhenPlaying);
+        prefs[@"enabled"] = @(coordinator.enabled);
         [prefs writeToFile:path atomically:YES];
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFSTR("com.saihgupr.audiohandoff.prefschanged"), NULL, NULL, true);
     });
@@ -313,7 +313,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
         };
 
         CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
-        for (NSString *commandName in @[@"auto-on", @"auto-off", @"auto-toggle", @"connect"]) {
+        for (NSString *commandName in @[@"switch-on", @"switch-off", @"switch-toggle", @"connect"]) {
             NSString *notificationName = [@"com.saihgupr.audiohandoff.remotecommand." stringByAppendingString:commandName];
             CFNotificationCenterAddObserver(darwinCenter, NULL, handleRemoteCommand, (__bridge CFStringRef)notificationName, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }
