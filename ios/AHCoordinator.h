@@ -20,6 +20,7 @@
 - (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)icon;
 - (BOOL)isLocalPlaybackActive;
 - (void)triggerPlaybackCheck;
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast;
 
 @property (nonatomic, copy) void (^playbackCheckBlock)(void);
 
