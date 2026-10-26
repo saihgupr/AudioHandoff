@@ -30,6 +30,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     companion object {
         private const val TAG = "AHCoordinator"
+        private const val MAX_AUTO_CONNECT_ATTEMPTS = 5
+        private const val AUTO_RETRY_DELAY_MS = 2000L
         @Volatile
         private var instance: HandoffCoordinator? = null
 
@@ -74,6 +76,11 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     private var lastConnectTime: Long = 0L
     private var lastYieldTarget: String = ""
     private var lastYieldTime: Long = 0L
+
+    private var autoRetryRunnable: Runnable? = null
+    private var autoConnectAttempts = 0
+    private var autoConnectExhausted = false
+    private var lastRequestBroadcastTime = 0L
 
     init {
         meshManager.addListener(this)
@@ -137,11 +144,63 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         }
     }
 
+    private fun cancelAutoRetry() {
+        autoRetryRunnable?.let {
+            mainHandler.removeCallbacks(it)
+            autoRetryRunnable = null
+        }
+    }
+
+    private fun resetAutoConnectState() {
+        cancelAutoRetry()
+        autoConnectAttempts = 0
+        autoConnectExhausted = false
+    }
+
+    private fun scheduleAutoRetry(targets: List<String>) {
+        cancelAutoRetry()
+        if (autoConnectAttempts >= MAX_AUTO_CONNECT_ATTEMPTS) {
+            autoConnectExhausted = true
+            logEvent(
+                "SYS",
+                "Local",
+                "Headphones unavailable after $MAX_AUTO_CONNECT_ATTEMPTS attempts; stopping auto-connect until playback restarts"
+            )
+            notifyStateChanged()
+            return
+        }
+
+        val runnable = Runnable {
+            autoRetryRunnable = null
+            if (!isCurrentlyPlaying || isConnecting || autoConnectExhausted) return@Runnable
+            if (bluetoothController.isAnyConnected(targets) != null) return@Runnable
+
+            val primaryTarget = targets.first()
+            val devInfo = bluetoothController.findDevice(primaryTarget)
+            val targetName = devInfo?.name ?: primaryTarget
+            val targetAddr = devInfo?.address ?: primaryTarget
+
+            logEvent("SYS", "Local", "Retrying handoff (attempt ${autoConnectAttempts + 1}/$MAX_AUTO_CONNECT_ATTEMPTS)")
+            lastRequestBroadcastTime = System.currentTimeMillis()
+            meshManager.broadcast(
+                type = "REQUEST_AUDIO",
+                targetHeadphone = targetName,
+                targetAddress = targetAddr,
+                playbackState = "playing",
+                appId = currentMediaApp,
+                priority = 10
+            )
+            armFallbackTimeout(targets, targetName)
+        }
+        autoRetryRunnable = runnable
+        mainHandler.postDelayed(runnable, AUTO_RETRY_DELAY_MS)
+    }
+
     private fun armFallbackTimeout(targets: List<String>, targetName: String) {
         cancelFallbackTimeout()
         val runnable = Runnable {
             fallbackConnectRunnable = null
-            if (!isCurrentlyPlaying || isConnecting) {
+            if (!isCurrentlyPlaying || isConnecting || autoConnectExhausted) {
                 return@Runnable
             }
             val connectedDev = bluetoothController.isAnyConnected(targets)
@@ -321,11 +380,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         if (!isPlaying) {
             cancelFallbackTimeout()
+            resetAutoConnectState()
+            lastRequestBroadcastTime = 0L
         }
 
         if (!enabled || targets.isEmpty()) return
 
         val connectedDev = bluetoothController.isAnyConnected(targets)
+        if (connectedDev != null) {
+            resetAutoConnectState()
+            lastRequestBroadcastTime = 0L
+        }
 
         if (isPlaying) {
             // --- METADATA GATE ---
@@ -345,14 +410,15 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 return
             }
 
-            if (connectedDev == null && !isConnecting) {
-                val primaryTarget = targets.first()
-                val devInfo = bluetoothController.findDevice(primaryTarget)
-                val targetName = devInfo?.name ?: primaryTarget
-                val targetAddr = devInfo?.address ?: primaryTarget
+            if (connectedDev == null && !isConnecting && !autoConnectExhausted) {
+                val now = System.currentTimeMillis()
+                if (now - lastRequestBroadcastTime >= AUTO_RETRY_DELAY_MS) {
+                    val primaryTarget = targets.first()
+                    val devInfo = bluetoothController.findDevice(primaryTarget)
+                    val targetName = devInfo?.name ?: primaryTarget
+                    val targetAddr = devInfo?.address ?: primaryTarget
 
-                // Only broadcast and arm fallback if this is a fresh play state transition or if we were not already connected
-                if (stateChanged || fallbackConnectRunnable == null) {
+                    lastRequestBroadcastTime = now
                     val titleDesc = if (effectiveTitle.isNotBlank()) " (title: \"$effectiveTitle\")" else ""
                     val resolvedTarget = resolveDeviceName(targetName)
                     logEvent("REQUEST", "Local", "Requesting audio for $resolvedTarget$titleDesc")
@@ -377,12 +443,23 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     fun performConnection(targets: List<String>, reason: String, isUserInitiated: Boolean = false) {
         if (isConnecting || targets.isEmpty()) return
         val connectedDev = bluetoothController.isAnyConnected(targets)
-        if (connectedDev != null) return
+        if (connectedDev != null) {
+            resetAutoConnectState()
+            return
+        }
 
         val now = System.currentTimeMillis()
         val target = targets.first()
         if (target == lastConnectTarget && (now - lastConnectTime) < 1500L) {
             return
+        }
+
+        if (!isUserInitiated && autoConnectExhausted) return
+
+        if (isUserInitiated) {
+            resetAutoConnectState()
+        } else {
+            autoConnectAttempts += 1
         }
 
         isConnecting = true
@@ -394,11 +471,15 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(rawName)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        showToast("Connecting to $displayName")
+        if (isUserInitiated) {
+            showToast("Connecting to $displayName")
+        }
 
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
+                resetAutoConnectState()
+                lastRequestBroadcastTime = 0L
                 logEvent("CONNECT", "Local", "Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
@@ -410,9 +491,11 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 )
             } else {
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
-                // Only show failure toast on user action, never spam for background automated connection attempts
                 if (isUserInitiated) {
+                    // Only show failure toast on user action, never spam for background automated connection attempts
                     showToast("Failed to connect to $displayName")
+                } else {
+                    scheduleAutoRetry(targets)
                 }
             }
             notifyStateChanged()
@@ -532,6 +615,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
                     logEvent("CONNECT", "Local", "Connecting to $resolvedReqTarget...")
                     mainHandler.postDelayed({
+                        resetAutoConnectState()
                         performConnection(targetsToConnect, "Peer Released Audio")
                     }, 150L)
                 }
@@ -572,6 +656,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                         showToast("Transferring audio to TV")
 
                         mainHandler.postDelayed({
+                            resetAutoConnectState()
+                            lastRequestBroadcastTime = System.currentTimeMillis()
                             val targets = getTargetHeadphones()
                             val primaryTarget = if (reqTarget.isNotBlank()) reqTarget else (targets.firstOrNull() ?: "")
                             val devInfo = bluetoothController.findDevice(primaryTarget)

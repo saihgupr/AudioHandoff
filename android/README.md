@@ -15,7 +15,7 @@ AudioHandoff for Android is a native application and persistent background servi
   - **Short Duration Threshold**: Bypasses preview clips and trailers (<60s) via `MediaMetadata` duration analysis.
 - **Sub-100ms Media Playback Tracking**: Listens for system-wide media playback (SmartTube, YouTube, Netflix, Tubi, Plex, Spotify, Prime Video, Kodi, etc.) via `NotificationListenerService` / `MediaSessionManager` and `AudioManager.AudioPlaybackCallback`.
 - **Zero-Config Local Mesh**: Broadcasts and listens on UDP `58240` with `WifiManager.MulticastLock` and `PowerManager.WakeLock`.
-- **Silent Background Reconnections**: Background auto-switching connects smoothly without visual toast interruptions when target headphones are offline or powered off. Toasts remain active for direct manual UI actions.
+- **Silent Background Reconnections**: Background auto-switching connects smoothly without visual toast interruptions when target headphones are offline or powered off. Automated attempts are bounded (up to 5 tries with backoff) and then stop until playback restarts, so powered-off headphones never trigger an endless reconnect loop. Toasts remain active for direct manual UI actions.
 - **Automatic Headphone Negotiation**:
   - When media playback starts on Android, broadcasts `REQUEST_AUDIO` to prompt Mac/iOS nodes to yield the Bluetooth audio link.
   - When remote nodes request audio, automatically disconnects the target headphones, pauses active media, and broadcasts `RELEASE_AUDIO`.
