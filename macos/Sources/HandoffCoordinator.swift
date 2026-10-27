@@ -156,6 +156,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var isConnecting = false
     private var lastYieldDevice: String = ""
     private var lastYieldTime: TimeInterval = 0
+    private var yieldGeneration: Int = 0
     private var lastBannerText: String = ""
     private var lastBannerTime: TimeInterval = 0
     private let bannerLock = NSLock()
@@ -225,6 +226,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         MeshNetworkManager.shared.delegate = self
         MeshNetworkManager.shared.start()
+
+        AudioActivityMonitor.shared.start()
         
         logEvent(tag: "SYS", sender: "Local", message: "AudioHandoff Mac companion started. Managed: \(managedHeadphones.count) devices", notify: false)
         onStateChanged?(statusDescription)
@@ -600,42 +603,108 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 lastYieldTime = now
 
                 let activeName = resolveDeviceName(target: activeDev.name)
-                recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(message.sender.name) (\(matchReason))", details: "Playback initiated on \(message.sender.name)")
-                logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(message.sender.name)", notify: true, title: "Audio Handoff", subtitle: "")
-                
-                // 1. Pause local media immediately
-                MediaRemoteObserver.shared.sendPauseCommand()
-                
+
+                // Defend: local output is producing audio that MediaRemote cannot see
+                // (e.g. AirPlay-receiver audio, or any untracked player). Yielding here
+                // would steal headphones that are audibly in use.
+                AHLogMac("[AudioActivity] REQUEST decision probe: isActive=\(AudioActivityMonitor.shared.isActive), lastAudioAgo=\(AudioActivityMonitor.shared.secondsSinceLastAudio?.rounded() ?? -1)s")
+                if AudioActivityMonitor.shared.isActive {
+                    MeshNetworkManager.shared.broadcast(
+                        type: "AUDIO_IN_USE",
+                        targetHeadphone: activeDev.name,
+                        targetAddress: activeDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
+                        payload: HandoffPayload(
+                            playback_state: "playing",
+                            app_id: "audio-output",
+                            priority: nil,
+                            success: false,
+                            latency_ms: nil,
+                            recipient_id: message.sender.id,
+                            recipient_name: message.sender.name
+                        )
+                    )
+                    AHLogMac("[Coordinator] Defending headphones: local output is actively producing audio (untracked playback, e.g. AirPlay receiver). Ignoring REQUEST_AUDIO from '\(message.sender.name)'")
+                    recordDiagnostic(decision: "IN_USE", reason: "Local output busy with untracked audio (AirPlay receiver / unregistered player)", details: "Requester: \(message.sender.name)", userFacing: true)
+                    logEvent(tag: "DEFEND", sender: "Local", message: "Holding \(activeName) — audio actively flowing", notify: false)
+                    onStateChanged?(statusDescription)
+                    return
+                }
+
+                // Confirmation window: defer the actual release by 0.8s. AirPlay
+                // receiver audio sometimes begins flowing a few hundred ms after
+                // the request, or the request may be a race artifact. Re-check
+                // local audio activity before releasing.
+                yieldGeneration += 1
+                let generation = yieldGeneration
                 let requesterId = message.sender.id
                 let requesterName = message.sender.name
-                
-                // 2. Disconnect Bluetooth device
-                BluetoothController.shared.disconnect(target: activeDev.address) { [weak self] success in
+                let capturedDev = activeDev
+                let capturedName = activeName
+                let capturedReason = matchReason
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                     guard let self = self else { return }
-                    self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected \(activeName) for \(message.sender.name)", notify: false)
-                    
-                    // 3. Broadcast RELEASE_AUDIO over mesh
-                    let sendRelease = {
+                    guard generation == self.yieldGeneration else {
+                        AHLogMac("[Coordinator] Yield to '\(requesterName)' superseded (generation \(generation) != \(self.yieldGeneration)). Cancelling pending yield.")
+                        return
+                    }
+
+                    // Audio started flowing during the window (e.g. AirPlay receiver) — abort the yield.
+                    if AudioActivityMonitor.shared.isActive {
                         MeshNetworkManager.shared.broadcast(
-                            type: "RELEASE_AUDIO",
-                            targetHeadphone: activeDev.name,
-                            targetAddress: activeDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
+                            type: "AUDIO_IN_USE",
+                            targetHeadphone: capturedDev.name,
+                            targetAddress: capturedDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
                             payload: HandoffPayload(
-                                playback_state: "paused",
-                                app_id: nil,
+                                playback_state: "playing",
+                                app_id: "audio-output",
                                 priority: nil,
-                                success: success,
+                                success: false,
                                 latency_ms: nil,
                                 recipient_id: requesterId,
                                 recipient_name: requesterName
                             )
                         )
+                        AHLogMac("[AudioActivity] Yield aborted: local audio became active during confirmation window")
+                        self.recordDiagnostic(decision: "IN_USE", reason: "Aborted yield: local audio started during confirmation window", details: "Requester: \(requesterName)", userFacing: true)
+                        self.logEvent(tag: "DEFEND", sender: "Local", message: "Holding \(capturedName) — audio actively flowing", notify: false)
+                        self.onStateChanged?(self.statusDescription)
+                        return
                     }
-                    sendRelease()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+
+                    self.recordDiagnostic(decision: "YIELDED", reason: "Released \(capturedName) to \(requesterName) (\(capturedReason))", details: "Playback initiated on \(requesterName)")
+                    self.logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(capturedName) to \(requesterName)", notify: true, title: "Audio Handoff", subtitle: "")
+
+                    // 1. Pause local media immediately
+                    MediaRemoteObserver.shared.sendPauseCommand()
+
+                    // 2. Disconnect Bluetooth device
+                    BluetoothController.shared.disconnect(target: capturedDev.address) { [weak self] success in
+                        guard let self = self else { return }
+                        self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected \(capturedName) for \(requesterName)", notify: false)
+
+                        // 3. Broadcast RELEASE_AUDIO over mesh
+                        let sendRelease = {
+                            MeshNetworkManager.shared.broadcast(
+                                type: "RELEASE_AUDIO",
+                                targetHeadphone: capturedDev.name,
+                                targetAddress: capturedDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
+                                payload: HandoffPayload(
+                                    playback_state: "paused",
+                                    app_id: nil,
+                                    priority: nil,
+                                    success: success,
+                                    latency_ms: nil,
+                                    recipient_id: requesterId,
+                                    recipient_name: requesterName
+                                )
+                            )
+                        }
                         sendRelease()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            sendRelease()
+                        }
+                        self.onStateChanged?(self.statusDescription)
                     }
-                    self.onStateChanged?(self.statusDescription)
                 }
             } else {
                 let connected = BluetoothController.shared.connectedDevices(audioOnly: true)
@@ -659,6 +728,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
             
         case "RELEASE_AUDIO":
+            // Cancel any pending yield: the peer already gave up, so a deferred
+            // release scheduled from an earlier REQUEST_AUDIO must not fire.
+            yieldGeneration += 1
+            AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)': cancelled pending yield (generation now \(yieldGeneration))")
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: false)
             updatePeer(from: message.sender, playbackState: "paused", currentApp: msgApp, heldDeviceName: nil)
             if activePeerHolder?.peerName == message.sender.name {
@@ -723,6 +796,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent(tag: "ANNOUNCE", sender: message.sender.name, message: "Announced presence (\(message.sender.platform))", notify: false)
             
         case "CLAIM_AUDIO":
+            // Cancel any pending yield: ownership changed, so a deferred release
+            // scheduled from an earlier REQUEST_AUDIO must not fire.
+            yieldGeneration += 1
             let btAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let btName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let rawTarget = !btName.isEmpty ? btName : btAddr

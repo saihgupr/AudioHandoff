@@ -4,9 +4,27 @@
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
 #import <dlfcn.h>
+#import <fcntl.h>
+#import <unistd.h>
 
 #define PREFS_PATH @"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
 #define ROOTLESS_PREFS_PATH @"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"
+
+static void AHAppendLogBytes(const char *cPath, const char *cBytes, size_t len) {
+    if (!cPath || !cBytes || len == 0) return;
+    @try {
+        int fd = open(cPath, O_WRONLY | O_APPEND | O_CREAT, 0644);
+        if (fd >= 0) {
+            size_t off = 0;
+            while (off < len) {
+                ssize_t w = write(fd, cBytes + off, len - off);
+                if (w <= 0) break;
+                off += (size_t)w;
+            }
+            close(fd);
+        }
+    } @catch (...) {}
+}
 
 static void AHLog(NSString *format, ...) {
     va_list args;
@@ -26,18 +44,16 @@ static void AHLog(NSString *format, ...) {
     });
 
     dispatch_async(sLogQueue, ^{
-        NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [sDateFormatter stringFromDate:[NSDate date]], msg];
-        NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
-        if (data) {
-            NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:@"/tmp/audiohandoff_ios.log"];
-            if (handle) {
-                [handle seekToEndOfFile];
-                [handle writeData:data];
-                [handle closeFile];
-            } else {
-                [data writeToFile:@"/tmp/audiohandoff_ios.log" atomically:NO];
+        @try {
+            NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [sDateFormatter stringFromDate:[NSDate date]], msg];
+            NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+            if (data) {
+                const char *bytes = (const char *)[data bytes];
+                size_t len = (size_t)[data length];
+                AHAppendLogBytes("/tmp/audiohandoff_ios.log", bytes, len);
+                AHAppendLogBytes("/var/mobile/Documents/audiohandoff_ios.log", bytes, len);
             }
-        }
+        } @catch (...) {}
     });
 }
 
@@ -265,9 +281,210 @@ static NSTimeInterval sLastHUDTime = 0;
 }
 @end
 
+// MPAVRoutingController fallback cache: latest async (airPlay, timestamp), guarded by a small lock.
+static BOOL sAHMPAVAirPlay = NO;
+static NSTimeInterval sAHMPAVTime = 0;
+static NSTimeInterval sAHMPAVLastQuery = 0;
+static NSLock *sAHMPAVLock = nil;
+static dispatch_once_t sAHMPAVLockOnce;
+
+static void AHRefreshMPAVRouteAsync(void) {
+    @try {
+        Class cls = objc_getClass("MPAVRoutingController");
+        if (!cls) return;
+        SEL sel = @selector(getActiveRouteWithTimeout:completion:);
+        if (![(id)cls respondsToSelector:sel]) return;
+        dispatch_once(&sAHMPAVLockOnce, ^{ sAHMPAVLock = [[NSLock alloc] init]; });
+        NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+        if (sAHMPAVLock) {
+            [sAHMPAVLock lock];
+            NSTimeInterval lastQ = sAHMPAVLastQuery;
+            [sAHMPAVLock unlock];
+            if (now - lastQ < 5.0) return;
+            [sAHMPAVLock lock];
+            sAHMPAVLastQuery = now;
+            [sAHMPAVLock unlock];
+        }
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            @try {
+                Class c2 = objc_getClass("MPAVRoutingController");
+                if (!c2) return;
+                SEL s2 = @selector(getActiveRouteWithTimeout:completion:);
+                if (![(id)c2 respondsToSelector:s2]) return;
+                void (^completion)(id) = ^(id route) {
+                    @try {
+                        BOOL air = NO;
+                        if (route && [route respondsToSelector:@selector(isAirPlayingToDevice)]) {
+                            air = ((BOOL (*)(id, SEL))objc_msgSend)(route, @selector(isAirPlayingToDevice));
+                        }
+                        if (sAHMPAVLock) {
+                            [sAHMPAVLock lock];
+                            sAHMPAVAirPlay = air;
+                            sAHMPAVTime = [[NSDate date] timeIntervalSince1970];
+                            [sAHMPAVLock unlock];
+                        }
+                    } @catch (...) {}
+                };
+                ((void (*)(id, SEL, double, id))objc_msgSend)((id)c2, s2, 5.0, completion);
+            } @catch (...) {}
+        });
+    } @catch (...) {}
+}
+
+BOOL AHSystemAudioIsAirPlay(void) {
+    static dispatch_once_t onceToken;
+    static CFStringRef (*sTypeDesc)(unsigned int) = NULL;
+    static CFStringRef (*sCopyBTID)(id) = NULL;
+    dispatch_once(&onceToken, ^{
+        void *mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
+        if (mrHandle) {
+            sTypeDesc = (CFStringRef (*)(unsigned int))dlsym(mrHandle, "MRAVOutputDeviceTypeCopyDescription");
+            sCopyBTID = (CFStringRef (*)(id))dlsym(mrHandle, "MRAVOutputDeviceCopyBluetoothID");
+        }
+        dispatch_once(&sAHMPAVLockOnce, ^{ sAHMPAVLock = [[NSLock alloc] init]; });
+    });
+
+    static NSTimeInterval sLastDumpTime = 0;
+    static BOOL sLastResult = NO;
+    static BOOL sHasLast = NO;
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    BOOL mpavAir = NO;
+    BOOL mpavFresh = NO;
+    if (sAHMPAVLock) {
+        [sAHMPAVLock lock];
+        mpavAir = sAHMPAVAirPlay;
+        mpavFresh = (sAHMPAVTime > 0) && ((now - sAHMPAVTime) < 15.0);
+        [sAHMPAVLock unlock];
+    }
+    if (!mpavFresh) {
+        AHRefreshMPAVRouteAsync();
+    }
+
+    Class ctxCls = objc_getClass("MRAVOutputContext");
+    if (!ctxCls) {
+        BOOL final = (mpavFresh && mpavAir) ? YES : NO;
+        if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+            AHLog(@"[AirPlayScan] early-exit: nil MRAVOutputContext class -> %d (mpavFresh=%d mpavAir=%d)", final, mpavFresh, mpavAir);
+            sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+        }
+        return final;
+    }
+    SEL selShared = @selector(sharedSystemAudioContext);
+    if (![(id)ctxCls respondsToSelector:selShared]) {
+        BOOL final = (mpavFresh && mpavAir) ? YES : NO;
+        if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+            AHLog(@"[AirPlayScan] early-exit: no sharedSystemAudioContext -> %d (mpavFresh=%d mpavAir=%d)", final, mpavFresh, mpavAir);
+            sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+        }
+        return final;
+    }
+    id ctx = ((id (*)(id, SEL))objc_msgSend)((id)ctxCls, selShared);
+    if (!ctx) {
+        BOOL final = (mpavFresh && mpavAir) ? YES : NO;
+        if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+            AHLog(@"[AirPlayScan] early-exit: nil sharedSystemAudioContext -> %d (mpavFresh=%d mpavAir=%d)", final, mpavFresh, mpavAir);
+            sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+        }
+        return final;
+    }
+    SEL selDevices = @selector(outputDevices);
+    if (![ctx respondsToSelector:selDevices]) {
+        BOOL final = (mpavFresh && mpavAir) ? YES : NO;
+        if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+            AHLog(@"[AirPlayScan] early-exit: ctx lacks outputDevices -> %d (mpavFresh=%d mpavAir=%d)", final, mpavFresh, mpavAir);
+            sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+        }
+        return final;
+    }
+    NSArray *devices = ((NSArray * (*)(id, SEL))objc_msgSend)(ctx, selDevices);
+    if (![devices isKindOfClass:[NSArray class]] || devices.count == 0) {
+        BOOL final = (mpavFresh && mpavAir) ? YES : NO;
+        if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+            AHLog(@"[AirPlayScan] early-exit: empty devices (isArray=%d count=%lu) -> %d (mpavFresh=%d mpavAir=%d)",
+                  [devices isKindOfClass:[NSArray class]], (unsigned long)[(NSArray *)devices count], final, mpavFresh, mpavAir);
+            sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+        }
+        return final;
+    }
+
+    SEL selIsLocal = @selector(isLocalDevice);
+    SEL selType = @selector(deviceType);
+    SEL selLocName = @selector(localizedName);
+    SEL selName = @selector(name);
+    NSMutableString *dump = [NSMutableString stringWithFormat:@"count=%lu", (unsigned long)devices.count];
+    BOOL mravAir = NO;
+    for (id dev in devices) {
+        if (!dev) {
+            [dump appendString:@" | {<nil-dev>}"];
+            continue;
+        }
+        @try {
+            BOOL isLocal = NO;
+            if ([dev respondsToSelector:selIsLocal]) {
+                isLocal = ((BOOL (*)(id, SEL))objc_msgSend)(dev, selIsLocal);
+            }
+            unsigned int type = 0;
+            if ([dev respondsToSelector:selType]) {
+                type = ((unsigned int (*)(id, SEL))objc_msgSend)(dev, selType);
+            }
+            NSString *typeStr = nil;
+            if (sTypeDesc) {
+                @try {
+                    CFStringRef cf = sTypeDesc(type);
+                    if (cf) typeStr = (__bridge_transfer NSString *)cf;
+                } @catch (...) {}
+            }
+            NSString *btIDVal = nil;
+            if (sCopyBTID) {
+                @try {
+                    CFStringRef cfID = sCopyBTID(dev);
+                    if (cfID) btIDVal = (__bridge_transfer NSString *)cfID;
+                } @catch (...) {}
+            }
+            NSString *btPresence = !sCopyBTID ? @"n/a" : (btIDVal.length > 0 ? @"yes" : @"no");
+            NSString *devLabel = @"?";
+            @try {
+                if ([dev respondsToSelector:selLocName]) {
+                    id v = ((id (*)(id, SEL))objc_msgSend)(dev, selLocName);
+                    if ([v isKindOfClass:[NSString class]] && [(NSString *)v length]) devLabel = (NSString *)v;
+                } else if ([dev respondsToSelector:selName]) {
+                    id v = ((id (*)(id, SEL))objc_msgSend)(dev, selName);
+                    if ([v isKindOfClass:[NSString class]] && [(NSString *)v length]) devLabel = (NSString *)v;
+                }
+            } @catch (...) {}
+            [dump appendFormat:@" | {local=%d type=%u desc=%@ bt=%@ name=%@}",
+             isLocal, type, typeStr ?: @"(nil)", btPresence, devLabel];
+            if (isLocal) continue;
+            NSString *lower = [(typeStr ? typeStr : @"") lowercaseString];
+            if ([lower rangeOfString:@"airplay"].location != NSNotFound) {
+                mravAir = YES;
+                continue;
+            }
+            if ([lower rangeOfString:@"bluetooth"].location != NSNotFound) {
+                continue;
+            }
+            if (typeStr.length == 0) {
+                if (btIDVal.length == 0) {
+                    mravAir = YES;
+                }
+            }
+        } @catch (...) {
+            [dump appendString:@" | {<exc>}"];
+        }
+    }
+    BOOL final = (mravAir || (mpavFresh && mpavAir)) ? YES : NO;
+    if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
+        AHLog(@"[AirPlayScan] result=%d mrav=%d mpavFresh=%d mpavAir=%d %@", final, mravAir, mpavFresh, mpavAir, dump);
+        sLastDumpTime = now; sLastResult = final; sHasLast = YES;
+    }
+    return final;
+}
+
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
+    BOOL _isAirPlayRoute;
     NSArray *_managedHeadphones;
     NSString *_lastConnectTarget;
     NSTimeInterval _lastConnectTime;
@@ -276,6 +493,7 @@ static NSTimeInterval sLastHUDTime = 0;
     NSMutableDictionary<NSString *, NSDictionary *> *_peerPlaybackStates;
     // Cooldowns to prevent ping-pong REQUEST_AUDIO loops
     NSTimeInterval _lastRequestAudioTime;          // for handlePlaybackStateChanged
+    NSUInteger _requestGeneration;                 // invalidates pending deferred REQUEST_AUDIO
     NSTimeInterval _lastPlaybackStopTime;         // to distinguish track transitions from genuine play starts
     NSMutableDictionary<NSString *, NSNumber *> *_autoTransferLastRequestTime; // per-target for CLAIM_AUDIO
     dispatch_source_t _fallbackConnectTimer;
@@ -526,14 +744,19 @@ static NSTimeInterval sLastHUDTime = 0;
     }
 }
 
-- (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app {
+- (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app isAirPlayRoute:(BOOL)isAirPlayRoute {
     BOOL stateChanged = (isPlaying != _isCurrentlyPlaying);
     _isCurrentlyPlaying = isPlaying;
+    _isAirPlayRoute = isAirPlayRoute;
     if (!_enabled || _managedHeadphones.count == 0) return;
 
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
 
     if (isPlaying) {
+        if (_isAirPlayRoute && !connectedDev) {
+            AHLog(@"Playback active but system output is AirPlay — suppressing REQUEST_AUDIO");
+            return;
+        }
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
         // Distinguish brief track transitions (gap < 2.0s) from genuine new playback starts
         BOOL isSongTransition = (stateChanged && _lastPlaybackStopTime > 0 && (now - _lastPlaybackStopTime) < 2.0);
@@ -544,17 +767,16 @@ static NSTimeInterval sLastHUDTime = 0;
         }
 
         // Determine if REQUEST_AUDIO should be broadcast:
-        // 1. Genuine start from stopped/paused state (stateChanged == YES)
-        // 2. Un-gated recovery: Playback is active, managed headphones are NOT connected locally,
-        //    and cooldown has elapsed since the last request (e.g. stale state recovery or missed release).
+        // Only on a genuine start from stopped/paused state (stateChanged == YES).
+        // Steady-state "still playing" polls never broadcast: pausing must never
+        // transfer, and handoffs only start when a device begins playing while
+        // the holder is not playing.
         BOOL shouldRequest = NO;
         if (!connectedDev && !_isConnecting && !isSongTransition) {
             if (stateChanged && (now - _lastRequestAudioTime > 2.0)) {
                 shouldRequest = YES;
-            } else if (!stateChanged && (now - _lastRequestAudioTime > 5.0)) {
-                AHLog(@"iOS Playback Active (app: %@, un-gated recovery). Connected: None (last request: %.1fs ago)",
-                      appName, (now - _lastRequestAudioTime));
-                shouldRequest = YES;
+            } else if (!stateChanged) {
+                AHLog(@"iOS Playback Active (app: %@) — recovery request suppressed (handoffs only on fresh playback start)", appName);
             }
         }
 
@@ -565,21 +787,61 @@ static NSTimeInterval sLastHUDTime = 0;
             NSString *targetName = targetDev.name.length ? targetDev.name : primaryTarget;
             NSString *targetAddr = targetDev.address ?: @"";
 
-            AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@ (%@)", targetName, targetAddr);
-            [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                          targetHeadphone:targetName
-                                            targetAddress:targetAddr
-                                                  payload:@{
-                                                      @"playback_state": @"playing",
-                                                      @"app_id": app ?: @"",
-                                                      @"priority": @(10)
-                                                  }];
-            [self armFallbackTimeoutToTarget:targetName];
+            // Fresh playback start (shouldRequest is only set on stateChanged):
+            // defer to allow AirPlay route stabilization.
+            NSUInteger gen = ++_requestGeneration;
+            NSString *blockTargetName = [targetName copy];
+            NSString *blockTargetAddr = [targetAddr copy];
+            NSString *blockApp = [app copy] ?: @"";
+            AHLog(@"[AudioHandoff] Deferring REQUEST_AUDIO for %@ by 2.0s to allow AirPlay route stabilization", blockTargetName);
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                if (gen != strongSelf->_requestGeneration) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: superseded (gen %lu != current %lu)",
+                          (unsigned long)gen, (unsigned long)strongSelf->_requestGeneration);
+                    return;
+                }
+                if (!strongSelf->_isCurrentlyPlaying) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: playback stopped");
+                    return;
+                }
+                if (AHSystemAudioIsAirPlay()) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: system output is AirPlay");
+                    return;
+                }
+                AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
+                if (dev) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: %@ already connected", dev.name);
+                    return;
+                }
+                if (strongSelf->_isConnecting) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: connect in progress");
+                    return;
+                }
+                AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@ (%@)", blockTargetName, blockTargetAddr);
+                [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                              targetHeadphone:blockTargetName
+                                                targetAddress:blockTargetAddr
+                                                      payload:@{
+                                                          @"playback_state": @"playing",
+                                                          @"app_id": blockApp,
+                                                          @"priority": @(10)
+                                                      }];
+                [strongSelf armFallbackTimeoutToTarget:blockTargetName];
+            });
         }
     } else if (stateChanged) {
         AHLog(@"iOS Playback Paused/Stopped");
+        _requestGeneration++;
+        AHLog(@"[AudioHandoff] Invalidated pending deferred REQUEST_AUDIO");
         _lastPlaybackStopTime = [[NSDate date] timeIntervalSince1970];
         [self cancelFallbackTimeout];
+    } else {
+        // Duplicate stop poll while already idle: still invalidate any pending
+        // deferred request so a stale start can never fire after playback ended.
+        _requestGeneration++;
     }
 }
 
@@ -785,6 +1047,14 @@ static NSTimeInterval sLastHUDTime = 0;
             return;
         }
 
+        // Fresh-evidence check: stale _isCurrentlyPlaying must never trigger a
+        // connect. Only connect when local playback is actively verified right
+        // now and the output is not AirPlay (pausing must never transfer).
+        if (![self isLocalPlaybackActive] || AHSystemAudioIsAirPlay()) {
+            AHLog(@"iPad not playing or output is AirPlay — ignoring RELEASE_AUDIO, not connecting");
+            return;
+        }
+
         NSString *name = message[@"target_bt"][@"name"];
         NSString *addr = message[@"target_bt"][@"address"];
         NSString *reqTarget = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
@@ -811,8 +1081,11 @@ static NSTimeInterval sLastHUDTime = 0;
 
         // Auto-Transfer When Playing:
         // If this iOS device is playing media, the claimant peer is idle,
-        // no other peers on the mesh network are playing, and the toggle is enabled:
-        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && !claimantPlaying) {
+        // no other peers on the mesh network are playing, and the toggle is enabled.
+        // Requires freshly re-derived local playback evidence (not just the
+        // cached _isCurrentlyPlaying flag) so a stale/paused state can never
+        // trigger a transfer.
+        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && [self isLocalPlaybackActive] && !claimantPlaying && !_isAirPlayRoute) {
             AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
             if (!connectedDev && !_isConnecting) {
                 NSString *myId = [AHMeshManager sharedInstance].deviceId;

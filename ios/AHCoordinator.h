@@ -2,6 +2,8 @@
 #import "AHMeshManager.h"
 #import "AHBluetoothManager.h"
 
+BOOL AHSystemAudioIsAirPlay(void);
+
 @interface AHCoordinator : NSObject <AHMeshManagerDelegate, AHBluetoothManagerDelegate>
 
 @property (nonatomic, assign) BOOL enabled;
@@ -14,7 +16,7 @@
 
 - (void)start;
 - (void)loadPreferences;
-- (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app;
+- (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app isAirPlayRoute:(BOOL)isAirPlayRoute;
 - (void)showBanner:(NSString *)text;
 - (void)showDebugBanner:(NSString *)text;
 - (void)showHUDWithTitle:(NSString *)title subtitle:(NSString *)subtitle icon:(NSString *)icon;

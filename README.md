@@ -13,7 +13,7 @@ When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, o
 ## Key Features
 
 - **Zero-Configuration Local Mesh**: Peer nodes auto-discover and communicate over your local Wi-Fi network using UDP broadcast on port `58240`.
-- **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` -> `RELEASE_AUDIO` -> `CLAIM_AUDIO`).
+- **Sub-Second Arbitration Handshake**: Fast peer-to-peer negotiation protocol (`REQUEST_AUDIO` -> `RELEASE_AUDIO` -> `CLAIM_AUDIO`), preceded by a ~2s route-stabilization check on fresh playback starts so AirPlay sessions and pause transitions never trigger a false handoff.
 - **Universal Android Support**: Adaptive responsive layout runs natively on Google TV & Android TV (D-pad optimized split view) and Android mobile phones/tablets (touch-friendly portrait scroll) with automatic hardware and interface detection.
 - **Intelligent Media & Splash Filter**:
   - **Metadata Content Gating**: Distinguishes real playback from cold-launch splash animations (e.g. Tubi opening sting, UI sound effects) by gating handoffs on valid media metadata.
@@ -25,6 +25,7 @@ When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, o
   - **Android (Mobile / Google TV / Android TV)**: Clean on-screen toast feedback for explicit user actions; automated background connection attempts fail silently without spamming notifications when headphones are powered off.
   - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
 - **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
+- **AirPlay-Aware Handoffs**: An iPad casting audio to a Mac is detected as "sender, not holder" via `MRAVOutputContext` route inspection, so it never claims the headphones. The receiving Mac defends them with an audio-flow sensor (CoreAudio RMS on the default output) that sees audio `MediaRemote` does not, answering `AUDIO_IN_USE` instead of yielding. Pausing never transfers ownership.
 - **Persistent Background Services**: Starts on boot (`BOOT_COMPLETED`) on Android and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
 
 ---

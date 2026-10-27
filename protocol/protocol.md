@@ -69,8 +69,10 @@ Broadcast every 30–60 seconds, or on app startup / network change.
   - `connected_bt`: Array of currently connected Bluetooth devices (name, address, is_audio_sink).
 
 ### `REQUEST_AUDIO` (Handoff Initiation)
-Broadcast immediately when a device starts media playback.
+Broadcast when a device starts media playback.
 - **Trigger**: Local `MediaRemote` or `AudioPlaybackCallback` signals active playback.
+- **Route stabilization**: On iOS/macOS the broadcast is deferred ~2s after a fresh playback start and re-validated before sending. This prevents races where iOS reports "playing" ~1s before an AirPlay route becomes visible, and prevents takeover attempts on pause transitions. Steady-state polling never re-broadcasts: handoffs only start on a fresh playback start.
+- **Suppression**: A device whose system output is routed to AirPlay does not request audio; it is the sender, not the holder.
 - **Payload**:
   - `playback_state`: `"playing"`
   - `app_id`: Bundle ID or package name of the active player.
@@ -79,6 +81,7 @@ Broadcast immediately when a device starts media playback.
 ### `AUDIO_IN_USE` (Active Playback In-Use Protection)
 Broadcast by the holding device if it receives a `REQUEST_AUDIO` while it is **actively playing audio**.
 - **Effect**: The requesting device cancels its takeover attempt so ongoing playback is never interrupted.
+- **Audio-flow defense**: Also sent when the holder's default output is actively producing audio that `MediaRemote` cannot see (e.g. AirPlay Receiver playback, or an unregistered player). The holder confirms over a short window before releasing, and aborts the yield if audio started flowing.
 - **Payload**:
   - `playback_state`: `"playing"`
   - `success`: `false`

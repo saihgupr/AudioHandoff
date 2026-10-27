@@ -17,7 +17,7 @@
 
   ],
   "swiftCommands" : {
-    "C.AudioHandoffMac-arm64-apple-macosx26.0-release.module" : {
+    "C.AudioHandoffMac-arm64-apple-macosx-release.module" : {
       "executable" : "/Volumes/External/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
       "fileList" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/sources",
       "importPath" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/Modules",
@@ -25,6 +25,10 @@
         {
           "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AppDelegate.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AudioActivityMonitor.swift"
         },
         {
           "kind" : "file",
@@ -68,6 +72,7 @@
       "moduleOutputPath" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/Modules/AudioHandoffMac.swiftmodule",
       "objects" : [
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.swift.o",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/BluetoothController.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/HandoffCoordinator.swift.o",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/MediaRemoteObserver.swift.o",
@@ -99,11 +104,9 @@
         "-plugin-path",
         "/Volumes/External/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
         "-sdk",
-        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk",
+        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
         "-F",
         "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
-        "-F",
-        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
         "-I",
         "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
         "-L",
@@ -112,15 +115,11 @@
         "-Xcc",
         "-isysroot",
         "-Xcc",
-        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk",
+        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
         "-Xcc",
         "-F",
         "-Xcc",
         "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
-        "-Xcc",
-        "-F",
-        "-Xcc",
-        "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
         "-Xcc",
         "-fPIC",
         "-Xcc",
@@ -133,6 +132,10 @@
         {
           "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.swift.o"
         },
         {
           "kind" : "file",
@@ -170,6 +173,7 @@
       "prepareForIndexing" : false,
       "sources" : [
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AppDelegate.swift",
+        "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AudioActivityMonitor.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/HandoffCoordinator.swift",
         "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MediaRemoteObserver.swift",
@@ -194,6 +198,7 @@
       "macos",
       "-c",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AppDelegate.swift",
+      "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AudioActivityMonitor.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/HandoffCoordinator.swift",
       "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/MediaRemoteObserver.swift",
@@ -225,11 +230,9 @@
       "-plugin-path",
       "/Volumes/External/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
       "-sdk",
-      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk",
+      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
       "-F",
       "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
-      "-F",
-      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
       "-I",
       "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
       "-L",
@@ -238,15 +241,11 @@
       "-Xcc",
       "-isysroot",
       "-Xcc",
-      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.2.sdk",
+      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.5.sdk",
       "-Xcc",
       "-F",
       "-Xcc",
       "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
-      "-Xcc",
-      "-F",
-      "-Xcc",
-      "/Volumes/External/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
       "-Xcc",
       "-fPIC",
       "-Xcc",
@@ -284,6 +283,10 @@
         {
           "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AppDelegate.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AudioActivityMonitor.swift"
         },
         {
           "kind" : "file",
@@ -326,6 +329,10 @@
         {
           "kind" : "file",
           "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.swift.o"
         },
         {
           "kind" : "file",

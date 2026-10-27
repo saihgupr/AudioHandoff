@@ -2,13 +2,19 @@
   "": {
     "dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioHandoffMac.d",
     "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioHandoffMac.o",
-    "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/master.swiftdeps"
+    "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/primary.swiftdeps"
   },
   "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AppDelegate.swift": {
     "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.swift.o",
     "swiftmodule": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate~partial.swiftmodule",
     "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.swiftdeps",
     "diagnostics": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AppDelegate.dia"
+  },
+  "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/AudioActivityMonitor.swift": {
+    "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.swift.o",
+    "swiftmodule": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor~partial.swiftmodule",
+    "swift-dependencies": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.swiftdeps",
+    "diagnostics": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/AudioActivityMonitor.dia"
   },
   "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Sources/BluetoothController.swift": {
     "object": "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/.build/arm64-apple-macosx/release/AudioHandoffMac.build/BluetoothController.swift.o",

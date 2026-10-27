@@ -151,25 +151,39 @@ static void checkPlaybackStateAndNotify(void) {
     }
     
     if (isPlaying) {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media"];
+        BOOL airPlay = AHSystemAudioIsAirPlay();
+        if (airPlay) {
+            NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+        }
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media" isAirPlayRoute:airPlay];
         return;
     }
     
     // Check 3: MediaRemote APIs
     if (sMRGetPlaybackState) {
+        NSString *blockApp = appName ?: @"Media";
         sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
             // state: 1 = Playing, 2 = Paused, 3 = Stopped, 4 = Interrupted
             BOOL mrPlaying = (state == 1);
             BOOL active = mrPlaying || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:appName ?: @"Media"];
+            BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
+            if (active && routeAirPlay) {
+                NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+            }
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
         });
     } else if (sMRGetIsPlaying) {
+        NSString *blockApp = appName ?: @"Media";
         sMRGetIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
             BOOL active = (BOOL)isPlayingNow || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:appName ?: @"Media"];
+            BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
+            if (active && routeAirPlay) {
+                NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+            }
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
         });
     } else {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:appName ?: @"Media"];
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:appName ?: @"Media" isAirPlayRoute:NO];
     }
 }
 
@@ -291,6 +305,60 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                 NULL,
                 onDarwinPlaybackNotification,
                 CFSTR("com.apple.springboard.hasBlankedScreen"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("kMRMediaRemoteRouteStatusDidChangeNotification"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("com.apple.MediaRemote.routeStatusDidChange"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("kMRMediaRemotePickableRoutesDidChangeNotification"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("com.apple.MediaRemote.pickableRoutesDidChange"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("kMRMediaRemoteActiveSystemEndpointDidChangeNotification"),
+                NULL,
+                CFNotificationSuspensionBehaviorDeliverImmediately
+            );
+
+            CFNotificationCenterAddObserver(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                NULL,
+                onDarwinPlaybackNotification,
+                CFSTR("com.apple.MediaRemote.activeSystemEndpointDidChange"),
                 NULL,
                 CFNotificationSuspensionBehaviorDeliverImmediately
             );
