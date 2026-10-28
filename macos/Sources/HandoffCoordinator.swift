@@ -745,6 +745,39 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let statusText = hasResolvedDevice ? "Active on \(resolved)" : "Playing audio"
             logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
             
+        case "RELEASE_ACK":
+            updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: false)
+            updatePeer(from: message.sender, playbackState: "paused", currentApp: msgApp, heldDeviceName: nil)
+            
+            let ackTargetAddr = (message.target_bt?.address ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let ackTargetName = (message.target_bt?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let ackTarget = !ackTargetName.isEmpty ? ackTargetName : ackTargetAddr
+            let ackResolved = resolveDeviceName(target: ackTarget)
+            
+            let myId = MeshNetworkManager.shared.localDeviceId
+            let myName = MeshNetworkManager.shared.localDeviceName
+            if let targetRecipient = message.payload?.recipient_id, !targetRecipient.isEmpty {
+                let matchesId = (targetRecipient == myId)
+                let matchesName = (message.payload?.recipient_name?.lowercased() == myName.lowercased())
+                if !matchesId && !matchesName {
+                    AHLogMac("[Coordinator] Recv RELEASE_ACK for '\(message.payload?.recipient_name ?? targetRecipient)' (not me: '\(myName)'). Ignoring.")
+                    recordDiagnostic(decision: "IGNORED", reason: "RELEASE_ACK addressed to '\(message.payload?.recipient_name ?? targetRecipient)', not this Mac", userFacing: false)
+                    onStateChanged?(statusDescription)
+                    return
+                }
+            }
+            
+            logEvent(tag: "RELEASE", sender: message.sender.name, message: "Acknowledged release for \(ackResolved), waiting for release...", notify: false)
+            AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)' for '\(ackResolved)': peer yielding, waiting for RELEASE_AUDIO")
+            recordDiagnostic(decision: "YIELDED", reason: "Peer \(message.sender.name) yielding \(ackResolved), waiting for RELEASE_AUDIO")
+            
+            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
+                AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)', but Mac has no active audio playing. Waiting for RELEASE_AUDIO.")
+                onStateChanged?(statusDescription)
+                return
+            }
+            onStateChanged?(statusDescription)
+            
         case "RELEASE_AUDIO":
             // Cancel any pending yield: the peer already gave up, so a deferred
             // release scheduled from an earlier REQUEST_AUDIO must not fire.

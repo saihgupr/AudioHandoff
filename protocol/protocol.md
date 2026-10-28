@@ -1,9 +1,11 @@
 # AudioHandoff Mesh Protocol Specification
 
-Version: `1.0.0`  
+Version: `1.1.0`  
 Transport: UDP Broadcast / Multicast  
 Default Port: `58240`  
 Encoding: JSON (UTF-8)
+
+> **v1.1.0 note:** Added `RELEASE_ACK` yield acknowledgment. Holder sends it immediately on `REQUEST_AUDIO` (before BT disconnect/pause) so the initiator extends its fallback wait instead of racing the disconnect.
 
 ---
 
@@ -86,6 +88,15 @@ Broadcast by the holding device if it receives a `REQUEST_AUDIO` while it is **a
   - `playback_state`: `"playing"`
   - `success`: `false`
 
+### `RELEASE_ACK` (Yield Acknowledgment)
+Broadcast by the holding device **immediately** on receiving `REQUEST_AUDIO`, before BT disconnect/pause.
+- **Purpose**: Cancels the initiator's 600ms fallback race and extends the wait to ~4s for the real `RELEASE_AUDIO`.
+- **Payload**:
+  - `playback_state`: `"yielding"`
+  - `success`: `true`
+  - `recipient_id` / `recipient_name`: Addresses the ACK to the requester. Initiators must ignore it if not addressed to them.
+- **Note**: Holders must still send `RELEASE_AUDIO` after disconnect completes.
+
 ### `RELEASE_AUDIO` (Acknowledge & Yield)
 Broadcast by the previously connected device when it is in a **paused/idle** state after it disconnects the Bluetooth connection.
 - **Payload**:
@@ -109,6 +120,7 @@ Device A (Initiator - macOS)               Device B (Current Holder - iOS)
           │                                              │
           ├─── REQUEST_AUDIO ───────────────────────────>│
           │                                       [Receive REQUEST]
+          │<── RELEASE_ACK ─────────────────────────────┤
           │                                       [Pause Playback]
           │                                       [Disconnect BT Link]
           │                                              │
@@ -123,4 +135,4 @@ Device A (Initiator - macOS)               Device B (Current Holder - iOS)
 ### Conflict Resolution Rules
 1. **Timestamp Arbitration**: If both devices broadcast `REQUEST_AUDIO` within 500ms of each other, the device with the newest user-initiated timestamp wins.
 2. **Phone Call Override**: An incoming/active phone call (`priority: 100`) always preempts standard media (`priority: 10`).
-3. **Fallback Timeout**: If Device B fails to send `RELEASE_AUDIO` within 600ms, Device A proceeds to force the Bluetooth connection hijack directly.
+3. **Fallback Timeout**: If Device B fails to send `RELEASE_AUDIO` within 600ms, Device A proceeds to force the Bluetooth connection hijack directly. If Device B sends `RELEASE_ACK`, Device A extends the wait to ~4s for the real `RELEASE_AUDIO` instead.
