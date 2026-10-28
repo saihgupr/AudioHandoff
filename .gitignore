@@ -24,3 +24,11 @@ local.properties
 
 # Logs
 /tmp/audiohandoff.log
+
+# Local device credentials (never commit)
+scripts/.ah_env
+.env.local
+
+# Python
+__pycache__/
+
