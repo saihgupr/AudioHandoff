@@ -49,6 +49,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
     dispatch_queue_t _sendQueue;
     NSMutableSet<NSString *> *_knownPeers;
     NSLock *_peerLock;
+    NSMutableSet<NSString *> *_seenMessageIds;
+    NSMutableArray<NSString *> *_seenMessageOrder;
 }
 
 + (instancetype)sharedInstance {
@@ -70,6 +72,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
         _sendQueue = dispatch_queue_create("com.audiohandoff.mesh.send", DISPATCH_QUEUE_SERIAL);
         _knownPeers = [NSMutableSet set];
         _peerLock = [[NSLock alloc] init];
+        _seenMessageIds = [NSMutableSet set];
+        _seenMessageOrder = [NSMutableArray array];
         _deviceId = [[NSUUID UUID] UUIDString];
         _deviceName = [[UIDevice currentDevice] name] ?: @"iPhone";
     }
@@ -170,6 +174,24 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
                 NSString *senderId = json[@"sender"][@"id"];
                 if ([senderId isEqualToString:strongSelf->_deviceId]) {
                     continue; // Ignore our own loopback
+                }
+
+                // The same packet arrives via global broadcast, subnet broadcast,
+                // and unicast. Drop duplicate msg_ids before they reach the
+                // coordinator (Android already does this).
+                NSString *msgId = json[@"msg_id"];
+                if ([msgId isKindOfClass:[NSString class]] && msgId.length > 0) {
+                    if ([strongSelf->_seenMessageIds containsObject:msgId]) {
+                        continue;
+                    }
+                    [strongSelf->_seenMessageIds addObject:msgId];
+                    [strongSelf->_seenMessageOrder addObject:msgId];
+                    if (strongSelf->_seenMessageOrder.count > 300) {
+                        NSRange oldRange = NSMakeRange(0, 100);
+                        NSArray<NSString *> *oldIds = [strongSelf->_seenMessageOrder subarrayWithRange:oldRange];
+                        [strongSelf->_seenMessageIds minusSet:[NSSet setWithArray:oldIds]];
+                        [strongSelf->_seenMessageOrder removeObjectsInRange:oldRange];
+                    }
                 }
 
                 dispatch_async(dispatch_get_main_queue(), ^{

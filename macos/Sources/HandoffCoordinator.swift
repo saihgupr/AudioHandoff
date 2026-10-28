@@ -630,6 +630,24 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     return
                 }
 
+                // Tell the requester we are yielding before the Bluetooth link
+                // is free. iOS/Android initiators cancel their 600ms fallback
+                // and wait for the real RELEASE_AUDIO instead of racing us.
+                MeshNetworkManager.shared.broadcast(
+                    type: "RELEASE_ACK",
+                    targetHeadphone: activeDev.name,
+                    targetAddress: activeDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
+                    payload: HandoffPayload(
+                        playback_state: "yielding",
+                        app_id: nil,
+                        priority: nil,
+                        success: true,
+                        latency_ms: nil,
+                        recipient_id: message.sender.id,
+                        recipient_name: message.sender.name
+                    )
+                )
+
                 // Confirmation window: defer the actual release by 0.8s. AirPlay
                 // receiver audio sometimes begins flowing a few hundred ms after
                 // the request, or the request may be a race artifact. Re-check

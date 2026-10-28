@@ -196,7 +196,12 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         mainHandler.postDelayed(runnable, AUTO_RETRY_DELAY_MS)
     }
 
-    private fun armFallbackTimeout(targets: List<String>, targetName: String) {
+    private fun armFallbackTimeout(
+        targets: List<String>,
+        targetName: String,
+        delayMs: Long = 600L,
+        reason: String = "Fallback Timeout (No Peer Holding Link)"
+    ) {
         cancelFallbackTimeout()
         val runnable = Runnable {
             fallbackConnectRunnable = null
@@ -209,11 +214,11 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
             val resolvedTarget = resolveDeviceName(targetName)
             logEvent("CONNECT", "Local", "Fallback timeout expired -> triggering direct connect to $resolvedTarget")
-            performConnection(targets, "Fallback Timeout (No Peer Holding Link)")
+            performConnection(targets, reason)
         }
         fallbackConnectRunnable = runnable
-        mainHandler.postDelayed(runnable, 600L)
-        logEvent("SYS", "Local", "REQUEST_AUDIO broadcast sent, 600ms fallback armed")
+        mainHandler.postDelayed(runnable, delayMs)
+        logEvent("SYS", "Local", "Fallback armed (${delayMs}ms) for $targetName")
     }
 
     fun getTargetHeadphones(): List<String> {
@@ -549,6 +554,18 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     logEvent("YIELD", "Local", "Releasing $devName to ${message.senderName}")
                     showToast("Releasing $devName to ${message.senderName}")
 
+                    // Acknowledge before pausing/disconnecting so the requester
+                    // cancels its 600ms fallback instead of racing the A2DP drop.
+                    meshManager.broadcast(
+                        type = "RELEASE_ACK",
+                        targetHeadphone = activeDev.name ?: devName,
+                        targetAddress = activeDev.address,
+                        playbackState = "yielding",
+                        success = true,
+                        recipientId = message.senderId,
+                        recipientName = message.senderName
+                    )
+
                     // Pause active playback on Google TV
                     MediaSessionListenerService.pauseActiveMedia()
 
@@ -578,6 +595,31 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 updatePeerPlayback(message.senderId, message.senderName, true)
                 cancelFallbackTimeout()
                 logEvent("STATUS", message.senderName, "Playing audio")
+            }
+
+            "RELEASE_ACK" -> {
+                val myId = meshManager.localDeviceId
+                val myName = meshManager.localDeviceName
+                if (!message.recipientId.isNullOrBlank()) {
+                    val matchesId = message.recipientId == myId
+                    val matchesName = message.recipientName?.equals(myName, ignoreCase = true) == true
+                    if (!matchesId && !matchesName) {
+                        Log.i(TAG, "RELEASE_ACK was for '${message.recipientName ?: message.recipientId}' (not me: '$myName') — ignoring")
+                        return
+                    }
+                }
+
+                val name = message.targetName?.trim() ?: ""
+                val addr = message.targetAddress?.trim() ?: ""
+                val displayTarget = if (name.isNotBlank()) name else if (addr.isNotBlank()) addr else ""
+                val resolved = resolveDeviceName(displayTarget)
+                val targets = mutableListOf<String>()
+                if (name.isNotBlank()) targets.add(name)
+                if (addr.isNotBlank() && addr !in targets) targets.add(addr)
+                getTargetHeadphones().filter { it !in targets }.forEach { targets.add(it) }
+
+                logEvent("RELEASE", message.senderName, "Acknowledged release for $resolved; waiting for release")
+                armFallbackTimeout(targets, displayTarget, 4000L, "Release Ack Timeout")
             }
 
             "RELEASE_AUDIO" -> {

@@ -481,6 +481,10 @@ BOOL AHSystemAudioIsAirPlay(void) {
     return final;
 }
 
+@interface AHCoordinator ()
+- (void)broadcastClaimForDeviceName:(NSString *)name address:(NSString *)address;
+@end
+
 @implementation AHCoordinator {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
@@ -490,6 +494,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
     NSTimeInterval _lastConnectTime;
     NSString *_lastYieldTarget;
     NSTimeInterval _lastYieldTime;
+    NSString *_lastClaimKey;
+    NSTimeInterval _lastClaimTime;
+    BOOL _lastClaimPlaying;
     NSMutableDictionary<NSString *, NSDictionary *> *_peerPlaybackStates;
     // Cooldowns to prevent ping-pong REQUEST_AUDIO loops
     NSTimeInterval _lastRequestAudioTime;          // for handlePlaybackStateChanged
@@ -651,6 +658,35 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
 #pragma mark - AHBluetoothManagerDelegate
 
+- (void)broadcastClaimForDeviceName:(NSString *)name address:(NSString *)address {
+    NSString *key = address.length > 0 ? address : (name ?: @"");
+    BOOL playing = _isCurrentlyPlaying;
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+
+    // Bluetooth connection callbacks can fire several times for one connect.
+    // Suppress identical claims within a short window, but never suppress a
+    // claim whose playback state changed.
+    if (key.length > 0 &&
+        [key isEqualToString:_lastClaimKey] &&
+        playing == _lastClaimPlaying &&
+        (now - _lastClaimTime) < 2.0) {
+        AHLog(@"Skipping duplicate CLAIM_AUDIO for %@ (debounce)", name ?: key);
+        return;
+    }
+
+    _lastClaimKey = [key copy];
+    _lastClaimTime = now;
+    _lastClaimPlaying = playing;
+
+    [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
+                                  targetHeadphone:name ?: @""
+                                    targetAddress:address ?: @""
+                                          payload:@{
+                                              @"playback_state": playing ? @"playing" : @"idle",
+                                              @"success": @(YES)
+                                          }];
+}
+
 - (void)bluetoothDeviceDidConnect:(AHBluetoothDevice *)device {
     AHLog(@"[BT Notification] Device connected: %@ (%@)", device.name, device.address);
     if ([self isManagedDevice:device]) {
@@ -658,13 +694,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         [self cancelFallbackTimeout];
 
         AHLog(@"Managed device connected: %@ — broadcasting CLAIM_AUDIO", device.name);
-        [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
-                                      targetHeadphone:device.name
-                                        targetAddress:device.address
-                                              payload:@{
-                                                  @"playback_state": _isCurrentlyPlaying ? @"playing" : @"idle",
-                                                  @"success": @(YES)
-                                              }];
+        [self broadcastClaimForDeviceName:device.name address:device.address];
 
         NSString *devName = device.name;
         NSString *devAddr = device.address;
@@ -695,9 +725,13 @@ BOOL AHSystemAudioIsAirPlay(void) {
 }
 
 - (void)armFallbackTimeoutToTarget:(NSString *)target {
+    [self armFallbackTimeoutToTarget:target delay:0.6 reason:@"Fallback Timeout (No Peer Holding Link)"];
+}
+
+- (void)armFallbackTimeoutToTarget:(NSString *)target delay:(NSTimeInterval)delay reason:(NSString *)reason {
     [self cancelFallbackTimeout];
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, (int64_t)(0.05 * NSEC_PER_SEC));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), DISPATCH_TIME_FOREVER, (int64_t)(0.05 * NSEC_PER_SEC));
 
     __weak typeof(self) weakSelf = self;
     dispatch_source_set_event_handler(timer, ^{
@@ -708,12 +742,12 @@ BOOL AHSystemAudioIsAirPlay(void) {
         AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
         if (connectedDev) return;
 
-        AHLog(@"Fallback timeout expired (600ms) -> triggering direct connect to %@ (reason: Fallback Timeout)", target);
-        [strongSelf performConnectionToTarget:target reason:@"Fallback Timeout (No Peer Holding Link)" showToast:NO];
+        AHLog(@"Fallback timeout expired (%.0fms) -> triggering direct connect to %@ (reason: %@)", delay * 1000.0, target, reason);
+        [strongSelf performConnectionToTarget:target reason:reason showToast:NO];
     });
     _fallbackConnectTimer = timer;
     dispatch_resume(timer);
-    AHLog(@"REQUEST_AUDIO broadcast sent, 600ms fallback armed for %@", target);
+    AHLog(@"Fallback armed (%.0fms) for %@ (reason: %@)", delay * 1000.0, target, reason);
 }
 
 - (BOOL)isLocalPlaybackActive {
@@ -883,13 +917,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
                 AHLog(@"Successfully connected Bluetooth link to %@ (%@)", finalName, target);
                 [strongSelf applyConfiguredConnectedDeviceVolume];
 
-                [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
-                                              targetHeadphone:finalName
-                                                targetAddress:connectedDevice.address ?: target
-                                                      payload:@{
-                                                          @"playback_state": strongSelf->_isCurrentlyPlaying ? @"playing" : @"idle",
-                                                          @"success": @(YES)
-                                                      }];
+                [strongSelf broadcastClaimForDeviceName:finalName address:connectedDevice.address ?: target];
 
                 NSString *targetDevName = finalName;
                 NSString *targetDevAddr = connectedDevice.address ?: target;
@@ -976,11 +1004,32 @@ BOOL AHSystemAudioIsAirPlay(void) {
               senderName, name ?: @"(nil)", addr ?: @"(nil)", checkList, activeDev.name ?: @"(none)");
 
         if (activeDev) {
+            NSString *devName = activeDev.name;
+            // Some iOS builds return a connected device without an address.
+            // Fall back to the address carried in the request so peers can
+            // still resolve the target.
+            NSString *devAddr = activeDev.address.length > 0 ? activeDev.address : (addr ?: @"");
+            NSString *requesterId = sender[@"id"] ?: @"";
+            NSString *requesterName = senderName ?: @"";
+
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
-                  activeDev.name, activeDev.address, senderName);
+                  devName, devAddr, senderName);
             [self showHUDWithTitle:@"Releasing Audio"
-                          subtitle:[NSString stringWithFormat:@"%@ → %@", activeDev.name, senderName]
+                          subtitle:[NSString stringWithFormat:@"%@ → %@", devName, senderName]
                               icon:@"arrow.triangle.swap"];
+
+            // Tell the requester we are yielding before the Bluetooth link is
+            // actually free. The requester cancels its 600ms fallback and waits
+            // for the real RELEASE_AUDIO instead of racing our disconnect.
+            [[AHMeshManager sharedInstance] broadcastType:@"RELEASE_ACK"
+                                          targetHeadphone:devName
+                                            targetAddress:devAddr
+                                                  payload:@{
+                                                      @"playback_state": @"yielding",
+                                                      @"success": @(YES),
+                                                      @"recipient_id": requesterId,
+                                                      @"recipient_name": requesterName
+                                                  }];
 
             // Pause local playback on iOS if playing
             void *mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
@@ -991,11 +1040,6 @@ BOOL AHSystemAudioIsAirPlay(void) {
                 }
             }
 
-            NSString *devName = activeDev.name;
-            NSString *devAddr = activeDev.address;
-            NSString *requesterId = sender[@"id"] ?: @"";
-            NSString *requesterName = senderName ?: @"";
-            
             [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
                 AHLog(@"Disconnect result for %@: %@ — broadcasting RELEASE_AUDIO to '%@'", devName, disconn ? @"SUCCESS" : @"FAILED", requesterName);
 
@@ -1018,6 +1062,25 @@ BOOL AHSystemAudioIsAirPlay(void) {
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:YES];
         [self cancelFallbackTimeout];
         AHLog(@"Remote node '%@' is actively playing audio. Canceling fallback timeout.", senderName);
+    } else if ([type isEqualToString:@"RELEASE_ACK"]) {
+        [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:NO];
+        NSString *recipientId = message[@"payload"][@"recipient_id"];
+        NSString *recipientName = message[@"payload"][@"recipient_name"];
+        NSString *myId = [AHMeshManager sharedInstance].deviceId;
+        NSString *myName = [AHMeshManager sharedInstance].deviceName;
+        if (recipientId.length > 0) {
+            BOOL matchesId = [recipientId isEqualToString:myId];
+            BOOL matchesName = recipientName.length > 0 && [[recipientName lowercaseString] isEqualToString:[myName lowercaseString]];
+            if (!matchesId && !matchesName) {
+                AHLog(@"[Mesh] RELEASE_ACK was for '%@' (not me: '%@') — ignoring.", recipientName ?: recipientId, myName);
+                return;
+            }
+        }
+        NSString *ackName = message[@"target_bt"][@"name"];
+        NSString *ackAddr = message[@"target_bt"][@"address"];
+        NSString *ackTarget = (ackName.length > 0) ? ackName : ((ackAddr.length > 0) ? ackAddr : _managedHeadphones.firstObject);
+        AHLog(@"[Mesh] Peer '%@' acknowledged release for '%@'; waiting for RELEASE_AUDIO.", senderName, ackTarget);
+        [self armFallbackTimeoutToTarget:ackTarget delay:4.0 reason:@"Release Ack Timeout"];
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:NO];
         [self cancelFallbackTimeout];
