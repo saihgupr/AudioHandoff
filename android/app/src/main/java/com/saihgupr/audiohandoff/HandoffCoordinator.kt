@@ -476,7 +476,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(rawName)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        if (isUserInitiated) {
+        if (isUserInitiated || reason.contains("Peer Released", ignoreCase = true)) {
             showToast("Connecting to $displayName")
         }
 
@@ -486,6 +486,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 resetAutoConnectState()
                 lastRequestBroadcastTime = 0L
                 logEvent("CONNECT", "Local", "Connected to $displayName")
+                showToast("Connected to $displayName")
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
