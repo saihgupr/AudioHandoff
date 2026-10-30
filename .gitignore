@@ -11,6 +11,7 @@ ios/prefs/packages/
 
 # macOS / Swift build artifacts
 .build/
+macos/build/
 *.xcodeproj
 .DS_Store
 
