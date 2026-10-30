@@ -39,7 +39,6 @@
 @property (nonatomic, assign) BOOL autoTransferWhenPlaying;
 @property (nonatomic, assign) NSInteger connectedDeviceVolume;
 @property (nonatomic, assign) BOOL connectedDeviceVolumeEnabled;
-@property (nonatomic, assign) BOOL backgroundPolling;
 @property (nonatomic, strong) NSMutableArray<NSDictionary *> *pairedDevices;
 @end
 
@@ -62,7 +61,6 @@
     self.autoTransferWhenPlaying = YES;
     self.connectedDeviceVolume = 70;
     self.connectedDeviceVolumeEnabled = NO;
-    self.backgroundPolling = NO;
 
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:[self prefsFilePath]];
     if (dict) {
@@ -71,7 +69,6 @@
         if (dict[@"autoTransferWhenPlaying"]) self.autoTransferWhenPlaying = [dict[@"autoTransferWhenPlaying"] boolValue];
         if (dict[@"connectedDeviceVolume"]) self.connectedDeviceVolume = [dict[@"connectedDeviceVolume"] integerValue];
         if (dict[@"connectedDeviceVolumeEnabled"]) self.connectedDeviceVolumeEnabled = [dict[@"connectedDeviceVolumeEnabled"] boolValue];
-        if (dict[@"backgroundPolling"]) self.backgroundPolling = [dict[@"backgroundPolling"] boolValue];
         if (dict[@"managedHeadphones"] && [dict[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             [self.managedHeadphones addObjectsFromArray:dict[@"managedHeadphones"]];
         }
@@ -85,7 +82,6 @@
     dict[@"autoTransferWhenPlaying"] = @(self.autoTransferWhenPlaying);
     dict[@"connectedDeviceVolume"] = @(self.connectedDeviceVolume);
     dict[@"connectedDeviceVolumeEnabled"] = @(self.connectedDeviceVolumeEnabled);
-    dict[@"backgroundPolling"] = @(self.backgroundPolling);
     dict[@"managedHeadphones"] = self.managedHeadphones;
 
     NSString *path = [self prefsFilePath];
@@ -183,21 +179,7 @@
             [specs addObject:volumeSpec];
         }
 
-        // 2. Battery & Performance Section
-        PSSpecifier *groupBattery = [PSSpecifier groupSpecifierWithName:@"Battery & Performance"];
-        [groupBattery setProperty:@"Continuous safety-net polling repeatedly wakes the CPU every 2 seconds to check playback state. Disable to allow full deep sleep and maximum battery life." forKey:@"footerText"];
-        [specs addObject:groupBattery];
-
-        PSSpecifier *pollSpec = [PSSpecifier preferenceSpecifierNamed:@"Continuous Polling"
-                                                               target:self
-                                                                  set:@selector(setBackgroundPollingValue:specifier:)
-                                                                  get:@selector(getBackgroundPollingValue:)
-                                                               detail:nil
-                                                                 cell:6
-                                                                 edit:nil];
-        [specs addObject:pollSpec];
-
-        // 3. Managed Headphones Section
+        // 2. Managed Headphones Section
         PSSpecifier *groupDevices = [PSSpecifier groupSpecifierWithName:@"Managed Headphones"];
         [groupDevices setProperty:@"Enable switches for the headphones you want to automatically connect when playing media on this device." forKey:@"footerText"];
         [specs addObject:groupDevices];
@@ -283,15 +265,6 @@
     [self savePreferences];
     _specifiers = nil;
     [self reloadSpecifiers];
-}
-
-- (id)getBackgroundPollingValue:(PSSpecifier *)specifier {
-    return @(self.backgroundPolling);
-}
-
-- (void)setBackgroundPollingValue:(id)value specifier:(PSSpecifier *)specifier {
-    self.backgroundPolling = [value boolValue];
-    [self savePreferences];
 }
 
 - (id)getDeviceEnabled:(PSSpecifier *)specifier {

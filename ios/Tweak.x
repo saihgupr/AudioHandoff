@@ -61,7 +61,7 @@ static void triggerAdaptivePolling(void) {
                                                              repeats:YES
                                                                block:^(NSTimer * _Nonnull timer) {
             NSTimeInterval currentTime = [[NSDate date] timeIntervalSince1970];
-            if (currentTime > sAdaptivePollUntil && ![AHCoordinator sharedInstance].backgroundPollingEnabled) {
+            if (currentTime > sAdaptivePollUntil) {
                 stopAdaptivePolling();
                 return;
             }
@@ -187,15 +187,6 @@ static void checkPlaybackStateAndNotify(void) {
     }
 }
 
-static void updatePollTimerState(void) {
-    BOOL shouldPoll = [AHCoordinator sharedInstance].backgroundPollingEnabled;
-    if (shouldPoll) {
-        triggerAdaptivePolling();
-    } else {
-        stopAdaptivePolling();
-    }
-}
-
 static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     if (!sSpringBoardLaunched) return;
     checkPlaybackStateAndNotify();
@@ -204,7 +195,6 @@ static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *o
 
 static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     [[AHCoordinator sharedInstance] loadPreferences];
-    updatePollTimerState();
 }
 
 %hook SBMediaController
@@ -418,7 +408,6 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
 
             [[AHCoordinator sharedInstance] start];
             checkPlaybackStateAndNotify();
-            updatePollTimerState();
         });
     }
 }

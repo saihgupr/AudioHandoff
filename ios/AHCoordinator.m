@@ -569,23 +569,20 @@ BOOL AHSystemAudioIsAirPlay(void) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
         path = ROOTLESS_PREFS_PATH;
     }
-    // Default backgroundPolling to NO for battery saving
-    _backgroundPollingEnabled = NO;
     _autoTransferWhenPlaying = YES;
     NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:path];
     if (prefs) {
         if (prefs[@"enabled"]) _enabled = [prefs[@"enabled"] boolValue];
         if (prefs[@"showNotifications"]) _showNotifications = [prefs[@"showNotifications"] boolValue];
         if (prefs[@"autoTransferWhenPlaying"]) _autoTransferWhenPlaying = [prefs[@"autoTransferWhenPlaying"] boolValue];
-        if (prefs[@"backgroundPolling"]) _backgroundPollingEnabled = [prefs[@"backgroundPolling"] boolValue];
         if (prefs[@"managedHeadphones"] && [prefs[@"managedHeadphones"] isKindOfClass:[NSArray class]]) {
             _managedHeadphones = [prefs[@"managedHeadphones"] copy];
         } else if (prefs[@"targetHeadphone"]) {
             _managedHeadphones = @[prefs[@"targetHeadphone"]];
         }
     }
-    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, autoTransferWhenPlaying=%d, backgroundPolling=%d, managedHeadphones=%@",
-          _enabled, _showNotifications, _autoTransferWhenPlaying, _backgroundPollingEnabled, _managedHeadphones);
+    AHLog(@"Preferences loaded: enabled=%d, showNotifications=%d, autoTransferWhenPlaying=%d, managedHeadphones=%@",
+          _enabled, _showNotifications, _autoTransferWhenPlaying, _managedHeadphones);
 }
 
 - (void)updatePeerPlaybackStateForPeer:(NSString *)peerId name:(NSString *)name isPlaying:(BOOL)isPlaying {
