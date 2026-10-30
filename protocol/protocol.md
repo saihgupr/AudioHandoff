@@ -83,6 +83,8 @@ Broadcast when a device starts media playback.
 ### `AUDIO_IN_USE` (Active Playback In-Use Protection)
 Broadcast by the holding device if it receives a `REQUEST_AUDIO` while it is **actively playing audio**.
 - **Effect**: The requesting device cancels its takeover attempt so ongoing playback is never interrupted.
+- **Takeover protection**: When the holder's "Auto-Transfer When Playing" toggle is OFF (all platforms) and the request is a normal auto-handoff (`priority: 10`), a playing holder replies `AUDIO_IN_USE` and keeps the headphones instead of yielding. The initiator suppresses its request when it already knows a peer is playing, and also backs off on `AUDIO_IN_USE`.
+- **Bypass**: Explicit steal signals always yield: manual menu Connect (`priority: 50`) and phone calls (`priority: 100`). Pause the holder first, or enable Auto-Transfer, or use manual Connect.
 - **Audio-flow defense**: Also sent when the holder's default output is actively producing audio that `MediaRemote` cannot see (e.g. AirPlay Receiver playback, or an unregistered player). The holder confirms over a short window before releasing, and aborts the yield if audio started flowing.
 - **Payload**:
   - `playback_state`: `"playing"`

@@ -808,6 +808,19 @@ BOOL AHSystemAudioIsAirPlay(void) {
         BOOL shouldRequest = NO;
         if (!connectedDev && !_isConnecting && !isSongTransition) {
             if (stateChanged && (now - _lastRequestAudioTime > 2.0)) {
+                // Takeover protection: don't steal from a playing peer unless Auto-Transfer is ON.
+                if (!_autoTransferWhenPlaying) {
+                    NSString *myId = [AHMeshManager sharedInstance].deviceId;
+                    NSString *myName = [AHMeshManager sharedInstance].deviceName;
+                    NSMutableArray *excluding = [NSMutableArray array];
+                    if (myId) [excluding addObject:myId];
+                    if (myName) [excluding addObject:myName];
+                    NSUInteger othersPlaying = [self otherPeersPlayingCountExcluding:excluding];
+                    if (othersPlaying > 0) {
+                        AHLog(@"iOS Playback Started (app: %@) — suppressed: %lu peer(s) playing and Auto-Transfer OFF (enable to steal)", appName, (unsigned long)othersPlaying);
+                        return;
+                    }
+                }
                 shouldRequest = YES;
             } else if (!stateChanged) {
                 AHLog(@"iOS Playback Active (app: %@) — recovery request suppressed (handoffs only on fresh playback start)", appName);
@@ -1011,6 +1024,30 @@ BOOL AHSystemAudioIsAirPlay(void) {
             NSString *devAddr = activeDev.address.length > 0 ? activeDev.address : (addr ?: @"");
             NSString *requesterId = sender[@"id"] ?: @"";
             NSString *requesterName = senderName ?: @"";
+
+            // Takeover protection: if iOS is playing and Auto-Transfer is OFF,
+            // defend instead of yielding — unless the requester explicitly
+            // asked to steal (manual takeover priority 50+, phone call 100).
+            NSNumber *reqPriority = message[@"payload"][@"priority"];
+            NSInteger requestPriority = reqPriority ? [reqPriority integerValue] : 10;
+            BOOL holderPlaying = (_isCurrentlyPlaying && [self isLocalPlaybackActive]);
+            if (holderPlaying && !_autoTransferWhenPlaying && requestPriority < 50) {
+                AHLog(@"Defending %@: iOS playing and Auto-Transfer OFF. Rejecting REQUEST_AUDIO from '%@' (priority %ld)",
+                      devName, senderName, (long)requestPriority);
+                [[AHMeshManager sharedInstance] broadcastType:@"AUDIO_IN_USE"
+                                              targetHeadphone:devName
+                                                targetAddress:devAddr
+                                                      payload:@{
+                                                          @"playback_state": @"playing",
+                                                          @"success": @(NO),
+                                                          @"recipient_id": requesterId,
+                                                          @"recipient_name": requesterName
+                                                      }];
+                [self showHUDWithTitle:@"Holding Audio"
+                              subtitle:[NSString stringWithFormat:@"%@ (Auto-Transfer OFF)", devName]
+                                  icon:@"headphones"];
+                return;
+            }
 
             AHLog(@"Disconnecting %@ (%@) on behalf of remote node '%@'...",
                   devName, devAddr, senderName);

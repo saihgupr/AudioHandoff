@@ -615,6 +615,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let now = Date().timeIntervalSince1970
                 let lastReq = lastAudioRequestTime[targetName] ?? 0
                 if (now - lastReq) >= 20.0 {
+                    // Takeover protection: don't steal from a playing peer unless Auto-Transfer is ON.
+                    // Manual takeover (menu Connect) bypasses this via requestManualTakeover (priority 50).
+                    if !autoTransferWhenPlaying {
+                        let myId = MeshNetworkManager.shared.localDeviceId
+                        let myName = MeshNetworkManager.shared.localDeviceName
+                        let othersPlaying = otherPeersPlayingCount(excluding: [myId, myName])
+                        if othersPlaying > 0 {
+                            AHLogMac("[Coordinator] Suppressed REQUEST_AUDIO for \(targetName): \(othersPlaying) peer(s) playing and Auto-Transfer is OFF")
+                            recordDiagnostic(decision: "BUSY", reason: "Suppressed request for \(resolvedTarget): peer playing and Auto-Transfer OFF", details: "Enable Auto-Transfer When Playing to steal")
+                            onStateChanged?(statusDescription)
+                            return
+                        }
+                    }
                     lastAudioRequestTime[targetName] = now
                     logEvent(tag: "REQUEST", sender: "Local", message: "Requesting audio for \(resolvedTarget)", notify: false)
                     MeshNetworkManager.shared.broadcast(
@@ -703,6 +716,33 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     AHLogMac("[Coordinator] Defending headphones: local output is actively producing audio (untracked playback, e.g. AirPlay receiver). Ignoring REQUEST_AUDIO from '\(message.sender.name)'")
                     recordDiagnostic(decision: "IN_USE", reason: "Local output busy with untracked audio (AirPlay receiver / unregistered player)", details: "Requester: \(message.sender.name)", userFacing: true)
                     logEvent(tag: "DEFEND", sender: "Local", message: "Holding \(activeName) — audio actively flowing", notify: false)
+                    onStateChanged?(statusDescription)
+                    return
+                }
+
+                // Takeover protection: if Mac is playing and Auto-Transfer is OFF,
+                // defend instead of yielding — unless the requester explicitly
+                // asked to steal (manual takeover priority 50+, phone call 100).
+                let requestPriority = message.payload?.priority ?? 10
+                let holderPlaying = (MediaRemoteObserver.shared.currentState == .playing)
+                if holderPlaying && !autoTransferWhenPlaying && requestPriority < 50 {
+                    MeshNetworkManager.shared.broadcast(
+                        type: "AUDIO_IN_USE",
+                        targetHeadphone: activeDev.name,
+                        targetAddress: activeDev.address.replacingOccurrences(of: "-", with: ":").uppercased(),
+                        payload: HandoffPayload(
+                            playback_state: "playing",
+                            app_id: MediaRemoteObserver.shared.currentApp,
+                            priority: nil,
+                            success: false,
+                            latency_ms: nil,
+                            recipient_id: message.sender.id,
+                            recipient_name: message.sender.name
+                        )
+                    )
+                    AHLogMac("[Coordinator] Defending headphones: Mac is playing and Auto-Transfer is OFF. Rejecting REQUEST_AUDIO from '\(message.sender.name)' (priority \(requestPriority))")
+                    recordDiagnostic(decision: "IN_USE", reason: "Holding \(activeName) — Mac playing and Auto-Transfer OFF", details: "Requester: \(message.sender.name). Enable Auto-Transfer to allow takeover, or use manual Connect.", userFacing: true)
+                    logEvent(tag: "DEFEND", sender: "Local", message: "Holding \(activeName) — Mac playing (Auto-Transfer OFF)", notify: false)
                     onStateChanged?(statusDescription)
                     return
                 }
@@ -826,6 +866,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 logEvent(tag: "BUSY", sender: message.sender.name, message: "Still playing — pause \(message.sender.name) first, then Connect again", notify: true, title: "AudioHandoff", subtitle: "")
                 recordDiagnostic(decision: "BUSY", reason: "Manual takeover refused: \(message.sender.name) is actively playing \(resolved)", details: "Pause the holder, then retry manual Connect")
                 clearManualTakeover()
+            } else {
+                recordDiagnostic(decision: "BUSY", reason: "Takeover refused: \(message.sender.name) is actively playing \(resolved)", details: "Holder defended with AUDIO_IN_USE. Enable Auto-Transfer to steal.", userFacing: false)
             }
             
         case "RELEASE_ACK":

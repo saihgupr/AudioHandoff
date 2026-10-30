@@ -416,6 +416,15 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             if (connectedDev == null && !isConnecting && !autoConnectExhausted) {
+                // Takeover protection: don't steal from a playing peer unless Auto-Transfer is ON.
+                if (!Prefs.isAutoTransferWhenPlayingEnabled(context)) {
+                    val myId = meshManager.localDeviceId
+                    val myName = meshManager.localDeviceName
+                    if (otherPeersPlayingCount(listOf(myId, myName)) > 0) {
+                        logEvent("SYS", "Local", "Suppressed request: peer playing and Auto-Transfer OFF (enable to steal)")
+                        return
+                    }
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastRequestBroadcastTime >= AUTO_RETRY_DELAY_MS) {
                     val primaryTarget = targets.first()
@@ -544,6 +553,23 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 logEvent("REQUEST", message.senderName, "Requested audio for $resolvedReqTarget")
 
                 if (activeDev != null) {
+                    // Takeover protection: if TV is playing and Auto-Transfer is OFF,
+                    // defend instead of yielding — unless explicit steal (manual priority 50+, phone 100).
+                    val requestPriority = message.priority ?: 10
+                    if (isCurrentlyPlaying && !Prefs.isAutoTransferWhenPlayingEnabled(context) && requestPriority < 50) {
+                        val heldName = resolveDeviceName(activeDev.name ?: "Headphones")
+                        logEvent("DEFEND", "Local", "Holding $heldName — playing and Auto-Transfer OFF, rejecting ${message.senderName}")
+                        meshManager.broadcast(
+                            type = "AUDIO_IN_USE",
+                            targetHeadphone = activeDev.name ?: heldName,
+                            targetAddress = activeDev.address,
+                            playbackState = "playing",
+                            success = false,
+                            recipientId = message.senderId,
+                            recipientName = message.senderName
+                        )
+                        return
+                    }
                     val now = System.currentTimeMillis()
                     if (activeDev.address == lastYieldTarget && (now - lastYieldTime) < 1500L) {
                         return
@@ -596,6 +622,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 updatePeerPlayback(message.senderId, message.senderName, true)
                 cancelFallbackTimeout()
                 logEvent("STATUS", message.senderName, "Playing audio")
+                if (isCurrentlyPlaying) {
+                    showToast("${message.senderName} is playing — takeover blocked (Auto-Transfer OFF)")
+                }
             }
 
             "RELEASE_ACK" -> {
