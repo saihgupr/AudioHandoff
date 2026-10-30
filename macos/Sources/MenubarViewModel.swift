@@ -252,7 +252,9 @@ public final class MenubarViewModel: ObservableObject {
         isProcessingAction = true
         
         if device.isLocal {
-            // Local Mac: Connect preferred managed headphone or first paired audio device
+            // Local Mac: cooperative manual takeover — broadcast REQUEST_AUDIO so the
+            // current holder (iPhone/iPad/TV) yields, then connect on RELEASE_AUDIO.
+            // Works even when Mac is idle. Falls back to direct BT after 2s.
             var targets = coord.managedHeadphones
             if targets.isEmpty {
                 let paired = BluetoothController.shared.pairedDevices()
@@ -271,9 +273,9 @@ public final class MenubarViewModel: ObservableObject {
             }
             
             connectingDeviceId = primaryTarget
-            coord.performDirectConnection(targets: targets, reason: "Manual User Connect from Menu Bar")
+            coord.requestManualTakeover(targets: targets)
             
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
                 self?.connectingDeviceId = nil
                 self?.isProcessingAction = false
                 self?.refresh()

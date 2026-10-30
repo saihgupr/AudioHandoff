@@ -160,6 +160,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var lastBannerText: String = ""
     private var lastBannerTime: TimeInterval = 0
     private let bannerLock = NSLock()
+
+    // Manual takeover: user clicked Connect in menu bar while Mac may be idle.
+    // Auto-handoff requires Mac playing; manual must work even when idle, so we
+    // track a short window where RELEASE_AUDIO/RELEASE_ACK are honored for connect.
+    private var manualTakeoverUntil: Date? = nil
+    private var manualTakeoverTarget: String = ""
+    private let manualTakeoverWindow: TimeInterval = 12.0
     
     // Live cache of which peer holds which device: [DeviceID: [ConnectedAddresses]]
     private var peerHolders: [String: [String]] = [:]
@@ -190,6 +197,76 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             return peer.isPlaying
         }.count
         return count
+    }
+
+    public func isManualTakeoverActive(for target: String? = nil) -> Bool {
+        guard let until = manualTakeoverUntil, Date() < until else { return false }
+        guard let t = target, !t.isEmpty else { return true }
+        if manualTakeoverTarget.isEmpty { return true }
+        return BluetoothController.matches(target: t, candidate: manualTakeoverTarget)
+            || BluetoothController.matches(target: manualTakeoverTarget, candidate: t)
+    }
+
+    /// Manual user-initiated takeover. Unlike auto-handoff (requires Mac playing),
+    /// this works when Mac is idle: broadcast REQUEST_AUDIO so the holder yields,
+    /// then connect on RELEASE_AUDIO. Falls back to direct BT connect after 2s if
+    /// no holder releases (e.g. holder offline).
+    public func requestManualTakeover(targets: [String], reason: String = "Manual User Connect from Menu Bar") {
+        guard isEnabled else {
+            recordDiagnostic(decision: "IGNORED", reason: "Manual takeover ignored: AudioHandoff disabled", userFacing: true)
+            return
+        }
+        guard !targets.isEmpty else {
+            recordDiagnostic(decision: "ERROR", reason: "Manual takeover failed: no managed headphones", userFacing: true)
+            logEvent(tag: "ERROR", sender: "Local", message: "No managed headphones to connect", notify: true)
+            return
+        }
+        let primaryTarget = targets.first ?? ""
+        manualTakeoverTarget = primaryTarget
+        manualTakeoverUntil = Date().addingTimeInterval(manualTakeoverWindow)
+
+        let connectedLocal = BluetoothController.shared.connectedDevices(audioOnly: true)
+        let connectedStr = connectedLocal.isEmpty ? "None" : connectedLocal.map { "\($0.name) (\($0.address))" }.joined(separator: ", ")
+        let holderStr: String = {
+            if let h = activePeerHolder { return "\(h.deviceName) on \(h.peerName) playing=\(h.isPlaying)" }
+            return "none tracked"
+        }()
+        let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+        let rawAddr = devInfo?.addressString ?? primaryTarget
+        let targetAddr = rawAddr.replacingOccurrences(of: "-", with: ":").uppercased()
+        let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        AHLogMac("[Coordinator] Manual takeover requested for '\(targetName)' (\(targetAddr)). Local connected: [\(connectedStr)]. Tracked holder: \(holderStr). Mac playing: \(MediaRemoteObserver.shared.currentState)")
+        logEvent(tag: "REQUEST", sender: "Local", message: "Manual takeover: requesting \(resolveDeviceName(target: targetName)) from peers...", notify: false)
+        recordDiagnostic(decision: "MANUAL", reason: "Manual takeover requested for \(resolveDeviceName(target: targetName))", details: "Local: [\(connectedStr)] Holder: \(holderStr)")
+
+        // 1. Cooperative path: ask holder to yield.
+        MeshNetworkManager.shared.broadcast(
+            type: "REQUEST_AUDIO",
+            targetHeadphone: targetName,
+            targetAddress: targetAddr,
+            payload: HandoffPayload(playback_state: "playing", app_id: "manual-takeover", priority: 50, success: nil, latency_ms: nil)
+        )
+        // Avoid auto-path 20s cooldown suppressing a follow-up play-triggered request.
+        lastAudioRequestTime[targetName] = Date().timeIntervalSince1970
+
+        // 2. Fallback: direct BT grab even if nobody releases (holder offline, etc).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self = self else { return }
+            guard self.isManualTakeoverActive(for: primaryTarget) else { return }
+            if BluetoothController.shared.isAnyConnected(targets: targets) != nil {
+                AHLogMac("[Coordinator] Manual takeover: already connected, cancelling fallback")
+                self.manualTakeoverUntil = nil
+                return
+            }
+            AHLogMac("[Coordinator] Manual takeover fallback: no RELEASE in 2s, attempting direct BT connect to '\(primaryTarget)'")
+            self.performDirectConnection(targets: targets, reason: "\(reason) (fallback: no peer release)")
+        }
+    }
+
+    public func clearManualTakeover() {
+        manualTakeoverUntil = nil
+        manualTakeoverTarget = ""
     }
     
     private let dateFormatter: DateFormatter = {
@@ -744,6 +821,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             let statusText = hasResolvedDevice ? "Active on \(resolved)" : "Playing audio"
             logEvent(tag: "STATUS", sender: message.sender.name, message: statusText, notify: false)
+            if isManualTakeoverActive(for: rawTarget) {
+                AHLogMac("[Coordinator] Manual takeover blocked: '\(message.sender.name)' replied AUDIO_IN_USE for '\(resolved)' (holder actively playing)")
+                logEvent(tag: "BUSY", sender: message.sender.name, message: "Still playing — pause \(message.sender.name) first, then Connect again", notify: true, title: "AudioHandoff", subtitle: "")
+                recordDiagnostic(decision: "BUSY", reason: "Manual takeover refused: \(message.sender.name) is actively playing \(resolved)", details: "Pause the holder, then retry manual Connect")
+                clearManualTakeover()
+            }
             
         case "RELEASE_ACK":
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: false)
@@ -770,9 +853,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             logEvent(tag: "RELEASE", sender: message.sender.name, message: "Acknowledged release for \(ackResolved), waiting for release...", notify: false)
             AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)' for '\(ackResolved)': peer yielding, waiting for RELEASE_AUDIO")
             recordDiagnostic(decision: "YIELDED", reason: "Peer \(message.sender.name) yielding \(ackResolved), waiting for RELEASE_AUDIO")
-            
-            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
-                AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)', but Mac has no active audio playing. Waiting for RELEASE_AUDIO.")
+
+            let macPlaying = MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing")
+            let manualActive = isManualTakeoverActive(for: ackTarget)
+            guard macPlaying || manualActive else {
+                AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)', but Mac has no active audio playing and no manual takeover pending. Waiting for RELEASE_AUDIO (will ignore without manual flag).")
                 onStateChanged?(statusDescription)
                 return
             }
@@ -810,11 +895,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 }
             }
             
-            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") else {
-                AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac has no active audio playing. Ignoring.")
-                recordDiagnostic(decision: "STANDBY", reason: "Headphones released by \(message.sender.name), but Mac is idle")
+            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") || isManualTakeoverActive(for: reqTarget) else {
+                AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac has no active audio playing and no manual takeover pending. Ignoring.")
+                recordDiagnostic(decision: "STANDBY", reason: "Headphones released by \(message.sender.name), but Mac is idle (no manual takeover)")
                 onStateChanged?(statusDescription)
                 return
+            }
+
+            // Manual takeover consumes the window so a stale RELEASE can't retrigger later.
+            let wasManual = isManualTakeoverActive(for: reqTarget)
+            if wasManual {
+                AHLogMac("[Coordinator] Manual takeover active for '\(reqTarget)' — honoring RELEASE_AUDIO from '\(message.sender.name)' despite idle playback state")
+                clearManualTakeover()
             }
             
             var targetsToConnect = managedHeadphones
@@ -931,13 +1023,24 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             let name = resolveDeviceName(target: already.name)
             logEvent(tag: "CLAIM", sender: "Local", message: "Already connected to \(name)", notify: false)
             activePeerHolder = nil
+            clearManualTakeover()
             onStateChanged?(statusDescription)
             return
         }
         
         if isConnecting {
+            AHLogMac("[Coordinator] performDirectConnection skipped: already connecting (reason: \(reason))")
             return
         }
+
+        // Debug snapshot: who do we think holds the headphones?
+        let connectedLocal = BluetoothController.shared.connectedDevices(audioOnly: true)
+        let connectedStr = connectedLocal.isEmpty ? "None" : connectedLocal.map { "\($0.name) (\($0.address))" }.joined(separator: ", ")
+        let holderStr: String = {
+            if let h = activePeerHolder { return "\(h.deviceName) on \(h.peerName) playing=\(h.isPlaying)" }
+            return "none tracked"
+        }()
+        AHLogMac("[Coordinator] Direct connect start reason='\(reason)' targets=\(targets) localConnected=[\(connectedStr)] holder=\(holderStr) manualActive=\(isManualTakeoverActive())")
         
         isConnecting = true
         let primaryTarget = targets.first ?? ""
@@ -945,6 +1048,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
         
         logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: true, title: "AudioHandoff", subtitle: "")
+        recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason) | Local: [\(connectedStr)] | Holder: \(holderStr)")
         
         BluetoothController.shared.connect(target: primaryTarget) { [weak self] success in
             guard let self = self else { return }
@@ -952,8 +1056,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             
             if success {
                 self.activePeerHolder = nil
+                self.clearManualTakeover()
                 self.applyConnectedDeviceVolumeIfConfigured()
                 self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.recordDiagnostic(decision: "CONNECTED", reason: "Connected to \(displayName)", details: reason)
                 MeshNetworkManager.shared.broadcast(
                     type: "CLAIM_AUDIO",
                     targetHeadphone: devInfo?.nameOrAddress ?? primaryTarget,
@@ -966,7 +1072,16 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     self.performDirectConnection(targets: targets, reason: "\(reason) (Retry)", retryCount: retryCount - 1)
                 }
             } else {
-                self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                let postConnected = BluetoothController.shared.connectedDevices(audioOnly: true)
+                let postStr = postConnected.isEmpty ? "None" : postConnected.map { "\($0.name) (\($0.address))" }.joined(separator: ", ")
+                let holderNow: String = {
+                    if let h = self.activePeerHolder { return "\(h.deviceName) on \(h.peerName) playing=\(h.isPlaying)" }
+                    return "none tracked"
+                }()
+                AHLogMac("[Coordinator] Direct connect FAILED for '\(displayName)'. Post-check local=[\(postStr)] holder=\(holderNow). Likely holder still holds BT link (iPhone didn't release) or headphones out of range/powered off.")
+                self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName) — holder may still hold it (see Diagnostics)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.recordDiagnostic(decision: "ERROR", reason: "Failed to connect to \(displayName)", details: "Reason: \(reason) | Local after: [\(postStr)] | Holder: \(holderNow). If holder is iPhone/iPad: check its log for [REQUEST]/[YIELD]/[RELEASE]; run ./scripts/ah_doctor.sh + ./scripts/ah_watch.sh")
+                self.clearManualTakeover()
             }
             
             self.onStateChanged?(self.statusDescription)

@@ -342,34 +342,35 @@ private struct EcosystemDeviceRowView: View {
     
     @ViewBuilder
     private var actionControl: some View {
-        Menu {
-            if dev.hasHeadphones {
-                Button("Disconnect Headphones") {
-                    viewModel.disconnectHeadphones(for: dev)
-                }
-            } else {
-                Button("Connect Headphones") {
-                    viewModel.connectHeadphones(for: dev)
-                }
+        if viewModel.isProcessingAction {
+            ProgressView()
+                .scaleEffect(0.6)
+                .frame(width: 70, height: 24)
+        } else if dev.hasHeadphones {
+            Button {
+                viewModel.disconnectHeadphones(for: dev)
+            } label: {
+                Text("Disconnect")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
             }
-        } label: {
-            HStack(spacing: 3) {
-                if dev.hasHeadphones {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.green)
-                } else {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 13))
-                        .foregroundStyle(isHovered ? Color.primary : Color.secondary.opacity(0.8))
-                }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Disconnect headphones from \(dev.name)")
+        } else {
+            Button {
+                viewModel.connectHeadphones(for: dev)
+            } label: {
+                Text("Connect")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
             }
-            .padding(4)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .help("Connect headphones to \(dev.name)")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 24, height: 24)
-        .help(dev.hasHeadphones ? "Right-click or click to disconnect headphones" : "Right-click or click to connect headphones")
     }
     
     // MARK: - Color Tokens
