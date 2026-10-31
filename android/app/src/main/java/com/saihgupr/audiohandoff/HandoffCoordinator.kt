@@ -338,7 +338,16 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         "com.netflix.ninja",
         "com.amazon.amazonvideo.livingroom",
         "com.plexapp.android",
-        "org.xbmc.kodi"
+        "org.xbmc.kodi",
+        "tv.pluto.android",
+        "com.tubitv",
+        "com.disney.disneyplus",
+        "com.hulu.livingroomplus",
+        "com.wbd.stream",
+        "com.cbs.ott",
+        "com.peacocktve.peacockandroid",
+        "com.sling.tv",
+        "com.philo.philo"
     )
 
     fun onPlaybackStateChanged(isPlaying: Boolean, app: String, title: String, durationMs: Long = -1L) {
