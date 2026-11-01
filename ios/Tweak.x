@@ -153,7 +153,7 @@ static void checkPlaybackStateAndNotify(void) {
     if (isPlaying) {
         BOOL airPlay = AHSystemAudioIsAirPlay();
         if (airPlay) {
-            NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+            NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
         }
         [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media" isAirPlayRoute:airPlay];
         return;
@@ -168,7 +168,7 @@ static void checkPlaybackStateAndNotify(void) {
             BOOL active = mrPlaying || [AVAudioSession sharedInstance].isOtherAudioPlaying;
             BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
             if (active && routeAirPlay) {
-                NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+                NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
             }
             [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
         });
@@ -178,7 +178,7 @@ static void checkPlaybackStateAndNotify(void) {
             BOOL active = (BOOL)isPlayingNow || [AVAudioSession sharedInstance].isOtherAudioPlaying;
             BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
             if (active && routeAirPlay) {
-                NSLog(@"[AudioHandoff] Playback active but system output is AirPlay — suppressing takeover");
+                NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
             }
             [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
         });

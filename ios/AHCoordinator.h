@@ -3,6 +3,7 @@
 #import "AHBluetoothManager.h"
 
 BOOL AHSystemAudioIsAirPlay(void);
+BOOL AHSystemAudioIsAirPlayWithDestination(NSString **outDestinationName);
 
 @interface AHCoordinator : NSObject <AHMeshManagerDelegate, AHBluetoothManagerDelegate>
 

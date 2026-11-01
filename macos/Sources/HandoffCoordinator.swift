@@ -207,6 +207,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             || BluetoothController.matches(target: manualTakeoverTarget, candidate: t)
     }
 
+    /// True if the Mac is actively playing audio, either via tracked native MediaRemote players
+    /// or via sustained CoreAudio output flow (e.g. AirPlay receiver stream, untracked audio app).
+    public var isMacAudioPlaying: Bool {
+        return MediaRemoteObserver.shared.currentState == .playing
+            || AudioActivityMonitor.shared.isSustainedActive()
+            || currentMediaDescription.lowercased().starts(with: "playing")
+    }
+
     /// Manual user-initiated takeover. Unlike auto-handoff (requires Mac playing),
     /// this works when Mac is idle: broadcast REQUEST_AUDIO so the holder yields,
     /// then connect on RELEASE_AUDIO. Falls back to direct BT connect after 2s if
@@ -304,10 +312,74 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         MeshNetworkManager.shared.delegate = self
         MeshNetworkManager.shared.start()
 
+        AudioActivityMonitor.shared.onAudioBecameSustainedActive = { [weak self] in
+            self?.handleAudioActivityStarted()
+        }
         AudioActivityMonitor.shared.start()
         
         logEvent(tag: "SYS", sender: "Local", message: "AudioHandoff Mac companion started. Managed: \(managedHeadphones.count) devices", notify: false)
         onStateChanged?(statusDescription)
+    }
+
+    private func handleAudioActivityStarted() {
+        // If native MediaRemote is already playing, mediaPlaybackStateChanged handles it
+        guard MediaRemoteObserver.shared.currentState != .playing else { return }
+        guard isEnabled else { return }
+        
+        var targets = managedHeadphones
+        if targets.isEmpty {
+            let paired = BluetoothController.shared.pairedDevices()
+            let audioKeywords = ["wh-", "wf-", "airpods", "bose", "qc", "buds", "headphone", "quietcomfort", "sony", "beats", "xm3", "xm4", "xm5"]
+            let preferred = paired.filter { dev in
+                let n = dev.name.lowercased()
+                return audioKeywords.contains { n.contains($0) }
+            }
+            targets = preferred.isEmpty ? paired.map { $0.name } : preferred.map { $0.name }
+        }
+        guard !targets.isEmpty else { return }
+        
+        if BluetoothController.shared.isAnyConnected(targets: targets) != nil {
+            return
+        }
+        
+        let primaryTarget = targets.first ?? ""
+        let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+        let rawAddr = devInfo?.addressString ?? primaryTarget
+        let targetAddr = rawAddr.replacingOccurrences(of: "-", with: ":").uppercased()
+        let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTarget = resolveDeviceName(target: targetName)
+        
+        let now = Date().timeIntervalSince1970
+        let lastReq = lastAudioRequestTime[targetName] ?? 0
+        guard (now - lastReq) >= 20.0 else {
+            AHLogMac("[Coordinator] AudioActivity started: suppressed duplicate REQUEST_AUDIO for \(targetName) (last requested \(Int(now - lastReq))s ago)")
+            return
+        }
+        
+        if !autoTransferWhenPlaying {
+            let myId = MeshNetworkManager.shared.localDeviceId
+            let myName = MeshNetworkManager.shared.localDeviceName
+            let othersPlaying = otherPeersPlayingCount(excluding: [myId, myName])
+            if othersPlaying > 0 {
+                AHLogMac("[Coordinator] AudioActivity started: suppressed REQUEST_AUDIO for \(targetName): \(othersPlaying) peer(s) playing and Auto-Transfer is OFF")
+                return
+            }
+        }
+        
+        lastAudioRequestTime[targetName] = now
+        logEvent(tag: "REQUEST", sender: "Local", message: "Requesting audio for \(resolvedTarget) (AirPlay / Audio Flow)", notify: false)
+        MeshNetworkManager.shared.broadcast(
+            type: "REQUEST_AUDIO",
+            targetHeadphone: targetName,
+            targetAddress: targetAddr,
+            payload: HandoffPayload(
+                playback_state: "playing",
+                app_id: "AirPlay Receiver",
+                priority: 10,
+                success: nil,
+                latency_ms: nil
+            )
+        )
     }
     
     private struct LastLogRecord {
@@ -896,7 +968,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)' for '\(ackResolved)': peer yielding, waiting for RELEASE_AUDIO")
             recordDiagnostic(decision: "YIELDED", reason: "Peer \(message.sender.name) yielding \(ackResolved), waiting for RELEASE_AUDIO")
 
-            let macPlaying = MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing")
+            let macPlaying = isMacAudioPlaying
             let manualActive = isManualTakeoverActive(for: ackTarget)
             guard macPlaying || manualActive else {
                 AHLogMac("[Coordinator] Recv RELEASE_ACK from '\(message.sender.name)', but Mac has no active audio playing and no manual takeover pending. Waiting for RELEASE_AUDIO (will ignore without manual flag).")
@@ -937,7 +1009,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 }
             }
             
-            guard MediaRemoteObserver.shared.currentState == .playing || currentMediaDescription.lowercased().starts(with: "playing") || isManualTakeoverActive(for: reqTarget) else {
+            guard isMacAudioPlaying || isManualTakeoverActive(for: reqTarget) else {
                 AHLogMac("[Coordinator] Recv RELEASE_AUDIO from '\(message.sender.name)', but Mac has no active audio playing and no manual takeover pending. Ignoring.")
                 recordDiagnostic(decision: "STANDBY", reason: "Headphones released by \(message.sender.name), but Mac is idle (no manual takeover)")
                 onStateChanged?(statusDescription)
@@ -1012,8 +1084,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             // Auto-Transfer When Playing:
             // If this Mac is playing media, the claimant peer is idle,
             // no other peers on the mesh network are playing, and the toggle is enabled:
+            let hasSustainedAudio = AudioActivityMonitor.shared.isSustainedActive()
+            let isLocallyPlaying = isMacAudioPlaying
             if autoTransferWhenPlaying,
-               MediaRemoteObserver.shared.currentState == .playing,
+               isLocallyPlaying,
                !claimantPlaying,
                BluetoothController.shared.isAnyConnected(targets: managedHeadphones) == nil {
                 
@@ -1022,8 +1096,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let otherCount = otherPeersPlayingCount(excluding: [message.sender.id, message.sender.name, myId, myName])
                 
                 if otherCount == 0 {
-                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing", notify: false)
-                    recordDiagnostic(decision: "YIELDED", reason: "Auto-transfer requested for \(resolved): only Mac is playing")
+                    let sourceDesc = MediaRemoteObserver.shared.currentState == .playing ? "Local Media" : "AirPlay / Audio Flow"
+                    logEvent(tag: "REQUEST", sender: "Local", message: "Auto-transferring \(resolved): only Mac is playing (\(sourceDesc))", notify: false)
+                    recordDiagnostic(decision: "YIELDED", reason: "Auto-transfer requested for \(resolved): only Mac is playing (\(sourceDesc))")
                     
                     let primaryTarget = !rawTarget.isEmpty ? rawTarget : (managedHeadphones.first ?? "")
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
@@ -1031,6 +1106,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     let targetAddr = rawAddr.replacingOccurrences(of: "-", with: ":").uppercased()
                     let targetName = (devInfo?.nameOrAddress ?? devInfo?.name ?? primaryTarget).trimmingCharacters(in: .whitespacesAndNewlines)
                     
+                    let appName = MediaRemoteObserver.shared.currentApp ?? (hasSustainedAudio ? "AirPlay Receiver" : "Media")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                         MeshNetworkManager.shared.broadcast(
                             type: "REQUEST_AUDIO",
@@ -1038,7 +1114,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                             targetAddress: targetAddr,
                             payload: HandoffPayload(
                                 playback_state: "playing",
-                                app_id: MediaRemoteObserver.shared.currentApp,
+                                app_id: appName,
                                 priority: 10,
                                 success: nil,
                                 latency_ms: nil

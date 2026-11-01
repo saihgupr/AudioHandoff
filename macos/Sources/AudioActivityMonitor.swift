@@ -33,7 +33,9 @@ public final class AudioActivityMonitor {
     private static let sampleStride = 4
 
     private let lock = NSLock()
+    private var firstAudibleUptime: TimeInterval = 0
     private var lastAudibleUptime: TimeInterval = 0
+    private var hasNotifiedActive: Bool = false
     private var lastRMSLogUptime: TimeInterval = 0
     private var deviceID: AudioDeviceID = kAudioObjectUnknown
     private var ioProcID: AudioDeviceIOProcID?
@@ -41,6 +43,9 @@ public final class AudioActivityMonitor {
     private var running = false
     private var listenerInstalled = false
     private let listenerQueue = DispatchQueue(label: "com.audiohandoff.audioactivity", qos: .utility)
+
+    /// Callback fired when non-silent audio transitions from idle to sustained active (>= 0.8s)
+    public var onAudioBecameSustainedActive: (() -> Void)?
 
     private init() {}
 
@@ -59,6 +64,17 @@ public final class AudioActivityMonitor {
         defer { lock.unlock() }
         guard lastAudibleUptime > 0 else { return false }
         return (ProcessInfo.processInfo.systemUptime - lastAudibleUptime) < Self.activityWindow
+    }
+
+    /// True when non-silent audio was observed within the activity window,
+    /// and has been sustained for at least `minDuration` seconds (to filter short UI alert chimes).
+    public func isSustainedActive(minDuration: TimeInterval = 0.8) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard lastAudibleUptime > 0, firstAudibleUptime > 0 else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard (now - lastAudibleUptime) < Self.activityWindow else { return false }
+        return (lastAudibleUptime - firstAudibleUptime) >= minDuration
     }
 
     /// Seconds since non-silent audio was last observed; nil if never seen.
@@ -134,6 +150,10 @@ public final class AudioActivityMonitor {
         }
         ioProcID = nil
         deviceID = kAudioObjectUnknown
+        firstAudibleUptime = 0
+        lastAudibleUptime = 0
+        hasNotifiedActive = false
+        lastRMSLogUptime = 0
     }
 
     private func handleDefaultDeviceChanged() {
@@ -262,8 +282,19 @@ public final class AudioActivityMonitor {
         guard rms > threshold else { return }
         let now = ProcessInfo.processInfo.systemUptime
         var shouldLog = false
+        var shouldNotify = false
         if lock.try() {
+            if lastAudibleUptime == 0 || (now - lastAudibleUptime) > Self.activityWindow {
+                firstAudibleUptime = now
+                hasNotifiedActive = false
+            }
             lastAudibleUptime = now
+
+            if !hasNotifiedActive && firstAudibleUptime > 0 && (now - firstAudibleUptime) >= 0.8 {
+                hasNotifiedActive = true
+                shouldNotify = true
+            }
+
             if now - lastRMSLogUptime >= 2.0 {
                 lastRMSLogUptime = now
                 shouldLog = true
@@ -274,6 +305,11 @@ public final class AudioActivityMonitor {
         // IO thread never spams.
         if shouldLog {
             AHLogMac("[AudioActivity] RMS=\(String(format: "%.4f", rms))")
+        }
+        if shouldNotify {
+            DispatchQueue.main.async { [weak self] in
+                self?.onAudioBecameSustainedActive?()
+            }
         }
     }
 

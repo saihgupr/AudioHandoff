@@ -331,7 +331,8 @@ static void AHRefreshMPAVRouteAsync(void) {
     } @catch (...) {}
 }
 
-BOOL AHSystemAudioIsAirPlay(void) {
+BOOL AHSystemAudioIsAirPlayWithDestination(NSString **outDestinationName) {
+    if (outDestinationName) *outDestinationName = nil;
     static dispatch_once_t onceToken;
     static CFStringRef (*sTypeDesc)(unsigned int) = NULL;
     static CFStringRef (*sCopyBTID)(id) = NULL;
@@ -414,6 +415,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
     SEL selName = @selector(name);
     NSMutableString *dump = [NSMutableString stringWithFormat:@"count=%lu", (unsigned long)devices.count];
     BOOL mravAir = NO;
+    NSString *foundDest = nil;
     for (id dev in devices) {
         if (!dev) {
             [dump appendString:@" | {<nil-dev>}"];
@@ -457,16 +459,18 @@ BOOL AHSystemAudioIsAirPlay(void) {
              isLocal, type, typeStr ?: @"(nil)", btPresence, devLabel];
             if (isLocal) continue;
             NSString *lower = [(typeStr ? typeStr : @"") lowercaseString];
+            BOOL isAir = NO;
             if ([lower rangeOfString:@"airplay"].location != NSNotFound) {
+                isAir = YES;
+            } else if ([lower rangeOfString:@"bluetooth"].location != NSNotFound) {
+                continue;
+            } else if (typeStr.length == 0 && btIDVal.length == 0) {
+                isAir = YES;
+            }
+            if (isAir) {
                 mravAir = YES;
-                continue;
-            }
-            if ([lower rangeOfString:@"bluetooth"].location != NSNotFound) {
-                continue;
-            }
-            if (typeStr.length == 0) {
-                if (btIDVal.length == 0) {
-                    mravAir = YES;
+                if (!foundDest && devLabel.length > 0 && ![devLabel isEqualToString:@"?"]) {
+                    foundDest = devLabel;
                 }
             }
         } @catch (...) {
@@ -474,11 +478,18 @@ BOOL AHSystemAudioIsAirPlay(void) {
         }
     }
     BOOL final = (mravAir || (mpavFresh && mpavAir)) ? YES : NO;
+    if (final && outDestinationName) {
+        *outDestinationName = foundDest;
+    }
     if (!sHasLast || final != sLastResult || (now - sLastDumpTime) >= 10.0) {
-        AHLog(@"[AirPlayScan] result=%d mrav=%d mpavFresh=%d mpavAir=%d %@", final, mravAir, mpavFresh, mpavAir, dump);
+        AHLog(@"[AirPlayScan] result=%d mrav=%d mpavFresh=%d mpavAir=%d dest='%@' %@", final, mravAir, mpavFresh, mpavAir, foundDest ?: @"none", dump);
         sLastDumpTime = now; sLastResult = final; sHasLast = YES;
     }
     return final;
+}
+
+BOOL AHSystemAudioIsAirPlay(void) {
+    return AHSystemAudioIsAirPlayWithDestination(NULL);
 }
 
 @interface AHCoordinator ()
@@ -615,6 +626,37 @@ BOOL AHSystemAudioIsAirPlay(void) {
     return count;
 }
 
+- (BOOL)isPeerDeviceNamed:(NSString *)name {
+    if (!name.length || [name isEqualToString:@"?"]) return NO;
+    NSString *clean = [[name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    
+    @synchronized(_peerPlaybackStates) {
+        for (NSString *peerId in _peerPlaybackStates) {
+            NSDictionary *info = _peerPlaybackStates[peerId];
+            NSString *pName = [[info[@"name"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            if (pName.length && ([clean containsString:pName] || [pName containsString:clean])) {
+                return YES;
+            }
+        }
+    }
+    
+    // Also match standard Mac hostname / hardware patterns even if peer hasn't announced recently
+    if ([clean containsString:@"mac mini"] || [clean containsString:@"mac-mini"] ||
+        [clean containsString:@"macbook"] || [clean containsString:@"imac"] ||
+        [clean containsString:@"mac studio"] || [clean containsString:@"mac pro"]) {
+        return YES;
+    }
+    return NO;
+}
+
+- (BOOL)isAirPlayingToPeer {
+    NSString *dest = nil;
+    if (!AHSystemAudioIsAirPlayWithDestination(&dest)) {
+        return NO;
+    }
+    return [self isPeerDeviceNamed:dest];
+}
+
 - (void)start {
     [self loadPreferences];
     [AHMeshManager sharedInstance].delegate = self;
@@ -631,7 +673,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
                                       targetHeadphone:targetName
                                         targetAddress:targetAddr
                                               payload:@{
-                                                  @"playback_state": self->_isCurrentlyPlaying ? @"playing" : @"idle"
+                                                  @"playback_state": (self->_isCurrentlyPlaying && ![self isAirPlayingToPeer]) ? @"playing" : @"idle"
                                               }];
     });
 }
@@ -784,9 +826,14 @@ BOOL AHSystemAudioIsAirPlay(void) {
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
 
     if (isPlaying) {
-        if (_isAirPlayRoute && !connectedDev) {
-            AHLog(@"Playback active but system output is AirPlay — suppressing REQUEST_AUDIO");
+        NSString *airDest = nil;
+        BOOL isAir = AHSystemAudioIsAirPlayWithDestination(&airDest);
+        BOOL isToPeer = isAir && [self isPeerDeviceNamed:airDest];
+        if (isToPeer && !connectedDev) {
+            AHLog(@"Playback active but system output is AirPlay to peer '%@' — suppressing REQUEST_AUDIO", airDest ?: @"Mac");
             return;
+        } else if (isAir && !connectedDev) {
+            AHLog(@"Playback active with AirPlay to generic speaker '%@' — permitting REQUEST_AUDIO for headphones", airDest ?: @"Speaker");
         }
         NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
         // Distinguish brief track transitions (gap < 2.0s) from genuine new playback starts
@@ -851,8 +898,8 @@ BOOL AHSystemAudioIsAirPlay(void) {
                     AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: playback stopped");
                     return;
                 }
-                if (AHSystemAudioIsAirPlay()) {
-                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: system output is AirPlay");
+                if ([strongSelf isAirPlayingToPeer]) {
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: system output is AirPlay to peer");
                     return;
                 }
                 AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
@@ -1146,9 +1193,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
         // Fresh-evidence check: stale _isCurrentlyPlaying must never trigger a
         // connect. Only connect when local playback is actively verified right
-        // now and the output is not AirPlay (pausing must never transfer).
-        if (![self isLocalPlaybackActive] || AHSystemAudioIsAirPlay()) {
-            AHLog(@"iPad not playing or output is AirPlay — ignoring RELEASE_AUDIO, not connecting");
+        // now and the output is not AirPlay to a peer (pausing must never transfer).
+        if (![self isLocalPlaybackActive] || [self isAirPlayingToPeer]) {
+            AHLog(@"iPad not playing or output is AirPlay to peer — ignoring RELEASE_AUDIO, not connecting");
             return;
         }
 
@@ -1182,7 +1229,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         // Requires freshly re-derived local playback evidence (not just the
         // cached _isCurrentlyPlaying flag) so a stale/paused state can never
         // trigger a transfer.
-        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && [self isLocalPlaybackActive] && !claimantPlaying && !_isAirPlayRoute) {
+        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && [self isLocalPlaybackActive] && !claimantPlaying && ![self isAirPlayingToPeer]) {
             AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
             if (!connectedDev && !_isConnecting) {
                 NSString *myId = [AHMeshManager sharedInstance].deviceId;
