@@ -2,7 +2,8 @@
 //  MenubarPopdownView.swift
 //  AudioHandoff
 //
-//  Unified, streamlined ecosystem device menu bar view
+//  380pt menu bar popover: header hero, now-playing hero, inline banners,
+//  grouped device list, headphones editor, settings disclosure, footer.
 //
 
 import SwiftUI
@@ -11,55 +12,85 @@ import AppKit
 public struct MenubarPopdownView: View {
     @ObservedObject var viewModel: MenubarViewModel
     @State private var showSettings: Bool = false
-    
+
     public init(viewModel: MenubarViewModel = .shared) {
         self.viewModel = viewModel
     }
-    
+
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 1. Header Section
-            headerSection
-            
-            // 2. Unified Devices Section
-            ecosystemDevicesSection
-            
-            // 3. Settings Drawer (Collapsible)
-            if showSettings {
-                settingsSection
+        VStack(alignment: .leading, spacing: 8) {
+            headerHero
+
+            // Tier 1: Active Stream hero — always visible, stable 64pt height.
+            NowPlayingHero(viewModel: viewModel)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+
+            if let banner = viewModel.bannerToShow {
+                BannerCard(banner: banner, viewModel: viewModel)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            
+
+            devicesSection
+
+            settingsDisclosure
+
             Divider()
                 .padding(.vertical, 1)
-            
-            // 4. Footer Status Bar
-            footerSection
+
+            footerBar
         }
-        .padding(12)
-        .frame(width: 330)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
+        .frame(width: 380)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: viewModel.heroStateHash)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: viewModel.bannerToShow?.id)
+        .onReceive(NotificationCenter.default.publisher(for: MenubarViewModel.expandSettingsNotification)) { _ in
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                showSettings = true
+            }
+        }
     }
-    
-    // MARK: - 1. Header Section
-    
-    private var headerSection: some View {
+
+    // MARK: - Header Hero
+
+    private var headerHero: some View {
         HStack(spacing: 8) {
-            Image(systemName: "wave.3.forward.circle.fill")
-                .foregroundStyle(viewModel.isEnabled ? Color.accentColor : Color.secondary)
-                .font(.system(size: 16))
-            
+            ZStack {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 28, height: 28)
+                Circle()
+                    .fill(menuTintColor(viewModel.menuBarTint).opacity(0.14))
+                    .frame(width: 28, height: 28)
+                Circle()
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 1)
+                    .frame(width: 28, height: 28)
+
+                Image(systemName: viewModel.menuBarIconName)
+                    .font(.system(size: 14))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(menuTintColor(viewModel.menuBarTint))
+                    .ahPulse(viewModel.isPlaying && viewModel.localConnectedHeadphone != nil)
+            }
+
             VStack(alignment: .leading, spacing: 1) {
                 Text("AudioHandoff")
-                    .font(.system(size: 13, weight: .bold))
-                
+                    .font(.system(size: 13, weight: .semibold))
+
                 Text(viewModel.statusSummary)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+
+                Text(viewModel.headerSubline)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            
-            Spacer()
-            
+
+            Spacer(minLength: 4)
+
             Toggle("", isOn: Binding(
                 get: { viewModel.isEnabled },
                 set: { _ in viewModel.toggleEnabled() }
@@ -69,124 +100,197 @@ public struct MenubarPopdownView: View {
             .controlSize(.small)
         }
     }
-    
-    // MARK: - 2. Unified Ecosystem Devices Section
-    
-    private var ecosystemDevicesSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Devices")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                
-                Spacer()
-                
-                let peerCount = viewModel.ecosystemDevices.filter { !$0.isLocal }.count
-                Text(peerCount > 0 ? "\(peerCount) mesh peer\(peerCount == 1 ? "" : "s")" : "Local only")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.tertiary)
-            }
-            
-            VStack(spacing: 6) {
-                ForEach(viewModel.ecosystemDevices) { dev in
-                    EcosystemDeviceRowView(dev: dev, viewModel: viewModel)
+
+    // MARK: - Tier 2 + Tier 3
+
+    private var devicesSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Tier 2: Available / nearby — local + all non-stale peers in rank order.
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("AVAILABLE • NEARBY")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Text(peerCountText)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+
+                        VStack(spacing: 6) {
+                            if let local = viewModel.localEcosystemDevice {
+                                EcosystemRowView(dev: local, viewModel: viewModel)
+                            }
+
+                            ForEach(viewModel.availablePeers) { dev in
+                                EcosystemRowView(dev: dev, viewModel: viewModel)
+                            }
+                        }
+                    }
+
+                    // Tier 3: Offline / recent — stale peers + managed headphones.
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("OFFLINE • RECENT")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.secondary)
+
+                            Spacer()
+
+                            Text(staleCountText)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+
+                        VStack(spacing: 6) {
+                            ForEach(viewModel.stalePeers) { dev in
+                                EcosystemRowView(dev: dev, viewModel: viewModel)
+                            }
+
+                            if viewModel.stalePeers.isEmpty {
+                                Text("No recent devices")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.tertiary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 2)
+                            }
+                        }
+
+                        HeadphonesSection(viewModel: viewModel, title: "PAIRED • MANAGED")
+                    }
                 }
             }
+            .frame(maxHeight: 300)
         }
     }
-    
-    // MARK: - 3. Settings Drawer
-    
-    private var settingsSection: some View {
-        VStack(spacing: 4) {
-            Divider()
-                .padding(.vertical, 2)
-            
-            Button {
-                viewModel.toggleNotifications()
-            } label: {
-                HStack {
-                    Label("Show Notifications", systemImage: "bell")
-                        .font(.system(size: 11))
-                    Spacer()
-                    Image(systemName: viewModel.showNotifications ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(viewModel.showNotifications ? Color.accentColor : Color.secondary.opacity(0.4))
-                        .font(.system(size: 12))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 2)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Label("Volume after connection", systemImage: "speaker.wave.2")
-                        .font(.system(size: 11))
-                    Spacer()
-                    Text(viewModel.connectedDeviceVolume < 0 ? "Unchanged" : "\(Int(viewModel.connectedDeviceVolume))%")
+    private var peerCountText: String {
+        let count = viewModel.sortedPeerDevices.count
+        return count > 0 ? "\(count) mesh peer\(count == 1 ? "" : "s")" : "Local only"
+    }
+
+    private var staleCountText: String {
+        let count = viewModel.stalePeers.count
+        return count > 0 ? "\(count) recent" : "No stale"
+    }
+
+    // MARK: - Settings Disclosure
+
+    private var settingsDisclosure: some View {
+        DisclosureGroup(isExpanded: $showSettings) {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Automatic Switching", isOn: Binding(
+                    get: { viewModel.isEnabled },
+                    set: { _ in viewModel.toggleEnabled() }
+                ))
+                .font(.system(size: 11))
+
+                Toggle("Auto-Transfer When Playing", isOn: Binding(
+                    get: { viewModel.autoTransferWhenPlaying },
+                    set: { _ in viewModel.toggleAutoTransferWhenPlaying() }
+                ))
+                .font(.system(size: 11))
+
+                if !viewModel.autoTransferWhenPlaying {
+                    Text("When off, this Mac will not take over automatically.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Slider(value: Binding(
-                    get: { viewModel.connectedDeviceVolume < 0 ? 70 : viewModel.connectedDeviceVolume },
-                    set: { viewModel.setConnectedDeviceVolume($0) }
-                ), in: 0...100, step: 1)
-                HStack {
-                    Text("Off")
-                    Spacer()
-                    Button("Reset") { viewModel.setConnectedDeviceVolume(-1) }
-                }
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 2)
-            
-            Button {
-                viewModel.toggleAutoTransferWhenPlaying()
-            } label: {
-                HStack {
-                    Label("Auto-Transfer When Playing", systemImage: "arrow.triangle.swap")
+
+                Toggle("Notifications", isOn: Binding(
+                    get: { viewModel.showNotifications },
+                    set: { _ in viewModel.toggleNotifications() }
+                ))
+                .font(.system(size: 11))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Toggle("Volume After Connection", isOn: Binding(
+                            get: { viewModel.volumeEnabled },
+                            set: { viewModel.setVolumeEnabled($0) }
+                        ))
                         .font(.system(size: 11))
-                    Spacer()
-                    Image(systemName: viewModel.autoTransferWhenPlaying ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(viewModel.autoTransferWhenPlaying ? Color.accentColor : Color.secondary.opacity(0.4))
-                        .font(.system(size: 12))
+
+                        Spacer()
+
+                        Text(viewModel.connectedDeviceVolume < 0 ? "Unchanged" : "\(Int(viewModel.connectedDeviceVolume))%")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+
+                    HStack(spacing: 8) {
+                        Text("Off")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                        Slider(value: Binding(
+                            get: { viewModel.connectedDeviceVolume < 0 ? 70 : viewModel.connectedDeviceVolume },
+                            set: { viewModel.setConnectedDeviceVolume($0) }
+                        ), in: 0...100, step: 1)
+                        Button("Reset") { viewModel.setConnectedDeviceVolume(-1) }
+                            .font(.system(size: 9))
+                    }
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 2)
-            
-            Button {
-                viewModel.toggleLaunchAtLogin()
-            } label: {
-                HStack {
-                    Label("Launch at Login", systemImage: "arrow.up.right.square")
-                        .font(.system(size: 11))
-                    Spacer()
-                    Image(systemName: viewModel.isLaunchAtLogin ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(viewModel.isLaunchAtLogin ? Color.accentColor : Color.secondary.opacity(0.4))
-                        .font(.system(size: 12))
+                .padding(.vertical, 2)
+
+                Toggle("Launch at Login", isOn: Binding(
+                    get: { viewModel.isLaunchAtLogin },
+                    set: { _ in viewModel.toggleLaunchAtLogin() }
+                ))
+                .font(.system(size: 11))
+
+                HStack(spacing: 8) {
+                    Button("Copy Diagnostics") { viewModel.copyDiagnosticLog() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Clear Activity") { viewModel.clearActivity() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Reveal Log") { viewModel.revealLog() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
-                .contentShape(Rectangle())
+                .padding(.top, 4)
             }
-            .buttonStyle(.plain)
-            .padding(.vertical, 2)
+            .padding(.top, 4)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: showSettings ? "gearshape.fill" : "gearshape")
+                    .font(.system(size: 11))
+                    .symbolRenderingMode(.hierarchical)
+                Text("Settings")
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+            }
+            .foregroundStyle(showSettings ? Color.accentColor : Color.secondary)
+            .contentShape(Rectangle())
         }
     }
-    
-    // MARK: - 4. Footer Section
-    
-    private var footerSection: some View {
-        HStack {
-            Label("Mesh Online (\(MeshNetworkManager.port))", systemImage: "antenna.radiowaves.left.and.right")
+
+    // MARK: - Footer
+
+    private var footerBar: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(menuTintColor(viewModel.meshHealthTint))
+                .frame(width: 7, height: 7)
+
+            Text("Mesh • \(MeshNetworkManager.port) • \(viewModel.meshPeerCount) peer\(viewModel.meshPeerCount == 1 ? "" : "s") • last RX \(viewModel.meshLastRxText)")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
-            
-            Spacer()
-            
+                .monospacedDigit()
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Spacer(minLength: 4)
+
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                     showSettings.toggle()
                 }
             } label: {
@@ -198,9 +302,9 @@ public struct MenubarPopdownView: View {
             }
             .buttonStyle(.plain)
             .help("Preferences")
-            
+
             Button {
-                NSApplication.shared.terminate(nil)
+                viewModel.quitApp()
             } label: {
                 Image(systemName: "power")
                     .font(.system(size: 11, weight: .medium))
@@ -210,226 +314,6 @@ public struct MenubarPopdownView: View {
             }
             .buttonStyle(.plain)
             .help("Quit AudioHandoff")
-        }
-    }
-}
-
-// MARK: - Ecosystem Device Row View
-
-private struct EcosystemDeviceRowView: View {
-    let dev: EcosystemDevice
-    @ObservedObject var viewModel: MenubarViewModel
-    
-    @State private var isHovered: Bool = false
-    
-    var body: some View {
-        HStack(spacing: 9) {
-            // Device Category / Platform Icon
-            ZStack {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(deviceIconBackground)
-                    .frame(width: 30, height: 30)
-                
-                Image(systemName: dev.iconName)
-                    .font(.system(size: 15))
-                    .foregroundStyle(deviceIconForeground)
-            }
-            
-            // Middle: Device Identity + Headphone + Playback State
-            VStack(alignment: .leading, spacing: 2) {
-                // Top line: Name + Local / Peer Indicator
-                HStack(spacing: 5) {
-                    Text(dev.name)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    
-                    if dev.isLocal {
-                        Text("This Mac")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(Color.primary.opacity(0.08))
-                            .foregroundStyle(.secondary)
-                            .clipShape(Capsule())
-                    }
-                }
-                
-                // Headphone status line
-                HStack(spacing: 4) {
-                    Image(systemName: dev.hasHeadphones ? "headphones" : "headphones.circle")
-                        .font(.system(size: 10))
-                        .foregroundStyle(dev.hasHeadphones ? Color.green : Color.secondary.opacity(0.6))
-                    
-                    Text(dev.headphoneDisplayName)
-                        .font(.system(size: 10, weight: dev.hasHeadphones ? .medium : .regular))
-                        .foregroundStyle(dev.hasHeadphones ? .primary : .secondary)
-                        .lineLimit(1)
-                }
-                
-                // Playback status badge line
-                playbackBadge
-            }
-            
-            Spacer()
-            
-            // Action Menu / Quick Button
-            actionControl
-        }
-        .padding(8)
-        .background(rowBackgroundColor)
-        .cornerRadius(8)
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(rowBorderColor, lineWidth: 0.8)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 8))
-        .onHover { hovering in
-            isHovered = hovering
-        }
-        .onTapGesture {
-            viewModel.handleDeviceAction(for: dev)
-        }
-        .contextMenu {
-            if dev.hasHeadphones {
-                Button {
-                    viewModel.disconnectHeadphones(for: dev)
-                } label: {
-                    Label("Disconnect Headphones", systemImage: "xmark.circle")
-                }
-            } else {
-                Button {
-                    viewModel.connectHeadphones(for: dev)
-                } label: {
-                    Label("Connect Headphones", systemImage: "headphones")
-                }
-            }
-        }
-    }
-    
-    // MARK: - Row Visual Elements
-    
-    @ViewBuilder
-    private var playbackBadge: some View {
-        HStack(spacing: 4) {
-            switch dev.playbackState {
-            case .playing:
-                Image(systemName: "waveform")
-                    .font(.system(size: 8, weight: .bold))
-                Text(dev.playbackSummary.uppercased())
-                    .font(.system(size: 8, weight: .bold))
-                    .lineLimit(1)
-            case .paused:
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 7.5, weight: .bold))
-                Text(dev.playbackSummary.uppercased())
-                    .font(.system(size: 8, weight: .bold))
-                    .lineLimit(1)
-            case .stopped, .idle:
-                Circle()
-                    .fill(Color.secondary.opacity(0.4))
-                    .frame(width: 4, height: 4)
-                Text("IDLE")
-                    .font(.system(size: 8, weight: .medium))
-            }
-        }
-        .padding(.horizontal, 4.5)
-        .padding(.vertical, 1.5)
-        .background(playbackBadgeBg)
-        .foregroundStyle(playbackBadgeFg)
-        .clipShape(Capsule())
-    }
-    
-    @ViewBuilder
-    private var actionControl: some View {
-        if viewModel.isProcessingAction {
-            ProgressView()
-                .scaleEffect(0.6)
-                .frame(width: 70, height: 24)
-        } else if dev.hasHeadphones {
-            Button {
-                viewModel.disconnectHeadphones(for: dev)
-            } label: {
-                Text("Disconnect")
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .help("Disconnect headphones from \(dev.name)")
-        } else {
-            Button {
-                viewModel.connectHeadphones(for: dev)
-            } label: {
-                Text("Connect")
-                    .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .help("Connect headphones to \(dev.name)")
-        }
-    }
-    
-    // MARK: - Color Tokens
-    
-    private var rowBackgroundColor: Color {
-        if dev.isPlaying {
-            return Color.green.opacity(isHovered ? 0.12 : 0.08)
-        } else if dev.hasHeadphones {
-            return Color.accentColor.opacity(isHovered ? 0.09 : 0.05)
-        }
-        return isHovered ? Color.primary.opacity(0.06) : Color.primary.opacity(0.03)
-    }
-    
-    private var rowBorderColor: Color {
-        if dev.isPlaying {
-            return Color.green.opacity(0.25)
-        } else if dev.hasHeadphones {
-            return Color.accentColor.opacity(0.2)
-        }
-        return Color.primary.opacity(0.08)
-    }
-    
-    private var deviceIconBackground: Color {
-        if dev.isPlaying {
-            return Color.green.opacity(0.2)
-        } else if dev.hasHeadphones {
-            return Color.accentColor.opacity(0.18)
-        }
-        return Color.primary.opacity(0.07)
-    }
-    
-    private var deviceIconForeground: Color {
-        if dev.isPlaying {
-            return Color.green
-        } else if dev.hasHeadphones {
-            return Color.accentColor
-        }
-        return Color.secondary
-    }
-    
-    private var playbackBadgeBg: Color {
-        switch dev.playbackState {
-        case .playing:
-            return Color.green.opacity(0.18)
-        case .paused:
-            return Color.orange.opacity(0.18)
-        case .stopped, .idle:
-            return Color.primary.opacity(0.06)
-        }
-    }
-    
-    private var playbackBadgeFg: Color {
-        switch dev.playbackState {
-        case .playing:
-            return Color.green
-        case .paused:
-            return Color.orange
-        case .stopped, .idle:
-            return Color.secondary
         }
     }
 }

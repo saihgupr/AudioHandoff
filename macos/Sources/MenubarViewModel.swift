@@ -105,6 +105,7 @@ public final class MenubarViewModel: ObservableObject {
     
     @Published public var ecosystemDevices: [EcosystemDevice] = []
     @Published public var isProcessingAction: Bool = false
+    @Published public var dismissedBannerKey: String? = nil
     
     private let timeFormatter: DateFormatter = {
         let df = DateFormatter()
@@ -503,5 +504,297 @@ public final class MenubarViewModel: ObservableObject {
         } else {
             try? fm.removeItem(atPath: plistPath)
         }
+    }
+}
+
+// MARK: - Menu Bar UI Adapters (thin, read-only over existing state)
+
+public extension MenubarViewModel {
+    /// Tint key shared by AppDelegate (maps to NSColor) and SwiftUI glyphs (maps to Color).
+    enum MenuBarTint {
+        case automatic, secondary, accent, green, orange, red
+    }
+
+    struct DeviceSection: Identifiable {
+        public let title: String
+        public let devices: [EcosystemDevice]
+        public var id: String { title }
+    }
+
+    struct BannerModel: Identifiable {
+        public enum Kind: String {
+            case defend, busy, error, permission, offline
+        }
+        public let kind: Kind
+        public let key: String
+        public let title: String
+        public let message: String
+        public let fixTitle: String
+        public var id: String { kind.rawValue + "|" + key }
+    }
+
+    // MARK: Menu bar icon state matrix (shared with AppDelegate)
+
+    /// True when local playback and a peer holder disagree — we are defending the route.
+    var isContested: Bool {
+        isPlaying && localConnectedHeadphone != nil && activePeerHolder != nil
+    }
+
+    /// Most recent diagnostic worth surfacing (last ~2 minutes).
+    var recentAlertDiagnostic: HandoffCoordinator.DiagnosticEntry? {
+        let now = Date()
+        return diagnostics.first(where: { now.timeIntervalSince($0.timestamp) < 120 })
+    }
+
+    var menuBarIconName: String {
+        if !isEnabled { return "arrow.triangle.2.circlepath.slash" }
+        if recentAlertDiagnostic?.decision == "ERROR" { return "headphones.slash.fill" }
+        if recentAlertDiagnostic?.decision == "BUSY" || isContested { return "headphones.slash" }
+        if isPlaying && localConnectedHeadphone != nil { return "waveform.circle.fill" }
+        if activePeerHolder != nil { return "arrow.triangle.swap" }
+        if localConnectedHeadphone != nil { return "headphones.circle.fill" }
+        if statusSummary == "No Headphones Selected" { return "headphones.circle" }
+        return "headphones"
+    }
+
+    var menuBarTint: MenuBarTint {
+        if !isEnabled { return .secondary }
+        if recentAlertDiagnostic?.decision == "ERROR" { return .red }
+        if recentAlertDiagnostic?.decision == "BUSY" || isContested { return .orange }
+        if isPlaying && localConnectedHeadphone != nil { return .green }
+        if activePeerHolder != nil || localConnectedHeadphone != nil { return .accent }
+        if statusSummary == "No Headphones Selected" { return .orange }
+        return .secondary
+    }
+
+    // MARK: Header + hero
+
+    var localEcosystemDevice: EcosystemDevice? {
+        ecosystemDevices.first(where: { $0.isLocal })
+    }
+
+    var showNowPlayingHero: Bool {
+        isPlaying || localConnectedHeadphone != nil
+    }
+
+    var heroOutputRoute: String {
+        localConnectedHeadphone?.name ?? "Mac Speakers"
+    }
+
+    var heroPrimaryTitle: String {
+        (localEcosystemDevice?.hasHeadphones ?? false) ? "Disconnect" : "Transfer Here"
+    }
+
+    var headerSubline: String {
+        var parts: [String] = []
+        if isPlaying {
+            if !currentTrackTitle.isEmpty && !currentAppName.isEmpty {
+                parts.append("\(currentTrackTitle) — \(currentAppName)")
+            } else if !currentTrackTitle.isEmpty {
+                parts.append(currentTrackTitle)
+            } else if !currentAppName.isEmpty {
+                parts.append("Playing — \(currentAppName)")
+            } else {
+                parts.append("Playing")
+            }
+        }
+        if !lastStateChangeFormatted.isEmpty {
+            parts.append("Last change \(lastStateChangeFormatted)")
+        }
+        parts.append("Mesh \(MeshNetworkManager.port)")
+        return parts.joined(separator: "  •  ")
+    }
+
+    // MARK: Per-row connecting state
+
+    func isConnectingRow(_ device: EcosystemDevice) -> Bool {
+        guard let current = connectingDeviceId else { return false }
+        if current == device.id || current == device.headphoneName { return true }
+        if device.isLocal, let hp = localConnectedHeadphone, current == hp.name { return true }
+        return false
+    }
+
+    var isLocalRowConnecting: Bool {
+        guard let local = localEcosystemDevice else { return connectingDeviceId != nil }
+        return isConnectingRow(local)
+    }
+
+    func isConnectingManagedRow(_ device: DeviceRowModel) -> Bool {
+        connectingDeviceId == device.address
+    }
+
+    // MARK: Grouping + sorting (local > holding+playing > playing > holding idle > idle > stale)
+
+    func isStaleDevice(_ device: EcosystemDevice) -> Bool {
+        guard !device.isLocal else { return false }
+        return Date().timeIntervalSince(device.lastSeen) > 60
+    }
+
+    func deviceRank(_ device: EcosystemDevice) -> Int {
+        if device.isLocal { return 0 }
+        switch (device.hasHeadphones, device.isPlaying) {
+        case (true, true): return 1
+        case (false, true): return 2
+        case (true, false): return 3
+        default: return isStaleDevice(device) ? 5 : 4
+        }
+    }
+
+    var sortedPeerDevices: [EcosystemDevice] {
+        ecosystemDevices.filter { !$0.isLocal }.sorted {
+            let left = deviceRank($0), right = deviceRank($1)
+            if left != right { return left < right }
+            return $0.lastSeen > $1.lastSeen
+        }
+    }
+
+    var peerSections: [DeviceSection] {
+        let peers = sortedPeerDevices
+        var out: [DeviceSection] = []
+        let holdingNow = peers.filter { $0.hasHeadphones && $0.isPlaying }
+        let playing = peers.filter { !$0.hasHeadphones && $0.isPlaying }
+        let idle = peers.filter { !$0.isPlaying && !isStaleDevice($0) }
+        let stale = peers.filter { isStaleDevice($0) }
+        if !holdingNow.isEmpty { out.append(DeviceSection(title: "HOLDING NOW", devices: holdingNow)) }
+        if !playing.isEmpty { out.append(DeviceSection(title: "PLAYING", devices: playing)) }
+        if !idle.isEmpty { out.append(DeviceSection(title: "IDLE", devices: idle)) }
+        if !stale.isEmpty { out.append(DeviceSection(title: "STALE", devices: stale)) }
+        return out
+    }
+
+    // MARK: Mesh footer
+
+    var meshPeerCount: Int { clusterPeers.count }
+
+    var meshLastRxText: String {
+        if let open = meshStatus.lastIndex(of: "("),
+           let close = meshStatus.lastIndex(of: ")"),
+           open < close {
+            return String(meshStatus[meshStatus.index(after: open)..<close])
+        }
+        return "—"
+    }
+
+    var meshHealthTint: MenuBarTint {
+        if !isEnabled { return .secondary }
+        return meshPeerCount > 0 ? .green : .orange
+    }
+
+    // MARK: Settings helpers
+
+    var volumeEnabled: Bool { connectedDeviceVolume >= 0 }
+
+    func setVolumeEnabled(_ enabled: Bool) {
+        setConnectedDeviceVolume(enabled ? 70 : -1)
+    }
+
+    var managedHeadphoneCount: Int {
+        devices.filter { $0.isManaged }.count
+    }
+
+    // MARK: Inline banner (derived from diagnostics + recent events)
+
+    var activeBanner: BannerModel? {
+        guard isEnabled else { return nil }
+
+        let permissionHit = recentEvents.first(where: { item in
+            let text = (item.tag + " " + item.message).lowercased()
+            return text.contains("permission") || text.contains("denied")
+                || text.contains("not authorized") || text.contains("unauthorized")
+        })
+
+        let candidate: BannerModel?
+        if let hit = permissionHit {
+            candidate = BannerModel(
+                kind: .permission,
+                key: "perm|\(hit.id)",
+                title: "Permission needed",
+                message: "\(hit.tag): \(hit.message)",
+                fixTitle: "Open Bluetooth Settings"
+            )
+        } else if let diag = recentAlertDiagnostic, diag.decision == "ERROR" {
+            let details = diag.details.map { " (\($0))" } ?? ""
+            candidate = BannerModel(
+                kind: .error,
+                key: "err|\(diag.id)",
+                title: "Connection failed",
+                message: "\(diag.reason)\(details)",
+                fixTitle: "Copy Diagnostics"
+            )
+        } else if let diag = recentAlertDiagnostic, diag.decision == "BUSY" {
+            candidate = BannerModel(
+                kind: .busy,
+                key: "busy|\(diag.id)",
+                title: "Device is busy",
+                message: diag.reason,
+                fixTitle: "Retry"
+            )
+        } else if isContested, let holder = activePeerHolder {
+            candidate = BannerModel(
+                kind: .defend,
+                key: "defend|\(holder.peerName)|\(holder.timestamp.timeIntervalSince1970)",
+                title: "Holding against \(holder.peerName)",
+                message: "Audio is actively flowing here. Take over anyway, or let \(holder.peerName) keep it.",
+                fixTitle: "Connect Anyway"
+            )
+        } else if clusterPeers.isEmpty && sortedPeerDevices.isEmpty {
+            candidate = BannerModel(
+                kind: .offline,
+                key: "offline",
+                title: "Mesh offline",
+                message: "No peers seen in the last 60 seconds.",
+                fixTitle: "Rescan"
+            )
+        } else {
+            candidate = nil
+        }
+
+        if let banner = candidate, banner.id == dismissedBannerKey { return nil }
+        return candidate
+    }
+
+    func dismissBanner() {
+        dismissedBannerKey = activeBanner?.id
+    }
+
+    func performBannerFix(_ banner: BannerModel) {
+        switch banner.kind {
+        case .offline, .busy:
+            rescanPeers()
+        case .error:
+            copyDiagnosticLog()
+        case .permission:
+            openBluetoothSettings()
+        case .defend:
+            if let local = localEcosystemDevice {
+                connectHeadphones(for: local)
+            }
+        }
+    }
+
+    // MARK: Thin action wrappers (no logic changes)
+
+    func openBluetoothSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func copyAddress(for device: EcosystemDevice) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(device.id, forType: .string)
+    }
+
+    func revealLog() {
+        let path = "/tmp/audiohandoff_mac.log"
+        if FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        } else {
+            copyDiagnosticLog()
+        }
+    }
+
+    func rescanPeers() {
+        refresh()
     }
 }

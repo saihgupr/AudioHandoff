@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import ServiceManagement
 import UserNotifications
 
@@ -8,6 +9,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     private var popover: NSPopover!
     private var eventMonitor: Any?
     private var localEventMonitor: Any?
+    private var iconSync: AnyCancellable?
     
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon, make it a true menu bar accessory app
@@ -26,11 +28,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         
         setupPopover()
         setupStatusItem()
-        
+
+        // Keep the menu bar icon in sync with view-model state (debounced).
+        iconSync = MenubarViewModel.shared.objectWillChange
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.updateMenuBarIcon() }
+
         DispatchQueue.main.async { [weak self] in
             HandoffCoordinator.shared.onStateChanged = { [weak self] status in
                 DispatchQueue.main.async {
                     MenubarViewModel.shared.refresh()
+                    self?.updateMenuBarIcon()
                     self?.statusItem?.button?.toolTip = "AudioHandoff: \(status)"
                 }
             }
@@ -56,33 +64,48 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        
+
         if let button = statusItem.button {
-            let img: NSImage? = {
-                if let named = NSImage(named: NSImage.Name("MenuBarIcon")) {
-                    return named
-                }
-                if let resPath = Bundle.main.path(forResource: "MenuBarIcon", ofType: "png"),
-                   let direct = NSImage(contentsOfFile: resPath) {
-                    return direct
-                }
-                return nil
-            }()
-            
-            if let icon = img {
-                icon.size = NSSize(width: 18, height: 18)
-                icon.isTemplate = true
-                button.image = icon
-            } else if let sysImg = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: "AudioHandoff") {
-                sysImg.isTemplate = true
-                button.image = sysImg
-            } else {
-                button.title = "AudioHandoff"
-            }
-            
             button.target = self
             button.action = #selector(handleStatusItemClick(_:))
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
+
+        updateMenuBarIcon()
+    }
+
+    /// Menu bar icon state matrix. Yielding/connecting keeps the current icon
+    /// steady — progress is shown inline in the popover rows instead.
+    public func updateMenuBarIcon() {
+        guard let button = statusItem?.button else { return }
+        let vm = MenubarViewModel.shared
+
+        if vm.connectingDeviceId != nil || vm.isProcessingAction {
+            button.toolTip = "AudioHandoff: \(vm.statusSummary)"
+            return
+        }
+
+        if let img = NSImage(systemSymbolName: vm.menuBarIconName, accessibilityDescription: "AudioHandoff") {
+            img.size = NSSize(width: 18, height: 18)
+            img.isTemplate = true
+            button.image = img
+            button.title = ""
+        } else {
+            button.title = "AudioHandoff"
+        }
+
+        button.contentTintColor = nsTint(for: vm.menuBarTint)
+        button.toolTip = "AudioHandoff: \(vm.statusSummary)"
+    }
+
+    private func nsTint(for tint: MenubarViewModel.MenuBarTint) -> NSColor? {
+        switch tint {
+        case .automatic: return nil
+        case .secondary: return .secondaryLabelColor
+        case .accent: return .controlAccentColor
+        case .green: return .systemGreen
+        case .orange: return .systemOrange
+        case .red: return .systemRed
         }
     }
     
@@ -111,6 +134,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
     
     private func showPopover(_ button: NSStatusBarButton) {
         MenubarViewModel.shared.refresh()
+        updateMenuBarIcon()
         
         // Size popover dynamically to content's natural fitting size
         if let hc = popover.contentViewController {
