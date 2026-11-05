@@ -504,7 +504,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 resetAutoConnectState()
                 lastRequestBroadcastTime = 0L
                 logEvent("CONNECT", "Local", "Connected to $displayName")
-                showToast("Connected to $displayName")
+                if (!meshManager.isTvDevice) {
+                    showToast("Connected to $displayName")
+                }
                 meshManager.broadcast(
                     type = "CLAIM_AUDIO",
                     targetHeadphone = displayName,
