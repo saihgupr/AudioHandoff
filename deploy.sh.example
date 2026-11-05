@@ -1,7 +1,27 @@
 #!/bin/bash
+#
+# Template for deploy.sh, which is gitignored so local device settings stay out of git.
+#
+#   cp deploy.sh.example deploy.sh
+#
+# Device passwords come from the environment or from scripts/.ah_env (also gitignored):
+#
+#   IPHONE_PASS   password for the mobile user on the iPhone
+#   IPAD_PASS     password for the root user on the iPad
+#
+# Optional overrides: RC_HOST, RC_USER, RC_PASSWORD, ATV_HOST, THEOS_PACKAGE_SCHEME.
+#
 set -e
 
 TARGET_DEVICE="${1:-iphone}"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Device credentials stay out of git: export them, or put them in scripts/.ah_env
+if [ -f "$ROOT/scripts/.ah_env" ]; then
+    # shellcheck disable=SC1091
+    . "$ROOT/scripts/.ah_env"
+fi
 
 if [ "$TARGET_DEVICE" = "mac" ] || [ "$TARGET_DEVICE" = "macos" ]; then
     echo "🏗️ Building and deploying AudioHandoff macOS companion..."
@@ -43,19 +63,23 @@ fi
 if [ "$TARGET_DEVICE" = "ipad" ]; then
     HOST="${RC_HOST:-192.168.1.3}"
     USER="${RC_USER:-root}"
-    PASSWORD="${RC_PASSWORD:-alpine}"
+    PASSWORD="${IPAD_PASS:-${RC_PASSWORD:-}}"
     SCHEME="${THEOS_PACKAGE_SCHEME:-}"
 else
     HOST="${RC_HOST:-192.168.1.2}"
     USER="${RC_USER:-mobile}"
-    PASSWORD="${RC_PASSWORD:-eat1Apple}"
+    PASSWORD="${IPHONE_PASS:-${RC_PASSWORD:-}}"
     SCHEME="${THEOS_PACKAGE_SCHEME:-rootless}"
 fi
 
+: "${PASSWORD:?Device password not set. Export IPHONE_PASS/IPAD_PASS or put them in scripts/.ah_env}"
+
+command -v sshpass >/dev/null 2>&1 || { echo "sshpass is required (brew install hudochenkov/sshpass/sshpass)"; exit 1; }
+
 SSH_OPTS="-o ConnectTimeout=5 -o StrictHostKeyChecking=no"
-SSHPASS="sshpass -p $PASSWORD"
-SSH="$SSHPASS ssh $SSH_OPTS"
-SCP="$SSHPASS scp $SSH_OPTS"
+export SSHPASS="$PASSWORD"
+SSH="sshpass -e ssh $SSH_OPTS"
+SCP="sshpass -e scp $SSH_OPTS"
 
 echo "🏗️ Building AudioHandoff iOS Tweak for $TARGET_DEVICE (scheme: ${SCHEME:-rootful})..."
 (cd ios && make package THEOS_PACKAGE_SCHEME="$SCHEME")

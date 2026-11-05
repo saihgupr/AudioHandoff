@@ -29,6 +29,7 @@ local.properties
 # Local device credentials (never commit)
 scripts/.ah_env
 .env.local
+deploy.sh
 
 # Python
 __pycache__/
