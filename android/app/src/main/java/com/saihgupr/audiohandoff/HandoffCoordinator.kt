@@ -30,8 +30,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     companion object {
         private const val TAG = "AHCoordinator"
-        private const val MAX_AUTO_CONNECT_ATTEMPTS = 5
         private const val AUTO_RETRY_DELAY_MS = 2000L
+        private const val RECONNECT_COOLDOWN_MS = 5 * 60 * 1000L
         @Volatile
         private var instance: HandoffCoordinator? = null
 
@@ -77,10 +77,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     private var lastYieldTarget: String = ""
     private var lastYieldTime: Long = 0L
 
-    private var autoRetryRunnable: Runnable? = null
-    private var autoConnectAttempts = 0
-    private var autoConnectExhausted = false
     private var lastRequestBroadcastTime = 0L
+    private var lastFailedTarget: String = ""
+    private var lastFailedAt: Long = 0L
 
     init {
         meshManager.addListener(this)
@@ -144,56 +143,26 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         }
     }
 
-    private fun cancelAutoRetry() {
-        autoRetryRunnable?.let {
-            mainHandler.removeCallbacks(it)
-            autoRetryRunnable = null
-        }
+    private fun isConnectCoolingDown(target: String): Boolean {
+        if (target.isBlank() || lastFailedTarget.isBlank()) return false
+        if (!target.equals(lastFailedTarget, ignoreCase = true)) return false
+        return System.currentTimeMillis() - lastFailedAt < RECONNECT_COOLDOWN_MS
     }
 
-    private fun resetAutoConnectState() {
-        cancelAutoRetry()
-        autoConnectAttempts = 0
-        autoConnectExhausted = false
+    private fun connectCooldownRemainingMinutes(target: String): Long {
+        if (!isConnectCoolingDown(target)) return 0L
+        val remaining = RECONNECT_COOLDOWN_MS - (System.currentTimeMillis() - lastFailedAt)
+        return (remaining / 60_000L).coerceAtLeast(1L)
     }
 
-    private fun scheduleAutoRetry(targets: List<String>) {
-        cancelAutoRetry()
-        if (autoConnectAttempts >= MAX_AUTO_CONNECT_ATTEMPTS) {
-            autoConnectExhausted = true
-            logEvent(
-                "SYS",
-                "Local",
-                "Headphones unavailable after $MAX_AUTO_CONNECT_ATTEMPTS attempts; stopping auto-connect until playback restarts"
-            )
-            notifyStateChanged()
-            return
-        }
+    private fun markConnectFailure(target: String) {
+        lastFailedTarget = target
+        lastFailedAt = System.currentTimeMillis()
+    }
 
-        val runnable = Runnable {
-            autoRetryRunnable = null
-            if (!isCurrentlyPlaying || isConnecting || autoConnectExhausted) return@Runnable
-            if (bluetoothController.isAnyConnected(targets) != null) return@Runnable
-
-            val primaryTarget = targets.first()
-            val devInfo = bluetoothController.findDevice(primaryTarget)
-            val targetName = devInfo?.name ?: primaryTarget
-            val targetAddr = devInfo?.address ?: primaryTarget
-
-            logEvent("SYS", "Local", "Retrying handoff (attempt ${autoConnectAttempts + 1}/$MAX_AUTO_CONNECT_ATTEMPTS)")
-            lastRequestBroadcastTime = System.currentTimeMillis()
-            meshManager.broadcast(
-                type = "REQUEST_AUDIO",
-                targetHeadphone = targetName,
-                targetAddress = targetAddr,
-                playbackState = "playing",
-                appId = currentMediaApp,
-                priority = 10
-            )
-            armFallbackTimeout(targets, targetName)
-        }
-        autoRetryRunnable = runnable
-        mainHandler.postDelayed(runnable, AUTO_RETRY_DELAY_MS)
+    private fun clearConnectCooldown() {
+        lastFailedTarget = ""
+        lastFailedAt = 0L
     }
 
     private fun armFallbackTimeout(
@@ -205,7 +174,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         cancelFallbackTimeout()
         val runnable = Runnable {
             fallbackConnectRunnable = null
-            if (!isCurrentlyPlaying || isConnecting || autoConnectExhausted) {
+            if (!isCurrentlyPlaying || isConnecting) {
                 return@Runnable
             }
             val connectedDev = bluetoothController.isAnyConnected(targets)
@@ -394,7 +363,6 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         if (!isPlaying) {
             cancelFallbackTimeout()
-            resetAutoConnectState()
             lastRequestBroadcastTime = 0L
         }
 
@@ -402,7 +370,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         val connectedDev = bluetoothController.isAnyConnected(targets)
         if (connectedDev != null) {
-            resetAutoConnectState()
+            clearConnectCooldown()
             lastRequestBroadcastTime = 0L
         }
 
@@ -424,7 +392,20 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 return
             }
 
-            if (connectedDev == null && !isConnecting && !autoConnectExhausted) {
+            if (connectedDev == null && isConnectCoolingDown(targets.first())) {
+                val cooldownTarget = targets.first()
+                val cooldownName = resolveDeviceName(cooldownTarget)
+                val remaining = connectCooldownRemainingMinutes(cooldownTarget)
+                logEvent(
+                    "SYS",
+                    "Local",
+                    "Skipping handoff: $cooldownName unreachable, retrying in ${remaining}m"
+                )
+                notifyStateChanged()
+                return
+            }
+
+            if (connectedDev == null && !isConnecting) {
                 // Takeover protection: don't steal from a playing peer unless Auto-Transfer is ON.
                 if (!Prefs.isAutoTransferWhenPlayingEnabled(context)) {
                     val myId = meshManager.localDeviceId
@@ -467,7 +448,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         if (isConnecting || targets.isEmpty()) return
         val connectedDev = bluetoothController.isAnyConnected(targets)
         if (connectedDev != null) {
-            resetAutoConnectState()
+            clearConnectCooldown()
             return
         }
 
@@ -477,12 +458,18 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             return
         }
 
-        if (!isUserInitiated && autoConnectExhausted) return
+        if (!isUserInitiated && isConnectCoolingDown(target)) {
+            val coolingName = resolveDeviceName(target)
+            logEvent(
+                "SYS",
+                "Local",
+                "Skipping connect to $coolingName: cooldown ${connectCooldownRemainingMinutes(target)}m"
+            )
+            return
+        }
 
         if (isUserInitiated) {
-            resetAutoConnectState()
-        } else {
-            autoConnectAttempts += 1
+            clearConnectCooldown()
         }
 
         isConnecting = true
@@ -501,7 +488,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         bluetoothController.connect(target) { success ->
             isConnecting = false
             if (success) {
-                resetAutoConnectState()
+                clearConnectCooldown()
                 lastRequestBroadcastTime = 0L
                 logEvent("CONNECT", "Local", "Connected to $displayName")
                 if (!meshManager.isTvDevice) {
@@ -521,7 +508,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     // Only show failure toast on user action, never spam for background automated connection attempts
                     showToast("Failed to connect to $displayName")
                 } else {
-                    scheduleAutoRetry(targets)
+                    markConnectFailure(target)
+                    val cooldownMin = RECONNECT_COOLDOWN_MS / 60_000L
+                    logEvent(
+                        "SYS",
+                        "Local",
+                        "$displayName unreachable; pausing auto-connect for ${cooldownMin}m"
+                    )
                 }
             }
             notifyStateChanged()
@@ -698,7 +691,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
                     logEvent("CONNECT", "Local", "Connecting to $resolvedReqTarget...")
                     mainHandler.postDelayed({
-                        resetAutoConnectState()
+                        clearConnectCooldown()
                         performConnection(targetsToConnect, "Peer Released Audio")
                     }, 150L)
                 }
@@ -739,7 +732,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                         showToast("Transferring audio to TV")
 
                         mainHandler.postDelayed({
-                            resetAutoConnectState()
+                            clearConnectCooldown()
                             lastRequestBroadcastTime = System.currentTimeMillis()
                             val targets = getTargetHeadphones()
                             val primaryTarget = if (reqTarget.isNotBlank()) reqTarget else (targets.firstOrNull() ?: "")
