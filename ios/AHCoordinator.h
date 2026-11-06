@@ -4,6 +4,8 @@
 
 BOOL AHSystemAudioIsAirPlay(void);
 BOOL AHSystemAudioIsAirPlayWithDestination(NSString **outDestinationName);
+BOOL AHSystemAudioIsAirPlayCachedWithDestination(NSString **outDestinationName);
+void AHInvalidateAirPlayCache(void);
 
 @interface AHCoordinator : NSObject <AHMeshManagerDelegate, AHBluetoothManagerDelegate>
 

@@ -151,11 +151,10 @@ static void checkPlaybackStateAndNotify(void) {
     }
     
     if (isPlaying) {
-        BOOL airPlay = AHSystemAudioIsAirPlay();
-        if (airPlay) {
-            NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
-        }
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media" isAirPlayRoute:airPlay];
+        // AirPlay route inspection lives in AHCoordinator's cached probe.
+        // Keeping it out of the poll path avoids redundant mediaremoted
+        // round trips on every playback check.
+        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media" isAirPlayRoute:NO];
         return;
     }
     
@@ -166,21 +165,13 @@ static void checkPlaybackStateAndNotify(void) {
             // state: 1 = Playing, 2 = Paused, 3 = Stopped, 4 = Interrupted
             BOOL mrPlaying = (state == 1);
             BOOL active = mrPlaying || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
-            if (active && routeAirPlay) {
-                NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
-            }
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:NO];
         });
     } else if (sMRGetIsPlaying) {
         NSString *blockApp = appName ?: @"Media";
         sMRGetIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
             BOOL active = (BOOL)isPlayingNow || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            BOOL routeAirPlay = active ? AHSystemAudioIsAirPlay() : NO;
-            if (active && routeAirPlay) {
-                NSLog(@"[AudioHandoff] Playback active (AirPlay route detected)");
-            }
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:routeAirPlay];
+            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:NO];
         });
     } else {
         [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:appName ?: @"Media" isAirPlayRoute:NO];
@@ -189,6 +180,11 @@ static void checkPlaybackStateAndNotify(void) {
 
 static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     if (!sSpringBoardLaunched) return;
+    NSString *note = (__bridge NSString *)name;
+    if ([note containsString:@"Route"] || [note containsString:@"route"] ||
+        [note containsString:@"Endpoint"] || [note containsString:@"endpoint"]) {
+        AHInvalidateAirPlayCache();
+    }
     checkPlaybackStateAndNotify();
     triggerAdaptivePolling();
 }
@@ -394,6 +390,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                                 object:nil
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification * _Nonnull note) {
+                AHInvalidateAirPlayCache();
                 checkPlaybackStateAndNotify();
                 triggerAdaptivePolling();
             }];
