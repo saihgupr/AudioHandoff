@@ -19,5 +19,5 @@ AudioHandoff_FRAMEWORKS = UIKit Foundation CoreFoundation AudioToolbox AVFoundat
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
-SUBPROJECTS += prefs
+SUBPROJECTS += prefs ccmodule
 include $(THEOS_MAKE_PATH)/aggregate.mk
