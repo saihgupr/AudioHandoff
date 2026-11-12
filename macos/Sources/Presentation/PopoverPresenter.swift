@@ -16,7 +16,7 @@ public enum PopoverPresenter {
             hero: makeHero(snapshot, state: state),
             isPaused: state == .disabled,
             coach: state == .noHeadphones ? .standard : nil,
-            action: makeAction(state: state),
+            action: makeAction(snapshot, state: state),
             quiet: state == .noPeers ? Copy.noPeersQuiet : nil,
             targetsTitle: targets.isEmpty ? nil : Copy.moveToTitle,
             targets: targets,
@@ -55,6 +55,9 @@ public enum PopoverPresenter {
             )
 
         case .noPeers, .idle:
+            if let output = unroutedOutput(snapshot) {
+                return HeroModel(name: name, metaText: Copy.audioOn(output), tone: .muted)
+            }
             return HeroModel(name: name, metaText: Copy.notConnected, tone: .muted)
 
         case .localHoldingPlaying:
@@ -113,19 +116,36 @@ public enum PopoverPresenter {
 
     // MARK: - One action
 
-    private static func makeAction(state: AppState) -> PopoverActionModel? {
+    private static func makeAction(_ snapshot: AppSnapshot, state: AppState) -> PopoverActionModel? {
         switch state {
         case .disabled, .attention, .error, .noHeadphones:
             return nil
         case .noPeers:
+            if unroutedOutput(snapshot) != nil {
+                return PopoverActionModel(title: Copy.useHeadphones, kind: .primary, id: .connectHere)
+            }
             return PopoverActionModel(title: Copy.connectHere, kind: .primary, id: .connectHere)
-        case .idle, .peerHolding:
+        case .idle:
+            if unroutedOutput(snapshot) != nil {
+                return PopoverActionModel(title: Copy.useHeadphones, kind: .primary, id: .connectHere)
+            }
+            return PopoverActionModel(title: Copy.bringHere, kind: .primary, id: .bringHere)
+        case .peerHolding:
             return PopoverActionModel(title: Copy.bringHere, kind: .primary, id: .bringHere)
         case .localHoldingPlaying, .localHoldingIdle:
             return PopoverActionModel(title: Copy.release, kind: .secondary, id: .release)
         case .transferring:
             return PopoverActionModel(title: Copy.cancel, kind: .secondary, id: .cancel, isBusy: true)
         }
+    }
+
+    /// Headphones are linked over Bluetooth but macOS is playing through another output.
+    /// Bluetooth connectivity alone must never be presented as the route.
+    private static func unroutedOutput(_ snapshot: AppSnapshot) -> String? {
+        guard snapshot.route == nil,
+              snapshot.managedHeadphones.contains(where: { $0.isConnected }),
+              let output = snapshot.audioOutputName else { return nil }
+        return output
     }
 
     // MARK: - Targets

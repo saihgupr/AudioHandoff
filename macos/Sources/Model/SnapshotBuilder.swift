@@ -21,6 +21,13 @@ public final class SnapshotBuilder {
         let media = MediaRemoteObserver.shared
         let paired = BluetoothController.shared.pairedDevices()
         let connected = BluetoothController.shared.connectedDevices(audioOnly: true)
+        let output = AudioOutput.defaultDevice()
+        logRouteInputs(
+            bluetooth: connected.map(\.name),
+            output: output?.name,
+            playing: media.currentState.rawValue,
+            holder: coordinator.activePeerHolder.map { "\($0.deviceName) on \($0.peerName)" }
+        )
 
         return AppSnapshot(
             isEnabled: coordinator.isEnabled,
@@ -30,6 +37,7 @@ public final class SnapshotBuilder {
             mesh: mesh(coordinator: coordinator, now: now),
             transfer: transfer,
             notice: notice ?? derivedNotice(coordinator: coordinator, now: now),
+            audioOutputName: output?.name,
             generatedAt: now
         )
     }
@@ -55,6 +63,18 @@ public final class SnapshotBuilder {
         default:
             return nil
         }
+    }
+
+    private var lastRouteInputs = ""
+
+    /// One line per change: the raw inputs behind the hero, so a wrong route can be
+    /// diagnosed from the log instead of guessed at.
+    private func logRouteInputs(bluetooth: [String], output: String?, playing: String, holder: String?) {
+        let line = "bt=[\(bluetooth.joined(separator: ", "))] output=\(output ?? "none") "
+            + "media=\(playing) holder=\(holder ?? "none")"
+        guard line != lastRouteInputs else { return }
+        lastRouteInputs = line
+        AHLogMac("[Route] \(line)")
     }
 
     // MARK: - Managed headphones
@@ -158,11 +178,14 @@ public final class SnapshotBuilder {
     ) -> RouteSnapshot? {
         let localPhase = PlaybackPhase(rawValue: media.currentState.rawValue) ?? .idle
         let holder = coordinator.activePeerHolder
+        // Bluetooth can report the headphone as connected while the system still plays
+        // through the speakers. Only a real output route counts as "here".
+        let localIsRouted = connected.first.map { AudioOutput.isDefault($0.name) } ?? false
         // A claim is only trusted briefly: long enough to cover the Bluetooth disconnect
         // that follows a yield, short enough that a defended request reverts to local.
         let claimIsFresh = holder.map { now.timeIntervalSince($0.timestamp) < 15 } ?? false
 
-        if let local = connected.first {
+        if let local = connected.first, localIsRouted {
             // The Mac's Bluetooth stack keeps reporting the headphones as connected until
             // the disconnect lands. A fresh peer claim plus silence here means the peer
             // already has them, and saying "connected here" is simply wrong.
@@ -181,6 +204,10 @@ public final class SnapshotBuilder {
         if let holder {
             return peerRoute(holder, coordinator: coordinator)
         }
+
+        // Linked but not routed: no route to show. The popover offers "Use headphones here"
+        // and reports where the audio is actually going.
+
 
         if let peer = coordinator.clusterPeers.values.first(where: { !($0.heldDeviceName ?? "").isEmpty }) {
             return RouteSnapshot(

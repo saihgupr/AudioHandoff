@@ -14,6 +14,8 @@ final class PopoverStore: ObservableObject {
     private var transfer: TransferSnapshot?
     private var transferTimer: DispatchWorkItem?
     private let transferWindow: TimeInterval = 8
+    /// A local, actionable problem the core does not know about (e.g. no audio endpoint).
+    private var localNotice: Notice?
 
     private init() {
         let snap = SnapshotBuilder.shared.build()
@@ -24,14 +26,14 @@ final class PopoverStore: ObservableObject {
     // MARK: - Refresh
 
     func refresh() {
-        var snap = SnapshotBuilder.shared.build(transfer: transfer)
+        var snap = SnapshotBuilder.shared.build(transfer: transfer, notice: localNotice)
 
         // A transfer ends as soon as the route shows the target, or when the window closes.
         if let inFlight = transfer, isSatisfied(inFlight, by: snap) {
             transfer = nil
             transferTimer?.cancel()
             transferTimer = nil
-            snap = SnapshotBuilder.shared.build()
+            snap = SnapshotBuilder.shared.build(notice: localNotice)
         }
 
         snapshot = snap
@@ -63,12 +65,31 @@ final class PopoverStore: ObservableObject {
     }
 
     func bringHere() {
+        // Already linked but the sound is going somewhere else: move the system output.
+        // A Bluetooth connect would be a no-op here.
+        if let linked = BluetoothController.shared.connectedDevices(audioOnly: true).first,
+           !AudioOutput.isDefault(linked.name) {
+            if AudioOutput.setDefault(matching: linked.name) {
+                localNotice = nil
+            } else {
+                // Bluetooth connected, but macOS exposes no output for it. Saying
+                // "done" here is how the app used to lose the user's trust.
+                localNotice = .failure(
+                    reason: "macOS has no audio output for \(linked.name). Disconnect it from your other device, then try again."
+                )
+            }
+            refresh()
+            return
+        }
+
+        localNotice = nil
         beginTransfer(.local)
         guard let local = localDevice() else { return }
         MenubarViewModel.shared.connectHeadphones(for: local)
     }
 
     func send(to deviceID: String) {
+        localNotice = nil
         MenubarViewModel.shared.refresh()
         guard let device = MenubarViewModel.shared.ecosystemDevices.first(where: { $0.id == deviceID }) else { return }
         beginTransfer(.peer(id: device.id, name: device.name))
@@ -82,6 +103,7 @@ final class PopoverStore: ObservableObject {
     }
 
     func cancel() {
+        localNotice = nil
         HandoffCoordinator.shared.clearManualTakeover()
         transfer = nil
         transferTimer?.cancel()

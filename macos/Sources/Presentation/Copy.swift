@@ -10,6 +10,7 @@ public enum Copy {
 
     public static let bringHere = "Bring audio here"
     public static let connectHere = "Connect headphones here"
+    public static let useHeadphones = "Use headphones here"
     public static let release = "Release headphones"
     public static let cancel = "Cancel"
     public static let tryAgain = "Try Again"
@@ -26,6 +27,7 @@ public enum Copy {
     public static let bringingHere = "Bringing audio here…"
 
     public static func onPeer(_ peer: String) -> String { "On \(peer)" }
+    public static func audioOn(_ output: String) -> String { "Audio on \(output)" }
     public static func handingOff(to peer: String) -> String { "Handing off to \(peer)…" }
 
     // MARK: - Structure

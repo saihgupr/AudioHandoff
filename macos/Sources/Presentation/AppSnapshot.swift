@@ -10,6 +10,9 @@ public struct AppSnapshot: Equatable, Sendable {
     public var mesh: MeshHealth
     public var transfer: TransferSnapshot?
     public var notice: Notice?
+    /// The output macOS is actually playing through. Bluetooth connectivity alone is
+    /// not a route: a headphone can be linked while audio stays on the speakers.
+    public var audioOutputName: String?
     public var generatedAt: Date
 
     public init(
@@ -20,6 +23,7 @@ public struct AppSnapshot: Equatable, Sendable {
         mesh: MeshHealth = .notFound,
         transfer: TransferSnapshot? = nil,
         notice: Notice? = nil,
+        audioOutputName: String? = nil,
         generatedAt: Date = Date()
     ) {
         self.isEnabled = isEnabled
@@ -29,6 +33,7 @@ public struct AppSnapshot: Equatable, Sendable {
         self.mesh = mesh
         self.transfer = transfer
         self.notice = notice
+        self.audioOutputName = audioOutputName
         self.generatedAt = generatedAt
     }
 }

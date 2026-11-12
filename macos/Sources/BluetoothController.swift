@@ -260,6 +260,13 @@ public final class BluetoothController: NSObject {
             
             DispatchQueue.main.async {
                 AHLogMac("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
+                if success {
+                    // A Bluetooth link is not a route. Bring the system output along,
+                    // otherwise audio keeps playing out of the Mac's speakers while the
+                    // headphones claim to be connected.
+                    AudioOutput.setDefaultWhenAvailable(name)
+                    AHLogMac("[BT] Audio route requested for '\(name)'")
+                }
                 completion?(success)
             }
         }

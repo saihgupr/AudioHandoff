@@ -75,6 +75,24 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(moving.tint, .orange)
     }
 
+    func testLinkedHeadphonesAreNotPresentedAsTheRoute() {
+        var snapshot = Fixtures.idle
+        snapshot.managedHeadphones = [Fixtures.xm4Connected]
+        snapshot.audioOutputName = "Mac mini Speakers"
+
+        let vm = PopoverPresenter.make(snapshot, now: now)
+        XCTAssertNil(snapshot.route, "Bluetooth connected is not an audio route")
+        XCTAssertEqual(vm.hero?.metaText, "Audio on Mac mini Speakers")
+        XCTAssertEqual(vm.action?.title, "Use headphones here")
+        XCTAssertEqual(vm.action?.id, .connectHere)
+    }
+
+    func testRoutedLocalAudioKeepsTheNormalAction() {
+        let vm = PopoverPresenter.make(Fixtures.idle, now: now)
+        XCTAssertEqual(vm.hero?.metaText, "Not connected")
+        XCTAssertEqual(vm.action?.id, .bringHere)
+    }
+
     func testEveryGlyphExistsInSFSymbols() {
         for fixture in Fixtures.gallery {
             let glyph = StatusItemPresenter.make(fixture.snapshot)
