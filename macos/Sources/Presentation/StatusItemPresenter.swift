@@ -9,13 +9,22 @@ public enum StatusTint: Equatable, Sendable {
 }
 
 public struct StatusItemPresentation: Equatable, Sendable {
+    /// Fallback when the drawn glyph cannot be built.
     public let symbolName: String
+    public let glyph: MenuBarGlyph
     public let tint: StatusTint
     public let accessibilityDescription: String
     public let tooltip: String
 
-    public init(symbolName: String, tint: StatusTint, accessibilityDescription: String, tooltip: String) {
+    public init(
+        symbolName: String,
+        glyph: MenuBarGlyph,
+        tint: StatusTint,
+        accessibilityDescription: String,
+        tooltip: String
+    ) {
         self.symbolName = symbolName
+        self.glyph = glyph
         self.tint = tint
         self.accessibilityDescription = accessibilityDescription
         self.tooltip = tooltip
@@ -27,6 +36,7 @@ public enum StatusItemPresenter {
     public static func make(_ snapshot: AppSnapshot) -> StatusItemPresentation {
         let state = snapshot.state
         let symbolName: String
+        let glyph: MenuBarGlyph
         let tint: StatusTint
 
         switch state {
@@ -34,33 +44,43 @@ public enum StatusItemPresenter {
             // NOTE: arrow.triangle.2.circlepath.slash does not exist in SF Symbols;
             // asking for it yields a blank menu bar item.
             symbolName = "pause.circle"
+            glyph = .slashSwap
             tint = .template
         case .noHeadphones:
             symbolName = "headphones.circle"
+            glyph = .headphonesCircle
             tint = .template
         case .noPeers:
             symbolName = "headphones"
+            glyph = .headphones
             tint = .template
         case .idle:
             symbolName = "headphones"
+            glyph = .headphones
             tint = .template
         case .localHoldingPlaying:
             symbolName = "waveform.circle.fill"
+            glyph = .waveformCircle
             tint = .green
         case .localHoldingIdle:
             symbolName = "headphones.circle.fill"
+            glyph = .headphonesCircle
             tint = .green
         case .peerHolding:
             symbolName = "arrow.triangle.swap"
+            glyph = .swap
             tint = .template
         case .transferring:
             symbolName = "arrow.triangle.swap"
+            glyph = .swap
             tint = .orange
         case .attention:
             symbolName = "exclamationmark.circle"
+            glyph = .warning
             tint = .orange
         case .error:
             symbolName = "headphones.slash"
+            glyph = .headphonesSlash
             tint = .red
         }
 
@@ -68,6 +88,7 @@ public enum StatusItemPresenter {
 
         return StatusItemPresentation(
             symbolName: symbolName,
+            glyph: glyph,
             tint: tint,
             accessibilityDescription: "\(Copy.appName), \(status)",
             tooltip: "\(Copy.appName): \(status)"

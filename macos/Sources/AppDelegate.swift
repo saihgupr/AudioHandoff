@@ -104,33 +104,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         let presentation = StatusItemPresenter.make(store.snapshot)
         guard let button = statusItem.button else { return }
 
-        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-        var image = NSImage(systemSymbolName: presentation.symbolName, accessibilityDescription: presentation.accessibilityDescription)?
-            .withSymbolConfiguration(config)
+        // The mockup's own line glyphs, drawn to its 24pt grid. SF Symbols were a
+        // different shape and weight, so the status item never matched the design.
+        let tintColor: NSColor?
+        switch presentation.tint {
+        case .template: tintColor = nil
+        case .green: tintColor = NSColor(srgbRed: 0.29, green: 0.87, blue: 0.39, alpha: 1)
+        case .orange: tintColor = NSColor(srgbRed: 1.0, green: 0.70, blue: 0.25, alpha: 1)
+        case .red: tintColor = NSColor(srgbRed: 1.0, green: 0.41, blue: 0.38, alpha: 1)
+        }
+        var image: NSImage? = presentation.glyph.image(color: tintColor)
 
-        if let base = image {
-            switch presentation.tint {
-            case .template:
-                base.isTemplate = true
-            case .green, .orange, .red:
-                let color: NSColor
-                switch presentation.tint {
-                case .green: color = .systemGreen
-                case .orange: color = .systemOrange
-                default: color = .systemRed
-                }
-                let palette = NSImage.SymbolConfiguration(paletteColors: [color])
-                if let tinted = base.withSymbolConfiguration(palette) {
-                    tinted.isTemplate = false
-                    image = tinted
-                }
-            }
+        if image == nil {
+            let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+            image = NSImage(systemSymbolName: presentation.symbolName, accessibilityDescription: presentation.accessibilityDescription)?
+                .withSymbolConfiguration(config)
         }
 
         button.image = image
         // Never leave the item blank: title is the fallback when a symbol is unavailable.
         button.title = image == nil ? "AH" : ""
         button.imagePosition = image == nil ? .noImage : .imageOnly
+        button.imageScaling = .scaleNone
         button.toolTip = presentation.tooltip
         button.setAccessibilityLabel(presentation.accessibilityDescription)
     }

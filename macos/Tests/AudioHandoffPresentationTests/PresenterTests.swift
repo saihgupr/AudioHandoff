@@ -110,6 +110,24 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(vm.action?.id, .bringHere)
     }
 
+    func testEveryFixtureDrawsAMenuBarGlyph() throws {
+        for fixture in Fixtures.gallery {
+            let presentation = StatusItemPresenter.make(fixture.snapshot)
+            let image = presentation.glyph.image(color: nil)
+            XCTAssertGreaterThan(image.size.width, 0, "\(fixture.id) glyph is blank")
+            XCTAssertNotNil(image.tiffRepresentation, "\(fixture.id) glyph did not render")
+        }
+    }
+
+    func testMenuBarGlyphFollowsTheMockupPerState() {
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.idle).glyph, .headphones)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.localHoldingPlaying).glyph, .waveformCircle)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.localHoldingIdle).glyph, .headphonesCircle)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).glyph, .swap)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.disabled).glyph, .slashSwap)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.attentionBusy).glyph, .warning)
+    }
+
     func testEveryGlyphExistsInSFSymbols() {
         for fixture in Fixtures.gallery {
             let glyph = StatusItemPresenter.make(fixture.snapshot)
