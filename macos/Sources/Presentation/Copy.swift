@@ -51,6 +51,10 @@ public enum Copy {
     public static let timeoutBody = "The handoff didn't complete. Try again."
     public static let failureTitle = "Bluetooth is unavailable"
     public static let failureBody = "Reconnect the headphones, or check Bluetooth in System Settings."
+    public static func noOutputTitle(_ device: String) -> String { "No audio output for \(device)" }
+    public static let noOutputBody = "They are linked over Bluetooth, but macOS has no audio device for them. Reconnecting makes the headphones offer their audio profile again."
+    public static let reconnect = "Reconnect"
+    public static let openSoundSettings = "Open Sound Settings"
 
     // MARK: - Menus
 

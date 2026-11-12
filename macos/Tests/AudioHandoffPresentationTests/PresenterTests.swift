@@ -87,6 +87,23 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(vm.action?.id, .connectHere)
     }
 
+    func testLinkedWithoutAudioOutputIsNotPresentedAsBluetoothFailure() {
+        var snapshot = Fixtures.idle
+        snapshot.managedHeadphones = [Fixtures.xm4Connected]
+        snapshot.audioOutputName = "Mac mini Speakers"
+        snapshot.notice = .noAudioOutput(device: "Sony WH-1000XM4")
+
+        let vm = PopoverPresenter.make(snapshot, now: now)
+        XCTAssertEqual(vm.state, .attention, "Bluetooth works; only the audio route is missing")
+        XCTAssertEqual(vm.message?.kind, .attention)
+        XCTAssertEqual(vm.message?.title, "No audio output for Sony WH-1000XM4")
+        XCTAssertEqual(vm.message?.primaryAction, .reconnectHeadphones, "Recovery, not a dead end")
+        XCTAssertEqual(vm.message?.secondaryAction, .openSoundSettings)
+        XCTAssertNil(vm.action)
+        XCTAssertEqual(vm.hero?.tone, .orange)
+        XCTAssertEqual(vm.hero?.metaText, "Audio on Mac mini Speakers")
+    }
+
     func testRoutedLocalAudioKeepsTheNormalAction() {
         let vm = PopoverPresenter.make(Fixtures.idle, now: now)
         XCTAssertEqual(vm.hero?.metaText, "Not connected")

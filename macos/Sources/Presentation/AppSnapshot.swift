@@ -184,6 +184,8 @@ public enum Notice: Equatable, Sendable {
     case permission
     case timeout(holder: String?)
     case failure(reason: String)
+    /// Bluetooth link exists but macOS exposes no audio device to play through.
+    case noAudioOutput(device: String)
 }
 
 // MARK: - Derived helpers

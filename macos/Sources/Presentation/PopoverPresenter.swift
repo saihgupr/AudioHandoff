@@ -80,6 +80,9 @@ public enum PopoverPresenter {
             )
 
         case .attention:
+            if let output = unroutedOutput(snapshot) {
+                return HeroModel(name: name, metaText: Copy.audioOn(output), tone: .orange)
+            }
             let peer = snapshot.route?.owner.peerName
             let meta: String
             if let peer {
@@ -217,6 +220,16 @@ public enum PopoverPresenter {
                 body: Copy.timeoutBody,
                 primaryTitle: Copy.tryAgain,
                 primaryAction: .retryTransfer
+            )
+        case .noAudioOutput(let device):
+            return MessageModel(
+                kind: .attention,
+                title: Copy.noOutputTitle(device),
+                body: Copy.noOutputBody,
+                primaryTitle: Copy.reconnect,
+                primaryAction: .reconnectHeadphones,
+                secondaryTitle: Copy.openSoundSettings,
+                secondaryAction: .openSoundSettings
             )
         case .failure(let reason):
             // Never print the title twice: a bare reason equal to the headline falls back

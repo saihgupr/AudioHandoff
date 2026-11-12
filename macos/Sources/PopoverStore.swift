@@ -74,9 +74,7 @@ final class PopoverStore: ObservableObject {
             } else {
                 // Bluetooth connected, but macOS exposes no output for it. Saying
                 // "done" here is how the app used to lose the user's trust.
-                localNotice = .failure(
-                    reason: "macOS has no audio output for \(linked.name). Disconnect it from your other device, then try again."
-                )
+                localNotice = .noAudioOutput(device: linked.name)
             }
             refresh()
             return
@@ -138,6 +136,10 @@ final class PopoverStore: ObservableObject {
             retry()
         case .openBluetoothSettings:
             openBluetoothSettings()
+        case .openSoundSettings:
+            openSoundSettings()
+        case .reconnectHeadphones:
+            reconnectHeadphones()
         case .openHeadphoneSettings:
             SettingsWindowController.shared.show(tab: .headphones)
         case .openAdvancedDetails:
@@ -152,6 +154,42 @@ final class PopoverStore: ObservableObject {
     func openBluetoothSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// A link without an audio endpoint usually clears when the profile is negotiated
+    /// again. Disconnect, wait for the stack to settle, reconnect, then re-check the route.
+    func reconnectHeadphones() {
+        guard let linked = BluetoothController.shared.connectedDevices(audioOnly: true).first else {
+            bringHere()
+            return
+        }
+
+        localNotice = nil
+        let address = linked.address
+        let name = linked.name
+        AHLogMac("[AudioOutput] Reconnecting '\(name)' to renegotiate its audio profile")
+        BluetoothController.shared.disconnect(target: address) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                BluetoothController.shared.connect(target: address) { success in
+                    AHLogMac("[AudioOutput] Reconnect of '\(name)' finished: \(success)")
+                    self.refresh()
+                }
+            }
+        }
+        refresh()
+    }
+
+    func openSoundSettings() {
+        let urls = [
+            "x-apple.systempreferences:com.apple.Sound-Settings.extension",
+            "x-apple.systempreferences:com.apple.preference.sound"
+        ]
+        for string in urls {
+            if let url = URL(string: string) {
+                NSWorkspace.shared.open(url)
+                return
+            }
         }
     }
 

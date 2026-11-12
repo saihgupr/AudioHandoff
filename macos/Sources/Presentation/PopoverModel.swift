@@ -149,6 +149,8 @@ public enum MessageKind: Equatable, Sendable {
 public enum MessageAction: Equatable, Sendable {
     case retryTransfer
     case openBluetoothSettings
+    case openSoundSettings
+    case reconnectHeadphones
     case openHeadphoneSettings
     case openAdvancedDetails
 }
