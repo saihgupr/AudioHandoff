@@ -113,8 +113,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         case .orange: tintColor = NSColor(srgbRed: 1.0, green: 0.70, blue: 0.25, alpha: 1)
         case .red: tintColor = NSColor(srgbRed: 1.0, green: 0.41, blue: 0.38, alpha: 1)
         }
-        // 75% of the drawn 18pt glyph: the ring reads heavy beside system items.
-        var image: NSImage? = presentation.glyph.image(color: tintColor, size: 13.5)
+        // Halfway between the drawn 18pt and the 13.5pt experiment.
+        var image: NSImage? = presentation.glyph.image(color: tintColor, size: 15.75)
 
         if image == nil {
             let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
