@@ -28,6 +28,21 @@ struct PopoverActions {
     static let inert = PopoverActions()
 }
 
+private extension View {
+    /// macOS gives the first focusable control a blue halo as soon as the popover
+    /// opens, which lands on “⋯” and reads as a stray selection. The design has no
+    /// focus ring, so it is suppressed here; keyboard focus still works, it just has
+    /// no halo until a designed focus indicator exists.
+    @ViewBuilder
+    func ahWithoutFocusHalo() -> some View {
+        if #available(macOS 14.0, *) {
+            self.focusEffectDisabled()
+        } else {
+            self
+        }
+    }
+}
+
 /// The whole popover. 320pt wide, height follows the decision.
 struct PopoverContent: View {
     let model: PopoverModel
@@ -73,6 +88,7 @@ struct PopoverContent: View {
         .padding(12)
         .frame(width: 320, alignment: .leading)
         .fixedSize(horizontal: true, vertical: true)
+        .ahWithoutFocusHalo()
         .animation(.easeOut(duration: 0.16), value: model)
     }
 }
