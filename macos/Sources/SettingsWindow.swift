@@ -124,13 +124,14 @@ private struct GeneralPane: View {
                 ))
 
                 HStack(spacing: 10) {
+                    // No `step:` here: macOS draws a row of tick marks under a stepped
+                    // slider, which read as a stray dotted line beneath the track.
                     Slider(
                         value: Binding(
                             get: { viewModel.connectedDeviceVolume < 0 ? 70 : viewModel.connectedDeviceVolume },
-                            set: { viewModel.setConnectedDeviceVolume($0) }
+                            set: { viewModel.setConnectedDeviceVolume($0.rounded()) }
                         ),
-                        in: 0...100,
-                        step: 1
+                        in: 0...100
                     )
                     .disabled(!viewModel.volumeEnabled)
 
