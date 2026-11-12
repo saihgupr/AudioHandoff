@@ -62,9 +62,9 @@ fi
 
 if [ "$TARGET_DEVICE" = "ipad" ]; then
     HOST="${RC_HOST:-192.168.1.3}"
-    USER="${RC_USER:-root}"
+    USER="${RC_USER:-mobile}"
     PASSWORD="${IPAD_PASS:-${RC_PASSWORD:-}}"
-    SCHEME="${THEOS_PACKAGE_SCHEME:-}"
+    SCHEME="${THEOS_PACKAGE_SCHEME:-rootless}"
 else
     HOST="${RC_HOST:-192.168.1.2}"
     USER="${RC_USER:-mobile}"
