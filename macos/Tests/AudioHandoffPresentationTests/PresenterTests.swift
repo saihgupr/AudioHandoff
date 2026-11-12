@@ -71,7 +71,7 @@ final class PresenterTests: XCTestCase {
         let moving = StatusItemPresenter.make(Fixtures.transferringToLocal)
 
         XCTAssertEqual(peer.glyph, .headphones, "A peer holding must not change the app's mark")
-        XCTAssertEqual(peer.tint, .blue, "Ownership is carried by colour")
+        XCTAssertEqual(peer.tint, .template, "Not connected here stays white")
         XCTAssertEqual(moving.glyph, .swap)
         XCTAssertEqual(moving.tint, .orange)
     }
@@ -127,7 +127,7 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.noHeadphones).glyph, .noHeadphones)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.errorFailure).glyph, .headphonesSlash)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).glyph, .headphones, "The app's own mark stays put")
-        XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).tint, .blue)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).tint, .template, "Not connected here stays white")
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.transferringToLocal).glyph, .swap, "Only an in-flight move uses the arrows")
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.disabled).glyph, .slashSwap)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.attentionBusy).glyph, .warning)
