@@ -109,6 +109,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         let tintColor: NSColor?
         switch presentation.tint {
         case .template: tintColor = nil
+        case .blue: tintColor = NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1)
         case .green: tintColor = NSColor(srgbRed: 0.29, green: 0.87, blue: 0.39, alpha: 1)
         case .orange: tintColor = NSColor(srgbRed: 1.0, green: 0.70, blue: 0.25, alpha: 1)
         case .red: tintColor = NSColor(srgbRed: 1.0, green: 0.41, blue: 0.38, alpha: 1)

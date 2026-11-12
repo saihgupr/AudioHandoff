@@ -3,6 +3,7 @@ import Foundation
 public enum StatusTint: Equatable, Sendable {
     /// Monochrome template image, the menu bar default.
     case template
+    case blue
     case green
     case orange
     case red
@@ -67,9 +68,11 @@ public enum StatusItemPresenter {
             glyph = .headphones
             tint = .green
         case .peerHolding:
+            // The mark stays the app's own; the peer's ownership is carried by colour.
+            // Swapping the shape made the app unrecognisable in the menu bar.
             symbolName = "arrow.triangle.swap"
-            glyph = .swap
-            tint = .template
+            glyph = .headphones
+            tint = .blue
         case .transferring:
             symbolName = "arrow.triangle.swap"
             glyph = .swap
