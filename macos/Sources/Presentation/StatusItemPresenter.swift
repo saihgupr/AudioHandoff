@@ -48,7 +48,7 @@ public enum StatusItemPresenter {
             tint = .template
         case .noHeadphones:
             symbolName = "headphones.circle"
-            glyph = .headphonesCircle
+            glyph = .noHeadphones
             tint = .template
         case .noPeers:
             symbolName = "headphones"
@@ -64,7 +64,7 @@ public enum StatusItemPresenter {
             tint = .green
         case .localHoldingIdle:
             symbolName = "headphones.circle.fill"
-            glyph = .headphonesCircle
+            glyph = .headphones
             tint = .green
         case .peerHolding:
             symbolName = "arrow.triangle.swap"

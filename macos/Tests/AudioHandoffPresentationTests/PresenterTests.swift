@@ -122,7 +122,9 @@ final class PresenterTests: XCTestCase {
     func testMenuBarGlyphFollowsTheMockupPerState() {
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.idle).glyph, .headphones)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.localHoldingPlaying).glyph, .waveformCircle)
-        XCTAssertEqual(StatusItemPresenter.make(Fixtures.localHoldingIdle).glyph, .headphonesCircle)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.localHoldingIdle).glyph, .headphones)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.noHeadphones).glyph, .noHeadphones)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.errorFailure).glyph, .headphonesSlash)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).glyph, .swap)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.disabled).glyph, .slashSwap)
         XCTAssertEqual(StatusItemPresenter.make(Fixtures.attentionBusy).glyph, .warning)
