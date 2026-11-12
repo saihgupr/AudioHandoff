@@ -474,6 +474,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             peer.heldDeviceName = held
         }
         clusterPeers[sender.id] = peer
+
+        // Peer registry changes are state changes: the popover's route, targets and
+        // hero are all derived from them. Without this, the UI keeps showing the
+        // previous holder until something else fires.
+        onStateChanged?(statusDescription)
     }
 
     public func clearLog() {

@@ -26,7 +26,7 @@ public final class SnapshotBuilder {
             isEnabled: coordinator.isEnabled,
             managedHeadphones: managedHeadphones(coordinator: coordinator, paired: paired),
             devices: devices(coordinator: coordinator, media: media, connected: connected, now: now),
-            route: route(coordinator: coordinator, media: media, connected: connected),
+            route: route(coordinator: coordinator, media: media, connected: connected, now: now),
             mesh: mesh(coordinator: coordinator, now: now),
             transfer: transfer,
             notice: notice ?? derivedNotice(coordinator: coordinator, now: now),
@@ -153,25 +153,33 @@ public final class SnapshotBuilder {
     private func route(
         coordinator: HandoffCoordinator,
         media: MediaRemoteObserver,
-        connected: [BTDeviceInfo]
+        connected: [BTDeviceInfo],
+        now: Date
     ) -> RouteSnapshot? {
+        let localPhase = PlaybackPhase(rawValue: media.currentState.rawValue) ?? .idle
+        let holder = coordinator.activePeerHolder
+        // A claim is only trusted briefly: long enough to cover the Bluetooth disconnect
+        // that follows a yield, short enough that a defended request reverts to local.
+        let claimIsFresh = holder.map { now.timeIntervalSince($0.timestamp) < 15 } ?? false
+
         if let local = connected.first {
+            // The Mac's Bluetooth stack keeps reporting the headphones as connected until
+            // the disconnect lands. A fresh peer claim plus silence here means the peer
+            // already has them, and saying "connected here" is simply wrong.
+            if claimIsFresh, let holder, localPhase != .playing {
+                return peerRoute(holder, coordinator: coordinator)
+            }
+
             return RouteSnapshot(
                 headphoneName: local.name,
                 owner: .local,
-                playback: PlaybackPhase(rawValue: media.currentState.rawValue) ?? .idle,
+                playback: localPhase,
                 mediaApp: media.currentApp
             )
         }
 
-        if let holder = coordinator.activePeerHolder {
-            let id = peerId(named: holder.peerName, in: coordinator) ?? holder.peerName
-            return RouteSnapshot(
-                headphoneName: holder.deviceName,
-                owner: .peer(id: id, name: holder.peerName),
-                playback: holder.isPlaying ? .playing : .idle,
-                mediaApp: holder.app
-            )
+        if let holder {
+            return peerRoute(holder, coordinator: coordinator)
         }
 
         if let peer = coordinator.clusterPeers.values.first(where: { !($0.heldDeviceName ?? "").isEmpty }) {
@@ -184,6 +192,21 @@ public final class SnapshotBuilder {
         }
 
         return nil
+    }
+
+    private func peerRoute(
+        _ holder: HandoffCoordinator.PeerHolderInfo,
+        coordinator: HandoffCoordinator
+    ) -> RouteSnapshot {
+        RouteSnapshot(
+            headphoneName: holder.deviceName,
+            owner: .peer(
+                id: peerId(named: holder.peerName, in: coordinator) ?? holder.peerName,
+                name: holder.peerName
+            ),
+            playback: holder.isPlaying ? .playing : .idle,
+            mediaApp: holder.app
+        )
     }
 
     private func peerId(named name: String, in coordinator: HandoffCoordinator) -> String? {

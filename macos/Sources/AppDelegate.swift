@@ -45,16 +45,45 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
 
         DispatchQueue.main.async { [weak self] in
             HandoffCoordinator.shared.onStateChanged = { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.store.refresh()
-                    MenubarViewModel.shared.refresh()
-                }
+                DispatchQueue.main.async { self?.scheduleRefresh() }
             }
 
             HandoffCoordinator.shared.start()
-            MenubarViewModel.shared.refresh()
             self?.store.refresh()
+            self?.applyStatusItem()
+            self?.logStatusItemState()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                self?.logStatusItemState()
+            }
         }
+    }
+
+    /// Re-opening the app (Finder, Launchpad, Spotlight) when it is already running is
+    /// otherwise a no-op for an accessory app: no dock icon, no window, no feedback.
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag, let button = statusItem?.button {
+            showPopover(button)
+        }
+        return true
+    }
+
+    // MARK: - Refresh
+
+    private var refreshWork: DispatchWorkItem?
+
+    /// Mesh traffic arrives in bursts (one message per field). Coalesce to a single
+    /// rebuild per window instead of rebuilding for every packet; still event-driven.
+    private func scheduleRefresh() {
+        guard refreshWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.refreshWork = nil
+            self.store.refresh()
+            self.applyStatusItem()
+            self.resizePopoverToFit()
+        }
+        refreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     // MARK: - Status item
@@ -99,9 +128,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         }
 
         button.image = image
+        // Never leave the item blank: title is the fallback when a symbol is unavailable.
         button.title = image == nil ? "AH" : ""
+        button.imagePosition = image == nil ? .noImage : .imageOnly
         button.toolTip = presentation.tooltip
         button.setAccessibilityLabel(presentation.accessibilityDescription)
+    }
+
+    private func logStatusItemState() {
+        guard let button = statusItem?.button else {
+            AHLogMac("[StatusItem] no button")
+            return
+        }
+        let frame = button.window?.frame ?? .zero
+        AHLogMac(
+            "[StatusItem] image=\(button.image != nil) title='\(button.title)' "
+                + "button=\(Int(button.bounds.width))x\(Int(button.bounds.height)) "
+                + "window=\(Int(frame.origin.x)),\(Int(frame.origin.y)) \(Int(frame.width))x\(Int(frame.height)) "
+                + "visible=\(button.window?.isVisible ?? false)"
+        )
     }
 
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
