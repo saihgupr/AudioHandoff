@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-solid="false">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioHandoff — functional rebuild (V2)</title>
+<style>
+  :root{
+    --app-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --green:#28c840; --orange:#ff9f0a; --red:#ff453a; --blue:#0a84ff;
+    --w:320px;
+  }
+  html[data-theme="light"]{
+    --text:rgba(0,0,0,.88); --text2:rgba(0,0,0,.56); --text3:rgba(0,0,0,.36);
+    --sep:rgba(0,0,0,.09); --hover:rgba(0,0,0,.06); --quiet:rgba(0,0,0,.05);
+    --material:rgba(246,246,247,.82); --solid:#f1f1f3;
+    --page:#f4f4f6; --panel:#fff; --panel-border:rgba(0,0,0,.10); --panel-text:rgba(0,0,0,.84);
+    --panel-sub:rgba(0,0,0,.54); --chip:#efeff1; --mark:rgba(0,0,0,.06);
+    --menu-bg:rgba(248,248,249,.95);
+    --shell-shadow:0 16px 40px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.16);
+  }
+  html[data-theme="dark"]{
+    --text:rgba(255,255,255,.95); --text2:rgba(235,235,245,.64); --text3:rgba(235,235,245,.36);
+    --sep:rgba(255,255,255,.10); --hover:rgba(255,255,255,.07); --quiet:rgba(255,255,255,.055);
+    --material:rgba(32,32,35,.74); --solid:#252528;
+    --page:#131315; --panel:#1c1c1e; --panel-border:rgba(255,255,255,.10); --panel-text:rgba(255,255,255,.93);
+    --panel-sub:rgba(235,235,245,.58); --chip:#262629; --mark:rgba(255,255,255,.08);
+    --menu-bg:rgba(42,42,45,.95);
+    --shell-shadow:0 16px 44px rgba(0,0,0,.55), 0 0 0 .5px rgba(255,255,255,.12);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--panel-text);font-family:var(--app-font);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:22px 22px 56px}
+  .top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+  .top h1{font-size:17px;font-weight:600;margin:0 0 3px;letter-spacing:-.01em}
+  .top p{margin:0;font-size:12px;color:var(--panel-sub);max-width:72ch;line-height:1.5}
+  .top .spacer{flex:1}
+  .seg{display:flex;background:var(--chip);border-radius:7px;padding:2px;gap:2px}
+  .seg button{border:0;background:transparent;color:var(--panel-sub);font:500 11px/1 var(--app-font);padding:5px 9px;border-radius:5px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--panel);color:var(--panel-text);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+  .chips button{border:.5px solid var(--panel-border);background:var(--panel);color:var(--panel-sub);
+    font:500 11px/1 var(--app-font);padding:6px 10px;border-radius:999px;cursor:pointer}
+  .chips button[aria-pressed="true"]{border-color:var(--blue);color:var(--blue);background:rgba(10,132,255,.10)}
+  .hint{margin:-6px 0 14px;font-size:11px;color:var(--panel-sub);line-height:1.5}
+
+  .stage{position:relative;border-radius:16px;overflow:hidden;min-height:350px;
+    background:
+      radial-gradient(1100px 520px at 18% -10%, #3d4d8f 0%, transparent 62%),
+      radial-gradient(820px 460px at 88% 6%, #7c3f6d 0%, transparent 58%),
+      linear-gradient(158deg,#1c233f,#382a4c 55%,#4e2c46);
+    box-shadow:inset 0 0 0 .5px rgba(255,255,255,.10)}
+  .menubar{height:26px;display:flex;align-items:center;gap:14px;padding:0 12px;color:rgba(255,255,255,.92);
+    font-size:12px;font-weight:500;background:rgba(0,0,0,.20);
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%)}
+  .menubar .dim{color:rgba(255,255,255,.62);font-weight:400}
+  .menubar .right{margin-left:auto;display:flex;align-items:center;gap:14px;font-weight:400;font-variant-numeric:tabular-nums}
+  .glyph{display:inline-flex;align-items:center;justify-content:center;color:rgba(255,255,255,.94);
+    border:0;background:none;padding:0;cursor:pointer}
+  .glyph.green{color:#4ade64}.glyph.orange{color:#ffb340}.glyph.red{color:#ff6961}
+  .host{position:absolute;top:34px;right:24px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .dim-note{font-size:10px;color:rgba(255,255,255,.45);letter-spacing:.03em}
+
+  /* ---------- shell ---------- */
+  .popover{width:var(--w);border-radius:12px;padding:12px;color:var(--text);
+    font:400 12px/1.35 var(--app-font);background:var(--material);
+    -webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+    box-shadow:var(--shell-shadow)}
+  html[data-solid="true"] .popover{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+
+  /* ---------- hero: the headphones are the object ---------- */
+  .hero{display:flex;align-items:center;gap:11px;padding:1px 1px 11px}
+  .hero-icon{width:50px;height:50px;border-radius:13px;display:grid;place-items:center;flex:none;
+    background:rgba(10,132,255,.14);color:var(--blue)}
+  .hero-icon .ico{width:25px;height:25px}
+  .hero-icon.green{background:rgba(40,200,64,.15);color:var(--green)}
+  .hero-icon.orange{background:rgba(255,159,10,.16);color:var(--orange)}
+  .hero-icon.red{background:rgba(255,69,58,.16);color:var(--red)}
+  .hero-icon.muted{background:var(--quiet);color:var(--text2)}
+  .hero-main{min-width:0;flex:1}
+  .hero-name{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hero-meta{font-size:11.5px;color:var(--text2);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    display:flex;align-items:center;gap:5px}
+  .hero-meta .dot{width:5px;height:5px;border-radius:99px;background:var(--green);flex:none}
+  .more{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:none;
+    color:var(--text3);font:600 14px/1 var(--app-font);cursor:pointer;flex:none;align-self:flex-start}
+  .more:hover{background:var(--hover);color:var(--text2)}
+
+  /* ---------- one action ---------- */
+  .action{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:32px;border-radius:7px;border:0;
+    font:600 12px var(--app-font);cursor:pointer;transition:filter .12s,background .12s}
+  .action.primary{background:var(--blue);color:#fff}
+  .action.primary:hover{filter:brightness(1.08)}
+  .action.secondary{background:var(--quiet);color:var(--text);box-shadow:inset 0 0 0 .5px var(--sep)}
+  .action.secondary:hover{background:var(--hover)}
+  .action:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .action .spin{width:11px;height:11px;border-width:1.7px}
+
+  /* ---------- targets, not rows ---------- */
+  .targets{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .target{flex:1 1 64px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px 6px;
+    border:0;border-radius:9px;background:var(--quiet);color:var(--text);cursor:pointer;
+    box-shadow:inset 0 0 0 .5px var(--sep);position:relative}
+  .target:hover{background:var(--hover)}
+  .target:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+  .target .ico{width:18px;height:18px;color:var(--text2)}
+  .target-label{font-size:9.5px;color:var(--text2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .target.active{background:rgba(40,200,64,.13);box-shadow:inset 0 0 0 .5px rgba(40,200,64,.42)}
+  .target.active .ico{color:var(--green)}
+  .target.active .target-label{color:var(--text)}
+  .target .pdot{position:absolute;top:6px;right:7px;width:4px;height:4px;border-radius:99px;background:var(--green)}
+  .target[disabled]{opacity:.45;cursor:default}
+  .target.stale{opacity:.42}
+  .quiet{font-size:11px;color:var(--text3);margin-top:8px;line-height:1.4}
+  .section-label{font-size:9.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text3);margin:11px 1px 0}
+
+  /* ---------- paused / coach / message ---------- */
+  .banner{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;margin-bottom:9px;
+    background:rgba(255,159,10,.13);box-shadow:inset 0 0 0 .5px rgba(255,159,10,.30);font-size:11px}
+  .banner .ico{color:var(--orange);flex:none}
+  .banner span{flex:1;min-width:0}
+  .link{background:none;border:0;padding:0;font:600 11px/1 var(--app-font);color:var(--blue);cursor:pointer}
+
+  .coach{padding:10px;border-radius:10px;background:var(--quiet);box-shadow:inset 0 0 0 .5px var(--sep)}
+  .coach-title{font-size:12px;font-weight:600}
+  .coach-body{font-size:11px;color:var(--text2);margin:2px 0 9px;line-height:1.4}
+
+  .message{margin-top:9px;padding:9px 10px;border-radius:8px;background:rgba(255,159,10,.12);
+    box-shadow:inset 0 0 0 .5px rgba(255,159,10,.28)}
+  .message.failure{background:rgba(255,69,58,.12);box-shadow:inset 0 0 0 .5px rgba(255,69,58,.30)}
+  .message-title{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600}
+  .message-title .ico{color:var(--orange)}
+  .message.failure .message-title .ico{color:var(--red)}
+  .message-body{font-size:11px;color:var(--text2);margin:2px 0 8px;line-height:1.4}
+  .message-actions{display:flex;align-items:center;gap:10px}
+  .message-actions .btn{font:600 11px/1 var(--app-font);border-radius:6px;padding:4px 9px;cursor:pointer;
+    border:.5px solid var(--sep);background:var(--quiet);color:var(--text)}
+
+  /* ---------- menus / toast ---------- */
+  .menu-layer{position:absolute;inset:0;pointer-events:none;z-index:20}
+  .menu-layer .menu{pointer-events:auto}
+  .menu{position:absolute;min-width:214px;padding:5px;border-radius:7px;background:var(--menu-bg);
+    -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+    box-shadow:0 14px 36px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.22);font-size:13px;color:var(--text)}
+  .menu button{display:flex;align-items:center;gap:14px;width:100%;padding:4px 9px;border:0;border-radius:4px;
+    background:none;font:inherit;color:inherit;text-align:left;cursor:default}
+  .menu button:hover{background:var(--blue);color:#fff}
+  .menu .sep{height:1px;background:var(--sep);margin:5px 8px}
+  .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(0,0,0,.74);color:#fff;
+    font-size:11px;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .18s;pointer-events:none;z-index:25}
+  .toast.show{opacity:1}
+  .spin{width:14px;height:14px;border-radius:999px;border:2px solid var(--sep);border-top-color:var(--text2);
+    animation:spin .7s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes fade{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+  .anim{animation:fade .16s ease-out}
+
+  .notes{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  .note{padding:12px 14px;border-radius:10px;background:var(--panel);border:.5px solid var(--panel-border)}
+  .note h3{margin:0 0 4px;font-size:11px;font-weight:600}
+  .note p{margin:0;font-size:11px;color:var(--panel-sub);line-height:1.45}
+  @media (prefers-reduced-motion: reduce){ .spin{animation-duration:1.6s} .anim{animation:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>V2 — rebuilt from the app's job</h1>
+      <p>One scarce object (the headphones), N claimants, one verb (move), one exception path. No title band, no device
+        list, no footer, no section headers. Devices are <b>targets</b> you aim at, not rows you read. The panel sizes
+        itself to the decision: a healthy route is short, a refusal is taller.</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="Appearance">
+      <button data-theme-set="auto" aria-pressed="false">Auto</button>
+      <button data-theme-set="light" aria-pressed="false">Light</button>
+      <button data-theme-set="dark" aria-pressed="true">Dark</button>
+    </div>
+  </div>
+
+  <div class="chips" id="chips"></div>
+  <p class="hint">Click a target to move audio there, the action bar for the state's one verb, “⋯” for copy / pause /
+    Settings. Arrow keys and 1–0 step states. Compare against <code>design/popover-demo.html</code> (V1).</p>
+
+  <section class="stage" id="stage">
+    <div class="menubar">
+      <span class="dim">Finder</span><span class="dim">File</span><span class="dim">Edit</span><span class="dim">View</span>
+      <div class="right">
+        <button class="glyph" id="bar-glyph" aria-label="AudioHandoff status item"></button>
+        <span>Wed 11 Nov&nbsp;&nbsp;2:57 PM</span>
+      </div>
+    </div>
+    <div class="host">
+      <div class="popover" id="popover" role="dialog" aria-label="AudioHandoff popover, functional rebuild"></div>
+      <div class="dim-note" id="dim-note">320 pt · adaptive height</div>
+    </div>
+    <div class="menu-layer" id="menu-layer"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="notes">
+    <div class="note"><h3>The object is the header</h3><p>The headphones replace the app title. If you only read one line, it says who is listening and where.</p></div>
+    <div class="note"><h3>Targets, not rows</h3><p>Three 64pt targets replace a 280pt scrolling list. A decision needs aim, not reading.</p></div>
+    <div class="note"><h3>One verb per state</h3><p>Bring audio here, Release, Cancel, Resume. The button changes with the situation; there is never a second control for the same action.</p></div>
+    <div class="note"><h3>Controls appear when needed</h3><p>Pause lives in “⋯” and announces itself only when active. Mesh telemetry moved to Settings.</p></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const ICONS = {
+    headphones: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4" height="6.5" rx="2"/><rect x="17" y="13.5" width="4" height="6.5" rx="2"/>',
+    'headphones-slash': '<path d="M4 14v-2a8 8 0 0 1 12.5-6.6"/><rect x="3" y="13.5" width="4" height="6.5" rx="2"/><rect x="17" y="13.5" width="4" height="6.5" rx="2"/><path d="M4 4l16 16"/>',
+    'headphones-circle': '<circle cx="12" cy="12" r="9"/><path d="M8.5 13v-1a3.5 3.5 0 0 1 7 0v1"/>',
+    'waveform-circle': '<circle cx="12" cy="12" r="9"/><path d="M8 12h1.4M11 9.2v5.6M14 10.6v2.8M16.6 12H18"/>',
+    laptop: '<rect x="4" y="5" width="16" height="10" rx="2"/><path d="M2 18.5h20"/>',
+    phone: '<rect x="7" y="2.8" width="10" height="18.4" rx="3"/><path d="M11 5.2h2"/>',
+    ipad: '<rect x="4.6" y="3" width="14.8" height="18" rx="2.6"/><path d="M11 18.4h2"/>',
+    tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+    display: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>',
+    swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    slashswap: '<path d="M4 8h13l-3-3"/><path d="M4 4l16 16"/>',
+    warning: '<circle cx="12" cy="12" r="9"/><path d="M12 7.6v5.2M12 16.2h.01"/>'
+  };
+  const svg = (body, cls, size) =>
+    `<svg class="ico ${cls || ""}" viewBox="0 0 24 24" width="${size || 16}" height="${size || 16}"
+      fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+      aria-hidden="true">${ICONS[body] || ""}</svg>`;
+  const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  const XM4 = "Sony WH-1000XM4";
+  const iPhone = { id: "iphone-1", name: "iPhone", icon: "phone" };
+  const tv = { id: "tv-1", name: "Living Room", icon: "tv" };
+  const iPad = { id: "ipad-1", name: "iPad", icon: "ipad" };
+  const air = { id: "mac-2", name: "MacBook Air", icon: "laptop" };
+
+  /* ---------- states: each one is a decision, not a screen ---------- */
+  const STATES = [
+    {
+      id: "disabled", label: "Paused", glyph: "slashswap", tint: "tpl",
+      paused: true,
+      hero: { name: XM4, meta: "Connected here · Apple Music", tone: "muted" },
+      targets: [iPhone, tv], locked: true
+    },
+    {
+      id: "noHeadphones", label: "No headphones", glyph: "headphones-circle", tint: "tpl",
+      hero: null, coach: true, targets: []
+    },
+    {
+      id: "noPeers", label: "Local only", glyph: "headphones", tint: "tpl",
+      hero: { name: XM4, meta: "Not connected", tone: "muted" },
+      action: { title: "Connect headphones here", kind: "primary", act: "connect" },
+      targets: [], quiet: "No other devices on this network."
+    },
+    {
+      id: "idle", label: "Headphones off", glyph: "headphones", tint: "tpl",
+      hero: { name: XM4, meta: "Not connected", tone: "muted" },
+      action: { title: "Bring audio here", kind: "primary", act: "transfer" },
+      targets: [iPhone, tv]
+    },
+    {
+      id: "localPlaying", label: "Here · playing", glyph: "waveform-circle", tint: "green",
+      hero: { name: XM4, meta: "Playing here · Apple Music", tone: "green", playing: true },
+      action: { title: "Release headphones", kind: "secondary", act: "release" },
+      targets: [iPhone, tv]
+    },
+    {
+      id: "localIdle", label: "Here · idle", glyph: "headphones-circle", tint: "green",
+      hero: { name: XM4, meta: "Connected here", tone: "green" },
+      action: { title: "Release headphones", kind: "secondary", act: "release" },
+      targets: [iPhone, tv]
+    },
+    {
+      id: "peerHolding", label: "Peer holding", glyph: "swap", tint: "tpl",
+      hero: { name: XM4, meta: "On Chris's iPhone · Apple Music", tone: "blue" },
+      action: { title: "Bring audio here", kind: "primary", act: "transfer" },
+      targets: [Object.assign({ active: true, playing: true }, iPhone), tv]
+    },
+    {
+      id: "transferring", label: "Transferring", glyph: "swap", tint: "orange",
+      hero: { name: XM4, meta: "Bringing audio here…", tone: "orange" },
+      action: { title: "Cancel", kind: "secondary", act: "cancel", busy: true },
+      targets: [iPhone, tv], locked: true
+    },
+    {
+      id: "attention", label: "Refused", glyph: "warning", tint: "orange",
+      hero: { name: XM4, meta: "On Chris's iPhone · Apple Music", tone: "orange" },
+      message: { title: "Chris's iPhone is still playing", body: "Pause it there, then try again.",
+        primary: "Try Again", secondary: "Details" },
+      targets: [Object.assign({ active: true, playing: true }, iPhone), tv]
+    },
+    {
+      id: "error", label: "Failure", glyph: "headphones-slash", tint: "red",
+      hero: { name: XM4, meta: "Connected here · Apple Music", tone: "red" },
+      message: { kind: "failure", title: "Bluetooth is unavailable", body: "Reconnect the headphones, or check Bluetooth in System Settings.",
+        primary: "Open Bluetooth Settings", secondary: "Details" },
+      targets: [iPhone, tv], locked: true
+    },
+    {
+      id: "stress", label: "Stress · 4 targets", glyph: "swap", tint: "tpl",
+      hero: { name: XM4, meta: "On Chris's iPhone 15 Pro Max (Work Profile)", tone: "blue" },
+      action: { title: "Bring audio here", kind: "primary", act: "transfer" },
+      targets: [Object.assign({ active: true }, iPhone), tv, iPad, air]
+    }
+  ];
+
+  const byId = Object.fromEntries(STATES.map(s => [s.id, s]));
+  let currentId = "peerHolding";
+  let lastEnabledId = "peerHolding";
+  let transferTimer = null;
+  let overrideState = null;
+  const pendingTarget = { name: null };
+
+  const popover = document.getElementById("popover");
+  const barGlyph = document.getElementById("bar-glyph");
+  const stageEl = document.getElementById("stage");
+  const menuLayer = document.getElementById("menu-layer");
+  const toastEl = document.getElementById("toast");
+  const chipsEl = document.getElementById("chips");
+  const dimNote = document.getElementById("dim-note");
+
+  /* ---------- render ---------- */
+  function heroMeta(s) {
+    if (s.id === "transferring" && pendingTarget.name) return "Handing off to " + pendingTarget.name + "…";
+    return s.hero ? s.hero.meta : "";
+  }
+
+  function render(s) {
+    const meta = heroMeta(s);
+    const hero = s.hero ? `
+      <div class="hero anim">
+        <span class="hero-icon ${s.hero.tone || ""}">${svg(heroIcon(s))}</span>
+        <div class="hero-main">
+          <div class="hero-name" title="${esc(s.hero.name)}">${esc(s.hero.name)}</div>
+          <div class="hero-meta" title="${esc(meta)}">
+            ${s.hero.playing ? '<span class="dot"></span>' : ""}<span>${esc(meta)}</span>
+          </div>
+        </div>
+        <button class="more" id="more" aria-label="More actions" aria-haspopup="menu">⋯</button>
+      </div>` : "";
+
+    const banner = s.paused ? `
+      <div class="banner anim">
+        ${svg("warning", "", 13)}
+        <span>Automatic switching is paused</span>
+        <button class="link" data-act="resume">Resume</button>
+      </div>` : "";
+
+    const coach = s.coach ? `
+      <div class="coach anim">
+        <div class="coach-title">Choose headphones</div>
+        <div class="coach-body">AudioHandoff needs to know which headphones it may move between your devices.</div>
+        <button class="action secondary" data-act="choose" style="height:28px;width:auto;padding:0 10px">Choose…</button>
+      </div>` : "";
+
+    const action = s.action ? `
+      <button class="action ${s.action.kind}" data-act="${s.action.act}">
+        ${s.action.busy ? '<span class="spin"></span>' : ""}${esc(s.action.title)}
+      </button>` : "";
+
+    const targets = s.targets && s.targets.length ? `
+      <div class="section-label">Move to</div>
+      <div class="targets">
+        ${s.targets.map((t) => `
+          <button class="target ${t.active ? "active" : ""} ${t.stale ? "stale" : ""}"
+            data-target="${esc(t.id)}" data-name="${esc(t.name)}" ${s.locked ? "disabled" : ""}
+            aria-label="${esc(t.name)}${t.active ? ", currently holding the headphones" : ", move audio here"}">
+            ${t.playing ? '<span class="pdot"></span>' : ""}
+            ${svg(t.icon)}
+            <span class="target-label">${esc(t.name)}</span>
+          </button>`).join("")}
+      </div>` : "";
+
+    const quiet = s.quiet ? `<div class="quiet">${esc(s.quiet)}</div>` : "";
+
+    const message = s.message ? `
+      <div class="message anim ${s.message.kind === "failure" ? "failure" : ""}">
+        <div class="message-title">${svg("warning", "", 13)}${esc(s.message.title)}</div>
+        <div class="message-body">${esc(s.message.body)}</div>
+        <div class="message-actions">
+          <button class="btn" data-act="retry">${esc(s.message.primary)}</button>
+          <button class="link" data-act="details">${esc(s.message.secondary)}</button>
+        </div>
+      </div>` : "";
+
+    return `${banner}${hero}${coach}${action}${quiet}${targets}${message}`;
+  }
+
+  function heroIcon(s) {
+    if (!s.hero) return "headphones";
+    if (s.tint === "red") return "headphones-slash";
+    if (s.paused) return "slashswap";
+    return "headphones";
+  }
+
+  function paint() {
+    const s = overrideState || byId[currentId];
+    popover.innerHTML = render(s);
+    barGlyph.className = "glyph " + (s.tint === "tpl" ? "" : s.tint);
+    barGlyph.innerHTML = svg(s.glyph, "", 16);
+    barGlyph.title = "AudioHandoff — " + (s.hero ? s.hero.meta : "No headphones selected");
+    barGlyph.setAttribute("aria-label", barGlyph.title);
+    chipsEl.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.state === currentId)));
+    const h = Math.round(popover.getBoundingClientRect().height);
+    dimNote.textContent = `320 pt · ${h} pt tall · adaptive`;
+  }
+
+  function select(id) {
+    if (transferTimer) { clearTimeout(transferTimer); transferTimer = null; }
+    overrideState = null;
+    if (!byId[id]) return;
+    if (byId[id].hero || byId[id].coach) lastEnabledId = id;
+    currentId = id;
+    paint();
+  }
+
+  // After a handoff to peer X, the fixture must show X holding, not the canned iPhone.
+  function peerState(peerName) {
+    const base = byId.peerHolding;
+    return Object.assign({}, base, {
+      id: "peerHolding",
+      hero: { name: XM4, meta: "On " + peerName + " · Apple Music", tone: "blue" },
+      targets: base.targets.map((t) => Object.assign({}, t, {
+        active: t.name === peerName,
+        playing: false
+      }))
+    });
+  }
+
+  function simulateTransfer(targetName) {
+    if (transferTimer) clearTimeout(transferTimer);
+    overrideState = null;
+    pendingTarget.name = targetName || null;
+    currentId = "transferring";
+    paint();
+    transferTimer = setTimeout(() => {
+      transferTimer = null;
+      if (pendingTarget.name) {
+        overrideState = peerState(pendingTarget.name);
+        currentId = "peerHolding";
+      } else {
+        overrideState = null;
+        currentId = "localIdle";
+      }
+      pendingTarget.name = null;
+      lastEnabledId = currentId;
+      paint();
+    }, 1300);
+  }
+
+  function flash(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    clearTimeout(flash.timer);
+    flash.timer = setTimeout(() => toastEl.classList.remove("show"), 1500);
+  }
+
+  /* ---------- interaction ---------- */
+  popover.addEventListener("click", (e) => {
+    const target = e.target.closest("[data-target]");
+    if (target) {
+      if (target.disabled) return;
+      simulateTransfer(target.dataset.name);
+      return;
+    }
+
+    if (e.target.closest("#more")) { openMenu(); return; }
+
+    const act = e.target.closest("[data-act]");
+    if (!act) return;
+    switch (act.dataset.act) {
+      case "transfer": simulateTransfer(null); return;
+      case "release": select("idle"); return;
+      case "connect": simulateTransfer(null); return;
+      case "cancel": select(lastEnabledId); return;
+      case "resume": select(lastEnabledId === "disabled" ? "peerHolding" : lastEnabledId); return;
+      case "retry": simulateTransfer(null); return;
+      case "choose": flash("Opens Settings → Headphones"); return;
+      case "details": flash("Opens Settings → Advanced"); return;
+      default: return;
+    }
+  });
+
+  popover.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const target = e.target.closest("[data-target]");
+    if (target) { e.preventDefault(); target.click(); }
+  });
+
+  /* ---------- menu ---------- */
+  function openMenu() {
+    menuLayer.innerHTML = "";
+    const s = byId[currentId];
+    const items = [
+      { label: "Copy Headphone Name", action: () => {
+          const name = s.hero ? s.hero.name : "";
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(name).then(
+              () => flash("Copied “" + name + "”"),
+              () => flash("Clipboard is blocked in this preview"));
+          } else { flash("Clipboard is blocked in this preview"); }
+        } },
+      { label: s.paused ? "Resume Automatic Switching" : "Pause Automatic Switching",
+        action: () => select(s.paused ? (lastEnabledId === "disabled" ? "peerHolding" : lastEnabledId) : "disabled") },
+      { sep: true },
+      { label: "Settings…", action: () => flash("Settings window is prototyped in V1") }
+    ];
+    const menu = document.createElement("div");
+    menu.className = "menu";
+    menu.innerHTML = items.map((it, i) => it.sep
+      ? '<div class="sep"></div>'
+      : `<button data-i="${i}">${esc(it.label)}</button>`).join("");
+    menuLayer.appendChild(menu);
+
+    const more = document.getElementById("more");
+    const r = more.getBoundingClientRect();
+    const stageRect = stageEl.getBoundingClientRect();
+    const mr = menu.getBoundingClientRect();
+    let x = r.right - stageRect.left - mr.width;
+    let y = r.bottom - stageRect.top + 4;
+    x = Math.max(8, Math.min(x, stageRect.width - mr.width - 8));
+    y = Math.max(8, Math.min(y, stageRect.height - mr.height - 8));
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+
+    menu.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-i]");
+      if (!b) return;
+      const item = items[Number(b.dataset.i)];
+      closeMenu();
+      if (item && item.action) item.action();
+    });
+    document.addEventListener("mousedown", onDocDown, true);
+  }
+
+  function closeMenu() {
+    menuLayer.innerHTML = "";
+    document.removeEventListener("mousedown", onDocDown, true);
+  }
+  function onDocDown(e) {
+    if (!e.target.closest(".menu") && !e.target.closest("#more")) closeMenu();
+  }
+
+  barGlyph.addEventListener("click", () => select(lastEnabledId === "disabled" ? "peerHolding" : lastEnabledId));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (menuLayer.innerHTML) { closeMenu(); return; }
+    }
+    const order = STATES.map(s => s.id);
+    const i = order.indexOf(currentId);
+    if (e.key === "ArrowRight") select(order[(i + 1) % order.length]);
+    if (e.key === "ArrowLeft") select(order[(i - 1 + order.length) % order.length]);
+    if (e.key >= "1" && e.key <= "9") select(order[Number(e.key) - 1]);
+    if (e.key === "0") select(order[9]);
+  });
+
+  /* ---------- chrome ---------- */
+  chipsEl.innerHTML = STATES.map(s => `<button data-state="${s.id}">${esc(s.label)}</button>`).join("");
+  chipsEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) select(b.dataset.state);
+  });
+
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const resolveTheme = (mode) => mode === "auto" ? (media.matches ? "dark" : "light") : mode;
+  function applyTheme(mode) {
+    document.documentElement.dataset.theme = resolveTheme(mode);
+    document.querySelectorAll("[data-theme-set]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.themeSet === mode)));
+  }
+  document.querySelectorAll("[data-theme-set]").forEach(b =>
+    b.addEventListener("click", () => applyTheme(b.dataset.themeSet)));
+  applyTheme("dark");
+
+  paint();
+})();
+</script>
+</body>
+</html>

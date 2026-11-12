@@ -1,0 +1,113 @@
+import XCTest
+import AudioHandoffPresentation
+
+/// Rules that hold across states: target ordering, staleness, message ownership,
+/// copy, and gallery coverage.
+final class PresenterTests: XCTestCase {
+    private let now = Fixtures.now
+
+    func testThisMacIsNeverATarget() {
+        let vm = PopoverPresenter.make(Fixtures.stress, now: now)
+        let localIDs = Set(Fixtures.stress.devices.filter(\.isLocal).map(\.id))
+
+        XCTAssertTrue(vm.targets.allSatisfy { !localIDs.contains($0.id) })
+        XCTAssertEqual(Set(vm.targets.map(\.id)).count, vm.targets.count)
+    }
+
+    func testHolderSortsAbovePlayingPeer() {
+        let vm = PopoverPresenter.make(Fixtures.stress, now: now)
+        XCTAssertEqual(vm.targets.first?.id, "peer-0", "The holder is the first thing you see")
+    }
+
+    func testStalePeerIsDimmedAndInert() {
+        var snapshot = Fixtures.idle
+        snapshot.devices.append(Fixtures.iPad)
+
+        let vm = PopoverPresenter.make(snapshot, now: now)
+        let stale = vm.targets.first(where: { $0.id == "ipad-1" })
+
+        XCTAssertEqual(stale?.isStale, true)
+        XCTAssertEqual(stale?.isDisabled, true)
+    }
+
+    func testPlayingTargetCarriesADot() {
+        var snapshot = Fixtures.idle
+        snapshot.devices[1] = Fixtures.iPhone
+
+        let vm = PopoverPresenter.make(snapshot, now: now)
+        XCTAssertEqual(vm.targets.first(where: { $0.id == "iphone-1" })?.isPlaying, true)
+    }
+
+    func testLongNamesSurvivePresentation() {
+        let vm = PopoverPresenter.make(Fixtures.stress, now: now)
+        let long = vm.targets.first(where: { $0.id == "peer-0" })
+
+        XCTAssertEqual(long?.name, "Chris's iPhone 15 Pro Max (Work Profile)")
+        XCTAssertTrue(long?.accessibilityLabel.contains("Chris's iPhone 15 Pro Max") ?? false)
+    }
+
+    func testMessageSuppressesTheActionBar() {
+        for snapshot in [Fixtures.attentionBusy, Fixtures.attentionPermission, Fixtures.errorFailure] {
+            let vm = PopoverPresenter.make(snapshot, now: now)
+            XCTAssertNotNil(vm.message)
+            XCTAssertNil(vm.action, "Only one primary action may exist at a time")
+        }
+    }
+
+    func testEveryStateHasADistinctGlyphWhereItMatters() {
+        let attention = StatusItemPresenter.make(Fixtures.attentionBusy)
+        let error = StatusItemPresenter.make(Fixtures.errorFailure)
+        let idle = StatusItemPresenter.make(Fixtures.idle)
+
+        XCTAssertNotEqual(attention.symbolName, error.symbolName)
+        XCTAssertNotEqual(attention.tint, error.tint)
+        XCTAssertEqual(idle.tint, .template)
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.peerHolding).symbolName, "arrow.triangle.swap")
+        XCTAssertEqual(StatusItemPresenter.make(Fixtures.transferringToLocal).tint, .orange)
+    }
+
+    func testTransferGlyphIsSharedButTinted() {
+        let peer = StatusItemPresenter.make(Fixtures.peerHolding)
+        let moving = StatusItemPresenter.make(Fixtures.transferringToLocal)
+
+        XCTAssertEqual(peer.symbolName, moving.symbolName)
+        XCTAssertEqual(peer.tint, .template)
+        XCTAssertEqual(moving.tint, .orange)
+    }
+
+    func testEveryGlyphExistsInSFSymbols() {
+        for fixture in Fixtures.gallery {
+            let glyph = StatusItemPresenter.make(fixture.snapshot)
+            XCTAssertTrue(NSImageSymbolProbe.exists(glyph.symbolName), "Missing status glyph: \(glyph.symbolName) (\(fixture.id))")
+
+            let vm = PopoverPresenter.make(fixture.snapshot, now: now)
+            if let hero = vm.hero {
+                XCTAssertTrue(NSImageSymbolProbe.exists(hero.symbolName), "Missing hero glyph: \(hero.symbolName)")
+            }
+            for target in vm.targets {
+                XCTAssertTrue(NSImageSymbolProbe.exists(target.symbolName), "Missing target glyph: \(target.symbolName)")
+            }
+        }
+    }
+
+    func testGalleryCoversEveryState() {
+        let covered = Set(Fixtures.gallery.map { $0.snapshot.state })
+        let missing = Set(AppState.allCases).subtracting(covered)
+
+        XCTAssertTrue(missing.isEmpty, "Gallery is missing: \(missing.map(\.rawValue))")
+        XCTAssertEqual(Set(Fixtures.gallery.map(\.id)).count, Fixtures.gallery.count)
+    }
+
+    func testHeroTextNeverRepeatsTheStatusSentence() {
+        let vm = PopoverPresenter.make(Fixtures.peerHolding, now: now)
+        XCTAssertFalse(vm.hero?.metaText.contains("Headphones on") ?? false)
+        XCTAssertEqual(vm.hero?.metaText, "On Chris's iPhone · Apple Music")
+    }
+
+    func testRelativeTimeFormatting() {
+        XCTAssertEqual(Copy.relativeTime(since: now.addingTimeInterval(-2), now: now), "just now")
+        XCTAssertEqual(Copy.relativeTime(since: now.addingTimeInterval(-22), now: now), "22s ago")
+        XCTAssertEqual(Copy.relativeTime(since: now.addingTimeInterval(-120), now: now), "2m ago")
+        XCTAssertEqual(Copy.relativeTime(since: now.addingTimeInterval(-7200), now: now), "2h ago")
+    }
+}

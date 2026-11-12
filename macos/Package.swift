@@ -11,10 +11,16 @@ let package = Package(
     ],
     dependencies: [],
     targets: [
+        // Pure presentation layer: value types, copy and presenters. No AppKit, no coordinator.
+        .target(
+            name: "AudioHandoffPresentation",
+            path: "Sources/Presentation"
+        ),
         .executableTarget(
             name: "AudioHandoffMac",
-            dependencies: [],
+            dependencies: ["AudioHandoffPresentation"],
             path: "Sources",
+            exclude: ["Presentation"],
             linkerSettings: [
                 .linkedFramework("IOBluetooth"),
                 .linkedFramework("AppKit"),
@@ -23,6 +29,11 @@ let package = Package(
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("UserNotifications")
             ]
+        ),
+        .testTarget(
+            name: "AudioHandoffPresentationTests",
+            dependencies: ["AudioHandoffPresentation"],
+            path: "Tests/AudioHandoffPresentationTests"
         )
     ]
 )
