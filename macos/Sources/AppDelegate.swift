@@ -104,17 +104,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         let presentation = StatusItemPresenter.make(store.snapshot)
         guard let button = statusItem.button else { return }
 
-        // The mockup's own line glyphs, drawn to its 24pt grid. SF Symbols were a
-        // different shape and weight, so the status item never matched the design.
-        let tintColor: NSColor?
-        switch presentation.tint {
-        case .template: tintColor = nil
-        case .green: tintColor = NSColor(srgbRed: 0.29, green: 0.87, blue: 0.39, alpha: 1)
-        case .orange: tintColor = NSColor(srgbRed: 1.0, green: 0.70, blue: 0.25, alpha: 1)
-        case .red: tintColor = NSColor(srgbRed: 1.0, green: 0.41, blue: 0.38, alpha: 1)
+        // The icon the app shipped with, restored as-is: a template at 18pt, the
+        // same drawing the pre-rebuild status item used. No state colour is applied
+        // to it, which is also how it behaved originally.
+        var image = legacyMenuBarIcon()?.copy() as? NSImage
+        if let legacy = image {
+            legacy.size = NSSize(width: 18, height: 18)
+            legacy.isTemplate = true
+        } else {
+            // Fallback if the asset is missing from the bundle.
+            let tintColor: NSColor?
+            switch presentation.tint {
+            case .template: tintColor = nil
+            case .green: tintColor = NSColor(srgbRed: 0.29, green: 0.87, blue: 0.39, alpha: 1)
+            case .orange: tintColor = NSColor(srgbRed: 1.0, green: 0.70, blue: 0.25, alpha: 1)
+            case .red: tintColor = NSColor(srgbRed: 1.0, green: 0.41, blue: 0.38, alpha: 1)
+            }
+            image = presentation.glyph.image(color: tintColor, size: 15.75)
         }
-        // Halfway between the drawn 18pt and the 13.5pt experiment.
-        var image: NSImage? = presentation.glyph.image(color: tintColor, size: 15.75)
 
         if image == nil {
             let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
@@ -131,14 +138,30 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelega
         button.setAccessibilityLabel(presentation.accessibilityDescription)
     }
 
+    /// The mark used before the UI rebuild, loaded from the app bundle.
+    private func legacyMenuBarIcon() -> NSImage? {
+        for name in ["MenuBarIcon", "template_MenuBarIcon"] {
+            if let named = NSImage(named: NSImage.Name(name)) {
+                return named
+            }
+            if let path = Bundle.main.path(forResource: name, ofType: "png"),
+               let direct = NSImage(contentsOfFile: path) {
+                return direct
+            }
+        }
+        return nil
+    }
+
     private func logStatusItemState() {
         guard let button = statusItem?.button else {
             AHLogMac("[StatusItem] no button")
             return
         }
         let frame = button.window?.frame ?? .zero
+        let imageSize = button.image?.size ?? .zero
         AHLogMac(
-            "[StatusItem] image=\(button.image != nil) title='\(button.title)' "
+            "[StatusItem] image=\(button.image != nil) "
+                + "size=\(Int(imageSize.width))x\(Int(imageSize.height)) title='\(button.title)' "
                 + "button=\(Int(button.bounds.width))x\(Int(button.bounds.height)) "
                 + "window=\(Int(frame.origin.x)),\(Int(frame.origin.y)) \(Int(frame.width))x\(Int(frame.height)) "
                 + "visible=\(button.window?.isVisible ?? false)"
