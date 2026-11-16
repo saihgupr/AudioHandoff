@@ -39,6 +39,11 @@ static void AHLog(NSString *format, ...) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         sDateFormatter = [[NSDateFormatter alloc] init];
+        // The trailing Z means UTC. Without an explicit timezone the formatter
+        // prints local time with a UTC suffix, which puts iOS log lines five
+        // hours behind the Mac and Android logs during diagnosis.
+        sDateFormatter.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"UTC"];
+        sDateFormatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         [sDateFormatter setDateFormat:@"yyyy-MM-dd'T'HH:mm:ss'Z'"];
         sLogQueue = dispatch_queue_create("com.saihgupr.audiohandoff.logger", DISPATCH_QUEUE_SERIAL);
     });

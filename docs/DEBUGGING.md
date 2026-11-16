@@ -258,6 +258,16 @@ Tooling fixed during this investigation:
 - `ah_trace.py` scopes evidence to the initiator and holder roles and warns
   when a third device actually performed the handoff.
 
+How to catch this next time: `ah_doctor.sh` now prints the last `[Mesh]
+Received` line for the Mac and iPhone. If that line is hours old while the
+device is awake and enabled, the receive path has stalled. In the 2026-11-16
+incident the iPhone's last receive was 13:01 and nothing arrived until 17:44.
+The probe confirms the current path but cannot show when it went quiet.
+
+The iOS tweak now timestamps its file log in UTC, matching the Mac. Until the
+tweak is rebuilt and resprung on the phone, iOS log lines remain local time
+with a `Z` suffix and cross-device timelines will be five hours apart.
+
 Mac fix deployed 2026-11-16: the REQUEST_AUDIO handler now refuses to send
 `RELEASE_ACK` when a different peer claimed the same headphones in the last 60
 seconds and has not released them. It logs `Not acknowledging REQUEST_AUDIO`

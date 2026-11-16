@@ -125,6 +125,12 @@ fi
 if [ -f "$MAC_LOG" ]; then
     ok "Log present ($(wc -l < "$MAC_LOG" | tr -d ' ') lines, modified $(date -r "$MAC_LOG" '+%H:%M:%S'))"
     tail -n 400 "$MAC_LOG" > "$OUT_DIR/mac_tail.log"
+    LAST_MESH="$(grep '\[Mesh\] Received' "$OUT_DIR/mac_tail.log" | tail -1 || true)"
+    if [ -n "$LAST_MESH" ]; then
+        info "Last mesh receive: $LAST_MESH"
+    else
+        warn "No mesh receive in the last 400 Mac log lines"
+    fi
 else
     warn "No $MAC_LOG yet (app logs only after events)"
 fi
@@ -182,6 +188,12 @@ if [ "$IPHONE_OK" = 1 ]; then
     if iphone "test -f '$IOS_LOG'" >/dev/null 2>&1; then
         ok "Log present ($(iphone "wc -l < '$IOS_LOG'" | tr -d ' ') lines, modified $(iphone "date -r '$IOS_LOG' '+%H:%M:%S'" 2>/dev/null || echo '?'))"
         iphone "tail -n 250 '$IOS_LOG'" > "$OUT_DIR/iphone_tail.log" 2>/dev/null || true
+        LAST_MESH="$(grep '\[Mesh\] Received' "$OUT_DIR/iphone_tail.log" | tail -1 || true)"
+        if [ -n "$LAST_MESH" ]; then
+            info "Last mesh receive: $LAST_MESH"
+        else
+            warn "No mesh receive in the last 250 iPhone log lines"
+        fi
         LOADED="$(grep 'Preferences loaded:' "$OUT_DIR/iphone_tail.log" | tail -1 || true)"
         if [ -n "$LOADED" ]; then info "Runtime: $LOADED"; fi
         if [ "$IPHONE_ENABLED" = "1" ] && printf '%s' "$LOADED" | grep -q 'enabled=0'; then
