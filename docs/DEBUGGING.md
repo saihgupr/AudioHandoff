@@ -257,3 +257,9 @@ Tooling fixed during this investigation:
   `EHOSTUNREACH`; it reports the failed target and continues.
 - `ah_trace.py` scopes evidence to the initiator and holder roles and warns
   when a third device actually performed the handoff.
+
+Mac fix deployed 2026-11-16: the REQUEST_AUDIO handler now refuses to send
+`RELEASE_ACK` when a different peer claimed the same headphones in the last 60
+seconds and has not released them. It logs `Not acknowledging REQUEST_AUDIO`
+with the holder name instead. This stops the Mac promising a release it cannot
+deliver when IOBluetooth still reports a stale connected device.

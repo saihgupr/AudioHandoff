@@ -733,6 +733,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         switch message.type {
         case "REQUEST_AUDIO":
+            let priorHolder = activePeerHolder
             updatePeerPlaybackState(peerId: message.sender.id, peerName: message.sender.name, isPlaying: true)
             updatePeer(from: message.sender, playbackState: "playing", currentApp: msgApp, heldDeviceName: nil)
             
@@ -821,6 +822,20 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     recordDiagnostic(decision: "IN_USE", reason: "Holding \(activeName) — Mac playing and Auto-Transfer OFF", details: "Requester: \(message.sender.name). Enable Auto-Transfer to allow takeover, or use manual Connect.", userFacing: true)
                     logEvent(tag: "DEFEND", sender: "Local", message: "Holding \(activeName) — Mac playing (Auto-Transfer OFF)", notify: false)
                     onStateChanged?(statusDescription)
+                    return
+                }
+
+                // Only acknowledge a yield we can actually deliver. A peer may
+                // have claimed these headphones since IOBluetooth last refreshed
+                // its connected-device list; in that case we are not the holder
+                // and must not make the requester wait for a release from us.
+                if let holder = priorHolder,
+                   holder.peerName != message.sender.name,
+                   !holder.deviceName.isEmpty,
+                   holder.deviceName.caseInsensitiveCompare(activeName) == .orderedSame,
+                   Date().timeIntervalSince(holder.timestamp) < 60 {
+                    AHLogMac("[Coordinator] Not acknowledging REQUEST_AUDIO from '\(message.sender.name)': \(holder.peerName) claimed \(holder.deviceName) recently and has not released it")
+                    recordDiagnostic(decision: "IGNORED", reason: "Another peer holds \(holder.deviceName)", details: "Holder: \(holder.peerName). Requester: \(message.sender.name)", userFacing: false)
                     return
                 }
 
