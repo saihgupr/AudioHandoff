@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Tests for scripts/ah_trace.py using recorded trace fixtures."""
+
+import importlib.util
+import os
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trace_fixtures")
+
+spec = importlib.util.spec_from_file_location(
+    "ah_trace", os.path.join(ROOT, "ah_trace.py")
+)
+ah_trace = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ah_trace)
+
+
+def classify_fixture(name):
+    records = ah_trace.load_logs([os.path.join(FIXTURES, name)])
+    return ah_trace.classify(records, initiator="iphone", holder="mac")
+
+
+class TraceClassificationTests(unittest.TestCase):
+    def test_disabled_iphone_stops_at_request(self):
+        result = classify_fixture("iphone_disabled.txt")
+        self.assertEqual(result["first_missing"], "B")
+        hop_a = next(item for item in result["timeline"] if item["hop"] == "A")
+        self.assertTrue(hop_a["present"])
+
+    def test_full_chain_is_complete(self):
+        result = classify_fixture("success.txt")
+        self.assertIsNone(result["first_missing"])
+        self.assertEqual(len(result["timeline"]), 7)
+        self.assertTrue(all(item["present"] for item in result["timeline"]))
+
+    def test_holder_defence_is_reported_as_a_special_signal(self):
+        result = classify_fixture("holder_defended.txt")
+        self.assertEqual(result["first_missing"], "C")
+        names = [signal["name"] for signal in result["specials"]]
+        self.assertIn("holder-defended", names)
+
+    def test_missing_release_ack_is_named(self):
+        result = classify_fixture("no_ack.txt")
+        self.assertEqual(result["first_missing"], "B2")
+        self.assertIn("RELEASE_ACK", result["action"] + result["cause"])
+
+    def test_third_party_handoff_is_not_counted_as_this_one(self):
+        result = classify_fixture("other_holder.txt")
+        self.assertEqual(result["first_missing"], "C")
+        self.assertEqual(result["other_holder"]["device"], "ipad")
+        d_hop = next(item for item in result["timeline"] if item["hop"] == "D")
+        self.assertFalse(d_hop["present"])
+
+    def test_empty_input_is_rejected(self):
+        code = ah_trace.main(["--log", os.path.join(FIXTURES, "does_not_exist.txt")])
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

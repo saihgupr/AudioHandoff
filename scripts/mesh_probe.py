@@ -64,15 +64,21 @@ def send_packet(packet, ips, repeat):
     targets = [BROADCAST] + ips
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    errors = 0
     try:
         for _ in range(repeat):
             for target in targets:
-                sock.sendto(raw, (target, PORT))
-                print(f"[+] {packet['type']} -> {target}:{PORT} ({len(raw)} bytes)")
+                try:
+                    sock.sendto(raw, (target, PORT))
+                    print(f"[+] {packet['type']} -> {target}:{PORT} ({len(raw)} bytes)")
+                except OSError as exc:
+                    errors += 1
+                    print(f"[!] {packet['type']} -> {target}:{PORT} failed: {exc}")
             if repeat > 1:
                 time.sleep(0.2)
     finally:
         sock.close()
+    return errors
 
 
 def listen(seconds):
@@ -145,7 +151,11 @@ def main():
         args.recipient_id,
         args.recipient_name,
     )
-    send_packet(packet, ips, args.repeat)
+    errors = send_packet(packet, ips, args.repeat)
+    expected = (len(ips) + 1) * args.repeat
+    if errors == expected:
+        print("[!] No probe packet could be sent.", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

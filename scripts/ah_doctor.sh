@@ -78,7 +78,14 @@ pref_value() {
 }
 
 reachable() {
-    ping -c 1 -W 1000 "$1" >/dev/null 2>&1
+    # ICMP is blocked on some home networks even though SSH and ADB work.
+    # Prefer a TCP connect to the service we actually use.
+    local host="$1" port="${2:-22}"
+    if [ "$host" = "127.0.0.1" ]; then return 0; fi
+    if command -v nc >/dev/null 2>&1; then
+        nc -z -G 2 "$host" "$port" >/dev/null 2>&1 && return 0
+    fi
+    ping -c 1 -W 1000 "$host" >/dev/null 2>&1
 }
 
 say "AudioHandoff doctor  $(date '+%Y-%m-%d %H:%M:%S %Z')"
@@ -87,10 +94,16 @@ say "Report: $REPORT"
 # ---------------------------------------------------------------------------
 section "Host reachability"
 # ---------------------------------------------------------------------------
-for entry in "Mac:127.0.0.1" "iPhone:$IPHONE_HOST" "iPad:$IPAD_HOST" "Google TV:$ATV_IP"; do
+for entry in "Mac:127.0.0.1:22" "iPhone:$IPHONE_HOST:22" "iPad:$IPAD_HOST:22" "Google TV:$ATV_IP:5555"; do
     name="${entry%%:*}"
-    host="${entry##*:}"
-    if reachable "$host"; then ok "$name reachable ($host)"; else bad "$name unreachable ($host)"; fi
+    rest="${entry#*:}"
+    host="${rest%%:*}"
+    port="${rest##*:}"
+    if reachable "$host" "$port"; then
+        ok "$name reachable ($host:$port)"
+    else
+        bad "$name unreachable ($host:$port)"
+    fi
 done
 
 # ---------------------------------------------------------------------------
@@ -295,41 +308,47 @@ if [ "$PROBE" = 0 ]; then
 else
     TOKEN="AHProbe-$(date +%H%M%S)"
     info "Probe sender: $TOKEN (ANNOUNCE only; no playback or Bluetooth changes)"
-    python3 "$ROOT/scripts/mesh_probe.py" announce \
+    PROBE_SENT=1
+    if ! python3 "$ROOT/scripts/mesh_probe.py" announce \
         --name "$TOKEN" \
         --ips "$ATV_IP,$IPHONE_HOST,$IPAD_HOST" \
-        --repeat 2 > "$OUT_DIR/probe.log" 2>&1 || warn "Probe send failed"
+        --repeat 2 > "$OUT_DIR/probe.log" 2>&1; then
+        PROBE_SENT=0
+        warn "Probe send failed; skipping receive checks (see $OUT_DIR/probe.log)"
+    fi
     sleep 3
 
-    if [ -f "$MAC_LOG" ] && grep -qF "$TOKEN" "$MAC_LOG"; then
-        ok "Mac heard the probe (loopback/broadcast path works)"
-    else
-        warn "Mac did not log the probe (its own log may be suppressed)"
-    fi
-
-    if [ "$ATV_OK" = 1 ]; then
-        if adb -s "$ATV_HOST" logcat -d 2>/dev/null | grep -qF "$TOKEN"; then
-            ok "Google TV heard the probe"
+    if [ "$PROBE_SENT" = 1 ]; then
+        if [ -f "$MAC_LOG" ] && grep -qF "$TOKEN" "$MAC_LOG"; then
+            ok "Mac heard the probe"
         else
-            bad "Google TV did not hear the probe (mesh receive path broken)"
+            warn "Mac did not log the probe (its own traffic may not be logged)"
         fi
-    fi
 
-    if [ "$IPHONE_OK" = 1 ]; then
-        if iphone "grep -qF '$TOKEN' '$IOS_LOG'" >/dev/null 2>&1; then
-            ok "iPhone heard the probe"
-        elif [ "$IPHONE_ENABLED" = "0" ]; then
-            bad "iPhone ignored the probe (master switch is OFF)"
-        else
-            bad "iPhone did not hear the probe (mesh receive path broken)"
+        if [ "$ATV_OK" = 1 ]; then
+            if adb -s "$ATV_HOST" logcat -d 2>/dev/null | grep -qF "$TOKEN"; then
+                ok "Google TV heard the probe"
+            else
+                bad "Google TV did not hear the probe (mesh receive path broken)"
+            fi
         fi
-    fi
 
-    if reachable "$IPAD_HOST" && ipad "test -f '$IOS_LOG'" >/dev/null 2>&1; then
-        if ipad "grep -qF '$TOKEN' '$IOS_LOG'" >/dev/null 2>&1; then
-            ok "iPad heard the probe"
-        else
-            info "iPad did not log the probe (asleep or master switch off)"
+        if [ "$IPHONE_OK" = 1 ]; then
+            if iphone "grep -qF '$TOKEN' '$IOS_LOG'" >/dev/null 2>&1; then
+                ok "iPhone heard the probe"
+            elif [ "$IPHONE_ENABLED" = "0" ]; then
+                bad "iPhone ignored the probe (master switch is OFF)"
+            else
+                bad "iPhone did not hear the probe (mesh receive path broken)"
+            fi
+        fi
+
+        if reachable "$IPAD_HOST" 22 && ipad "test -f '$IOS_LOG'" >/dev/null 2>&1; then
+            if ipad "grep -qF '$TOKEN' '$IOS_LOG'" >/dev/null 2>&1; then
+                ok "iPad heard the probe"
+            else
+                info "iPad did not log the probe (asleep, off, or ANNOUNCE is silent on iOS)"
+            fi
         fi
     fi
 fi

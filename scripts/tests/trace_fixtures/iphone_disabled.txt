@@ -1,0 +1,4 @@
+[mac    ] 2026-10-27T21:00:31Z [Mesh] Received 'ANNOUNCE' from 'Chris's iPhone'
+[iphone ] 2026-10-27T21:01:31Z iOS Playback Started (app: com.apple.Music). Connected: None
+[iphone ] 2026-10-27T21:01:31Z [AudioHandoff] Deferring REQUEST_AUDIO for WH-1000XM3 by 2.0s to allow AirPlay route stabilization
+[mac    ] 2026-10-27T21:01:34Z [MediaRemote] State: idle -> idle, App: nil, Track: nil

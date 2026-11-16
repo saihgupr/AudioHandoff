@@ -1,0 +1,4 @@
+[iphone ] 21:21:10 iOS Playback Started (app: com.apple.Music). Connected: None
+[iphone ] 21:21:12 Broadcasting REQUEST_AUDIO to peers for WH-1000XM3 (CC:98:8B:F4:97:BA)
+[mac    ] 21:21:12 [Mesh] Received 'REQUEST_AUDIO' from 'Chris's iPhone' (192.168.1.2)
+[mac    ] 21:21:12 [YIELD] Local: Releasing WH-1000XM3 to Chris's iPhone

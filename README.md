@@ -139,6 +139,20 @@ ATV_HOST="192.168.1.50:5555" ./deploy.sh android
 
 ---
 
+## Troubleshooting
+
+If a handoff does not happen, start with the one-shot workflow:
+
+```bash
+./scripts/ah_repro.sh --initiator iphone --holder mac
+```
+
+It checks device health, captures one attempt, and names the first missing hop
+in the handoff chain with a likely cause and next action. See
+[docs/DEBUGGING.md](docs/DEBUGGING.md) for the full method.
+
+---
+
 ## Protocol Overview (Port 58240)
 
 All messages are exchanged via UDP broadcast as JSON payloads:

@@ -1,0 +1,10 @@
+[iphone ] 21:01:31 iOS Playback Started (app: com.apple.Music). Connected: None
+[iphone ] 21:01:31 Broadcasting REQUEST_AUDIO to peers for WH-1000XM3 (CC:98:8B:F4:97:BA)
+[mac    ] 21:01:31 [Mesh] Received 'REQUEST_AUDIO' from 'Chris's iPhone' (192.168.1.2)
+[mac    ] 21:01:31 [Coordinator] Recv REQUEST_AUDIO from 'Chris's iPhone' for 'WH-1000XM3'
+[mac    ] 21:01:31 [YIELD] Local: Releasing WH-1000XM3 to Chris's iPhone
+[iphone ] 21:01:32 [Mesh] Peer 'Mac Mini' acknowledged release for 'WH-1000XM3'; waiting for RELEASE_AUDIO.
+[mac    ] 21:01:32 [RELEASE] Local: Disconnected WH-1000XM3 for Chris's iPhone
+[iphone ] 21:01:33 Fallback timeout expired (600ms) -> triggering direct connect to WH-1000XM3 (reason: fallback race)
+[iphone ] 21:01:34 Managed device connected: WH-1000XM3 — broadcasting CLAIM_AUDIO
+[mac    ] 21:01:34 [Mesh] Received 'CLAIM_AUDIO' from 'Chris's iPhone' (192.168.1.2)

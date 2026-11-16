@@ -1,0 +1,4 @@
+[iphone ] 21:11:00 iOS Playback Started (app: com.apple.Music). Connected: None
+[iphone ] 21:11:02 Broadcasting REQUEST_AUDIO to peers for WH-1000XM3 (CC:98:8B:F4:97:BA)
+[mac    ] 21:11:02 [Mesh] Received 'REQUEST_AUDIO' from 'Chris's iPhone' (192.168.1.2)
+[mac    ] 21:11:02 [Coordinator] Defending headphones: local output is actively producing audio (untracked playback, e.g. AirPlay receiver). Ignoring REQUEST_AUDIO from 'Chris's iPhone'

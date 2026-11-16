@@ -1,0 +1,11 @@
+[iphone ] 17:44:42 iOS Playback Started (app: Music). Connected: None
+[iphone ] 17:44:45 Broadcasting REQUEST_AUDIO to peers for WH-1000XM3 (CC:98:8B:F4:97:BA)
+[mac    ] 22:44:45 [Mesh] Received 'REQUEST_AUDIO' from iPhone (192.168.1.2) for 'WH-1000XM3'
+[mac    ] 22:44:45 [Mesh] Sent RELEASE_ACK -> 255.255.255.255:58240 (376 bytes)
+[ipad   ] 17:44:44 [Mesh] Received 'REQUEST_AUDIO' from 'iPhone' (192.168.1.2)
+[ipad   ] 17:44:45 Disconnecting WH-1000XM3 (CC:98:8B:F4:97:BA) on behalf of remote node 'iPhone'...
+[ipad   ] 17:44:45 Disconnect result for WH-1000XM3: SUCCESS — broadcasting RELEASE_AUDIO to 'iPhone'
+[mac    ] 22:44:45 [Coordinator] Yield to 'iPhone' superseded (generation 4 != 5). Cancelling pending yield.
+[iphone ] 17:44:45 [Mesh] Received 'RELEASE_AUDIO' from 'iPad' (192.168.1.3)
+[iphone ] 17:44:45 Remote node 'iPad' released audio for 'WH-1000XM3'. Connecting immediately on iOS!
+[iphone ] 17:44:58 Managed device connected: WH-1000XM3 — broadcasting CLAIM_AUDIO
