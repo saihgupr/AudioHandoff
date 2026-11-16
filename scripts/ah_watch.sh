@@ -85,11 +85,11 @@ echo ""
 tail -n 0 -F "$MAC_LOG" 2>/dev/null | prefix "[mac   ]" &
 PIDS+=($!)
 
-"${IPHONE_SSH[@]}" "$IPHONE_USER@$IPHONE_HOST" "tail -n 0 -F '$IOS_LOG' 2>/dev/null" | prefix "[iphone]" &
+"${IPHONE_SSH[@]}" "$IPHONE_USER@$IPHONE_HOST" "echo '[watch] iphone stream live'; tail -n 0 -F '$IOS_LOG' 2>/dev/null" | prefix "[iphone]" &
 PIDS+=($!)
 
 if [ "$WATCH_IPAD" = 1 ]; then
-    "${IPAD_SSH[@]}" "$IPAD_USER@$IPAD_HOST" "tail -n 0 -F '$IOS_LOG' 2>/dev/null" | prefix "[ipad  ]" &
+    "${IPAD_SSH[@]}" "$IPAD_USER@$IPAD_HOST" "echo '[watch] ipad stream live'; tail -n 0 -F '$IOS_LOG' 2>/dev/null" | prefix "[ipad  ]" &
     PIDS+=($!)
 fi
 

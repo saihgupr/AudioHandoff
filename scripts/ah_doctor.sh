@@ -29,6 +29,8 @@ IPAD_USER="${IPAD_USER:-mobile}"
 IPAD_PASS="${IPAD_PASS:-}"
 MAC_LOG="${MAC_LOG:-/tmp/audiohandoff_mac.log}"
 IOS_LOG="${IOS_LOG:-/tmp/audiohandoff_ios.log}"
+HEADPHONE_NAME="${HEADPHONE_NAME:-WH-1000XM3}"
+HEADPHONE_ADDR="${HEADPHONE_ADDR:-CC:98:8B:F4:97:BA}"
 
 PROBE=1
 for arg in "$@"; do
@@ -51,6 +53,16 @@ REPORT="$OUT_DIR/report.txt"
 FAILURES=0
 WARNINGS=0
 CHECKS=0
+
+# Last known link state for each device, filled in by its own section.
+MAC_LINK="unknown"
+MAC_LINK_EVIDENCE=""
+IPHONE_LINK="unknown"
+IPHONE_LINK_EVIDENCE=""
+IPAD_LINK="unknown"
+IPAD_LINK_EVIDENCE=""
+TV_LINK="unknown"
+TV_LINK_EVIDENCE=""
 
 say()  { printf '%s\n' "$*" | tee -a "$REPORT"; }
 ok()   { CHECKS=$((CHECKS + 1)); say "  [ OK ] $*"; }
@@ -86,6 +98,24 @@ reachable() {
         nc -z -G 2 "$host" "$port" >/dev/null 2>&1 && return 0
     fi
     ping -c 1 -W 1000 "$host" >/dev/null 2>&1
+}
+
+ios_link_state() {
+    # iOS has no CLI for A2DP state, so use the tweak's own last logged
+    # connect/disconnect line for the headphone. Prints "state|evidence".
+    local text="$1" line
+    line="$(printf '%s\n' "$text" \
+        | grep -E "Managed device connected: *${HEADPHONE_NAME}|Device (dis)?connected: *${HEADPHONE_NAME}" \
+        | tail -1 || true)"
+    if [ -z "$line" ]; then
+        printf 'unknown|no connect/disconnect line in the log'
+        return
+    fi
+    case "$line" in
+        *disconnected:*) printf 'not connected|%s' "$line" ;;
+        *connected:*)    printf 'connected|%s' "$line" ;;
+        *)               printf 'unknown|%s' "$line" ;;
+    esac
 }
 
 say "AudioHandoff doctor  $(date '+%Y-%m-%d %H:%M:%S %Z')"
@@ -133,6 +163,16 @@ if [ -f "$MAC_LOG" ]; then
     fi
 else
     warn "No $MAC_LOG yet (app logs only after events)"
+fi
+
+if command -v blueutil >/dev/null 2>&1; then
+    MAC_ADDR_KEY="$(printf '%s' "$HEADPHONE_ADDR" | tr '[:upper:]' '[:lower:]' | tr ':' '-')"
+    if blueutil --connected 2>/dev/null | grep -qiF "$MAC_ADDR_KEY"; then
+        MAC_LINK="connected"
+    else
+        MAC_LINK="not connected"
+    fi
+    MAC_LINK_EVIDENCE="live Bluetooth link"
 fi
 
 # ---------------------------------------------------------------------------
@@ -204,6 +244,10 @@ if [ "$IPHONE_OK" = 1 ]; then
     else
         warn "No $IOS_LOG yet (tweak logs only after events)"
     fi
+
+    IPHONE_LINK_STATE="$(ios_link_state "$(iphone "grep -E 'Managed device connected|Device (dis)?connected' '$IOS_LOG' 2>/dev/null | tail -n 20" 2>/dev/null || true)")"
+    IPHONE_LINK="${IPHONE_LINK_STATE%%|*}"
+    IPHONE_LINK_EVIDENCE="${IPHONE_LINK_STATE#*|}"
 fi
 
 # ---------------------------------------------------------------------------
@@ -221,6 +265,9 @@ if reachable "$IPAD_HOST"; then
         if ipad "test -f '$IOS_LOG'" >/dev/null 2>&1; then
             ok "Log present ($(ipad "wc -l < '$IOS_LOG'" | tr -d ' ') lines)"
             ipad "tail -n 120 '$IOS_LOG'" > "$OUT_DIR/ipad_tail.log" 2>/dev/null || true
+            IPAD_LINK_STATE="$(ios_link_state "$(ipad "grep -E 'Managed device connected|Device (dis)?connected' '$IOS_LOG' 2>/dev/null | tail -n 20" 2>/dev/null || true)")"
+            IPAD_LINK="${IPAD_LINK_STATE%%|*}"
+            IPAD_LINK_EVIDENCE="${IPAD_LINK_STATE#*|}"
         fi
     else
         info "iPad at $IPAD_HOST is up but SSH is not reachable; skipping"
@@ -291,6 +338,12 @@ if [ "$ATV_OK" = 1 ]; then
 
     BT="$(adb -s "$ATV_HOST" shell dumpsys bluetooth_manager 2>/dev/null | tr -d '\r' || true)"
     printf '%s\n' "$BT" > "$OUT_DIR/atv_bluetooth.txt"
+    TV_STATE="$(printf '%s\n' "$BT" | grep -F "$HEADPHONE_ADDR" | tail -1 || true)"
+    case "$TV_STATE" in
+        *NotConnected*) TV_LINK="not connected"; TV_LINK_EVIDENCE="live A2DP state" ;;
+        *Connected*)    TV_LINK="connected";     TV_LINK_EVIDENCE="live A2DP state" ;;
+        *)              TV_LINK="unknown" ;;
+    esac
     if printf '%s' "$BT" | grep -q 'WH-1000\|Bose\|AirPods\|Headphone\|Buds'; then
         CONNECTED_TARGET="$(printf '%s\n' "$BT" | grep -E 'mConnectionState: CONNECTED' | head -1 || true)"
         if [ -n "$CONNECTED_TARGET" ]; then
@@ -366,13 +419,42 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+section "Headphone owner"
+# ---------------------------------------------------------------------------
+say "  $HEADPHONE_NAME ($HEADPHONE_ADDR)"
+say "$(printf '  %-10s %-14s %s' "Mac Mini" "$MAC_LINK" "$MAC_LINK_EVIDENCE")"
+say "$(printf '  %-10s %-14s %s' "iPhone" "$IPHONE_LINK" "$IPHONE_LINK_EVIDENCE")"
+say "$(printf '  %-10s %-14s %s' "iPad" "$IPAD_LINK" "$IPAD_LINK_EVIDENCE")"
+say "$(printf '  %-10s %-14s %s' "Google TV" "$TV_LINK" "$TV_LINK_EVIDENCE")"
+info "Mac and Google TV are live checks; iPhone and iPad show their last logged state"
+
+OWNERS=""
+[ "$MAC_LINK" = "connected" ] && OWNERS="$OWNERS Mac"
+[ "$IPHONE_LINK" = "connected" ] && OWNERS="$OWNERS iPhone"
+[ "$IPAD_LINK" = "connected" ] && OWNERS="$OWNERS iPad"
+[ "$TV_LINK" = "connected" ] && OWNERS="$OWNERS GoogleTV"
+OWNER_COUNT="$(printf '%s' "$OWNERS" | wc -w | tr -d ' ')"
+
+if [ "$OWNER_COUNT" -eq 0 ]; then
+    warn "Nobody reports $HEADPHONE_NAME connected - a handoff test cannot succeed until the headphones are on and connected to one device"
+elif [ "$OWNER_COUNT" -eq 1 ]; then
+    ok "Headphone owner:$OWNERS"
+else
+    warn "Split ownership:$OWNERS all report $HEADPHONE_NAME - this is the churn that needs arbitration"
+fi
+
+# ---------------------------------------------------------------------------
 section "Summary"
 # ---------------------------------------------------------------------------
 say "  Checks: $CHECKS   Warnings: $WARNINGS   Failures: $FAILURES"
 say "  Artifacts: $OUT_DIR"
 
 if [ "$FAILURES" -eq 0 ]; then
-    say "  Result: HEALTHY (ready for a handoff test)"
+    if [ "$OWNER_COUNT" -eq 0 ]; then
+        say "  Result: HEALTHY, but nobody holds $HEADPHONE_NAME (handoff tests will fail)"
+    else
+        say "  Result: HEALTHY (ready for a handoff test)"
+    fi
     exit 0
 else
     say "  Result: NEEDS ATTENTION (fix FAIL items above first)"

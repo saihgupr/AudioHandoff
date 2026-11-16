@@ -35,6 +35,12 @@ blocked on some home networks even when the devices are reachable.
 It writes `report.txt` plus per-device log snapshots to
 `/tmp/ah_doctor_<timestamp>/`. Run it before every test and after every deploy.
 
+The `Headphone owner` section is the one line to read first. It shows what each
+device reports for the target headphones and ends with either `Headphone owner:
+<device>`, `Nobody reports ... connected`, or `Split ownership`. If nobody holds
+them, a handoff test cannot succeed no matter what the rest of the report says,
+and the summary says so instead of claiming the system is ready.
+
 If the doctor says `HEALTHY`, the next step is a live reproduction.
 
 ## Reproduce and classify in one command
@@ -59,6 +65,11 @@ yourself:
 
 Useful options for `ah_repro.sh`:
 
+- `--drive` pauses the holder, pauses the initiator so its playback is a fresh
+  start, presses play itself, and waits for playback to actually begin before
+  capturing. No manual timing. It drives iPhone and iPad through
+  RemoteCompanion's `rc-client`, the Google TV through `adb`, and the Mac
+  through the Music app.
 - `--seconds 30` gives the initiator more time if playback starts slowly.
   The default is 20 seconds; raise it if your music app takes a while to
   begin playing after you press play.
