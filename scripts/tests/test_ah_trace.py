@@ -32,6 +32,9 @@ class TraceClassificationTests(unittest.TestCase):
         self.assertIsNone(result["first_missing"])
         self.assertEqual(len(result["timeline"]), 7)
         self.assertTrue(all(item["present"] for item in result["timeline"]))
+        # A broadcast ACK that another peer ignores is normal, not a misaddress.
+        names = [signal["name"] for signal in result["specials"]]
+        self.assertNotIn("wrong-recipient", names)
 
     def test_holder_defence_is_reported_as_a_special_signal(self):
         result = classify_fixture("holder_defended.txt")

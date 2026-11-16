@@ -84,83 +84,8 @@ else
 fi
 
 # --- playback driver (used by --drive) --------------------------------------
-# RemoteCompanion's rc-client lives on the phones; the Mac has no equivalent,
-# so a Mac is driven through the Music app only.
-device_kind() {
-    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-        iphone|ios) echo iphone ;;
-        ipad) echo ipad ;;
-        mac|macos|macmini|mac-mini|macmini*) echo mac ;;
-        android|atv|tv|googletv|google-tv) echo android ;;
-        *) echo unknown ;;
-    esac
-}
-
-rc_client() {
-    # $1 = iphone|ipad, $2 = single-word rc-client command
-    local dev="$1" cmd="$2" host user
-    local -a ssh_cmd
-    if [ "$dev" = "ipad" ]; then
-        ssh_cmd=("${IPAD_SSH[@]}"); host="$IPAD_HOST"; user="$IPAD_USER"
-    else
-        ssh_cmd=("${IPHONE_SSH[@]}"); host="$IPHONE_HOST"; user="$IPHONE_USER"
-    fi
-    "${ssh_cmd[@]}" "$user@$host" \
-        "PATH=/var/jb/usr/bin:/var/jb/bin:/usr/bin:/bin:\$PATH; rc-client $cmd" 2>/dev/null | tr -d '\r' | tail -1
-}
-
-device_pause() {
-    case "$1" in
-        iphone|ipad)
-            rc_client "$1" pause >/dev/null 2>&1 || true
-            ;;
-        android)
-            adb -s "$ATV_HOST" shell cmd media_session dispatch pause >/dev/null 2>&1 || true
-            ;;
-        mac)
-            if pgrep -x Music >/dev/null 2>&1; then
-                osascript -e 'tell application "Music" to pause' >/dev/null 2>&1 || true
-            else
-                echo "      (Music is not running on the Mac, nothing to pause)"
-            fi
-            ;;
-    esac
-}
-
-device_play() {
-    case "$1" in
-        iphone|ipad)
-            rc_client "$1" play >/dev/null 2>&1 || true
-            ;;
-        android)
-            adb -s "$ATV_HOST" shell cmd media_session dispatch play >/dev/null 2>&1 || true
-            ;;
-        mac)
-            open -a Music >/dev/null 2>&1 || true
-            sleep 1
-            osascript -e 'tell application "Music" to play' >/dev/null 2>&1 || true
-            ;;
-    esac
-}
-
-device_playing() {
-    case "$1" in
-        iphone|ipad)
-            [ "$(rc_client "$1" is-playing)" = "YES" ]
-            ;;
-        android)
-            # Android prints the state name, e.g. state=PlaybackState {state=PLAYING(3)
-            adb -s "$ATV_HOST" shell dumpsys media_session 2>/dev/null | grep -q 'state=PlaybackState {state=PLAYING'
-            ;;
-        mac)
-            # Only lines written after the play command count.
-            tail -n "+$((MAC_BASELINE + 1))" "$MAC_LOG" 2>/dev/null | grep -q 'Playback Started'
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
+# Shared with ./scripts/ah_play.sh so the CLI and --drive cannot drift.
+. "$ROOT/scripts/ah_play.sh"
 
 wait_for_playback() {
     # A fresh iOS playback start can take ~15s to register. Prints elapsed seconds.

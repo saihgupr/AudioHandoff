@@ -361,19 +361,27 @@ def classify(records, initiator="iphone", holder="mac"):
             device = device_of(source, text)
             if required_role and role_for(device) != required_role:
                 continue
-            if regex.search(text):
-                specials.append(
-                    {
-                        "name": name,
-                        "source": source,
-                        "device": device,
-                        "line": number,
-                        "text": text.strip(),
-                        "explanation": explanation,
-                        "action": action,
-                    }
-                )
-                break
+            if not regex.search(text):
+                continue
+            if name == "wrong-recipient":
+                # RELEASE_ACK and RELEASE_AUDIO are broadcasts. A peer other
+                # than the addressee ignoring one is normal, so only flag it
+                # when the packet named neither the initiator nor the holder.
+                first = re.search(r"'([^']{2,40})'", text)
+                if first and normalize_device(first.group(1)) in {initiator, holder}:
+                    continue
+            specials.append(
+                {
+                    "name": name,
+                    "source": source,
+                    "device": device,
+                    "line": number,
+                    "text": text.strip(),
+                    "explanation": explanation,
+                    "action": action,
+                }
+            )
+            break
 
     other_holder = None
     for source, number, text in records:

@@ -8,3 +8,4 @@
 [iphone ] 21:01:33 Fallback timeout expired (600ms) -> triggering direct connect to WH-1000XM3 (reason: fallback race)
 [iphone ] 21:01:34 Managed device connected: WH-1000XM3 — broadcasting CLAIM_AUDIO
 [mac    ] 21:01:34 [Mesh] Received 'CLAIM_AUDIO' from 'Chris's iPhone' (192.168.1.2)
+[tv    ] 11-16 21:01:34.200 I/AHCoordinator( 1760): RELEASE_ACK was for 'iPhone' (not me: 'Google TV') — ignoring
