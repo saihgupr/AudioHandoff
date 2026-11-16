@@ -61,16 +61,20 @@ def build_packet(event_type, sender_name, sender_id, headphone, address, state,
 
 def send_packet(packet, ips, repeat):
     raw = json.dumps(packet).encode("utf-8")
-    targets = [BROADCAST] + ips
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     errors = 0
+    unicast_sent = 0
     try:
         for _ in range(repeat):
-            for target in targets:
+            # Broadcast sendto succeeds locally even when the packet never
+            # leaves the machine, so it is not proof of a usable mesh path.
+            for target in [BROADCAST] + ips:
                 try:
                     sock.sendto(raw, (target, PORT))
                     print(f"[+] {packet['type']} -> {target}:{PORT} ({len(raw)} bytes)")
+                    if target != BROADCAST:
+                        unicast_sent += 1
                 except OSError as exc:
                     errors += 1
                     print(f"[!] {packet['type']} -> {target}:{PORT} failed: {exc}")
@@ -78,7 +82,7 @@ def send_packet(packet, ips, repeat):
                 time.sleep(0.2)
     finally:
         sock.close()
-    return errors
+    return unicast_sent, errors
 
 
 def listen(seconds):
@@ -151,10 +155,11 @@ def main():
         args.recipient_id,
         args.recipient_name,
     )
-    errors = send_packet(packet, ips, args.repeat)
-    expected = (len(ips) + 1) * args.repeat
-    if errors == expected:
-        print("[!] No probe packet could be sent.", file=sys.stderr)
+    unicast_sent, errors = send_packet(packet, ips, args.repeat)
+    if errors:
+        print(f"[!] {errors} send(s) failed; receive checks may be unreliable.", file=sys.stderr)
+    if unicast_sent == 0 and errors:
+        print("[!] No unicast probe packet could be sent.", file=sys.stderr)
         sys.exit(1)
 
 

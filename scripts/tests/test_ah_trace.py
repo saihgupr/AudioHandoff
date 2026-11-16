@@ -44,12 +44,18 @@ class TraceClassificationTests(unittest.TestCase):
         self.assertEqual(result["first_missing"], "B2")
         self.assertIn("RELEASE_ACK", result["action"] + result["cause"])
 
-    def test_third_party_handoff_is_not_counted_as_this_one(self):
+    def test_third_party_handoff_is_reported_as_completed_elsewhere(self):
         result = classify_fixture("other_holder.txt")
-        self.assertEqual(result["first_missing"], "C")
+        self.assertIsNone(result["first_missing"])
+        self.assertTrue(result["completed_by_other_holder"])
         self.assertEqual(result["other_holder"]["device"], "ipad")
         d_hop = next(item for item in result["timeline"] if item["hop"] == "D")
         self.assertFalse(d_hop["present"])
+
+    def test_unattributed_log_is_low_confidence(self):
+        records = [("plain.log", 1, "something happened with no device tag")]
+        result = ah_trace.classify(records)
+        self.assertTrue(result["low_confidence"])
 
     def test_empty_input_is_rejected(self):
         code = ah_trace.main(["--log", os.path.join(FIXTURES, "does_not_exist.txt")])

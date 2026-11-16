@@ -831,11 +831,17 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 // and must not make the requester wait for a release from us.
                 if let holder = priorHolder,
                    holder.peerName != message.sender.name,
-                   !holder.deviceName.isEmpty,
+                   holder.deviceName != "Headphones",
+                   !holder.deviceName.contains(":"),
                    holder.deviceName.caseInsensitiveCompare(activeName) == .orderedSame,
-                   Date().timeIntervalSince(holder.timestamp) < 60 {
+                   Date().timeIntervalSince(holder.timestamp) < 60,
+                   clusterPeers.values.contains(where: { peer in
+                       peer.name == holder.peerName && Date().timeIntervalSince(peer.lastHeard) < 30
+                   }) {
+                    activePeerHolder = priorHolder
                     AHLogMac("[Coordinator] Not acknowledging REQUEST_AUDIO from '\(message.sender.name)': \(holder.peerName) claimed \(holder.deviceName) recently and has not released it")
                     recordDiagnostic(decision: "IGNORED", reason: "Another peer holds \(holder.deviceName)", details: "Holder: \(holder.peerName). Requester: \(message.sender.name)", userFacing: false)
+                    onStateChanged?(statusDescription)
                     return
                 }
 

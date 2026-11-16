@@ -2,12 +2,13 @@
 """
 AudioHandoff trace classifier.
 
-Reads captured device logs from one handoff attempt and reports the first
-missing hop in the handoff chain, with a likely cause and next action.
+Reads the tagged capture from one handoff attempt and reports the first
+missing hop, with a likely cause and next action.
 
 Evidence is scoped to device roles. A line from a third device describing its
 own handoff is not accepted as proof that the initiator and holder completed
-theirs. This matters in a mesh where several peers log similar events at once.
+theirs. Hops must also appear in order in the merged stream, so evidence from
+two different attempts cannot be stitched into one verdict.
 
 Usage:
   ./scripts/ah_trace.py --dir /tmp/ah_repro_20261116_211500 \
@@ -106,7 +107,6 @@ HOP_PATTERNS = {
     ],
 }
 
-# Special signals have an optional required role.
 SPECIAL_SIGNALS = [
     (
         "holder-defended",
@@ -116,6 +116,15 @@ SPECIAL_SIGNALS = [
         "AUDIO_IN_USE rule working as designed, not a mesh or Bluetooth bug.",
         "Pause the holder first, enable Auto-Transfer When Playing on the "
         "holder, or use a manual Connect (priority 50).",
+    ),
+    (
+        "takeover-protection",
+        r"suppressed: \d+ peer\(s\) playing and Auto-Transfer OFF",
+        "initiator",
+        "The initiator saw another peer playing and Auto-Transfer was off, so "
+        "it deliberately did not request the headphones.",
+        "Pause the playing peer or enable Auto-Transfer When Playing on the "
+        "initiator, then retry.",
     ),
     (
         "airplay-sender",
@@ -185,12 +194,12 @@ CAUSES = {
         "Check the holder's bound socket and its A2DP connection state.",
     ),
     "C": (
-        "The holder received the request but did not begin yielding. Its "
-        "Auto-Transfer toggle or audio-flow defence may have rejected it, or "
-        "another peer was the real holder and released the headphones first.",
-        "Check the holder's Auto-Transfer When Playing toggle and any "
-        "'Defending headphones' or AUDIO_IN_USE line. If another peer performed "
-        "the yield, check that device's connection state instead.",
+        "The configured holder received the request but did not begin yielding. "
+        "Its Auto-Transfer toggle or audio-flow defence may have rejected it, "
+        "or another peer was the real holder and released the headphones first.",
+        "Check the configured holder's toggle and any Defending headphones or "
+        "AUDIO_IN_USE line. If another peer performed the yield, check that "
+        "device's connection state instead.",
     ),
     "D": (
         "The holder started to yield but never sent RELEASE_AUDIO. This is "
@@ -219,33 +228,44 @@ TIME_PATTERNS = [
 ]
 
 DEVICE_ALIASES = {
-    "macos": "mac",
-    "mac": "mac",
-    "iphone": "iphone",
-    "ipad": "ipad",
-    "ios": "iphone",
-    "android": "android",
-    "tv": "android",
-    "atv": "android",
+    "macos": "mac", "mac": "mac", "macmini": "mac", "macstudio": "mac",
+    "macbook": "mac", "iphone": "iphone", "ipad": "ipad", "ios": "iphone",
+    "android": "android", "tv": "android", "atv": "android",
+    "googletv": "android",
 }
+
+SOURCE_PREFIXES = (
+    ("mac", "mac"), ("iphone", "iphone"), ("ipad", "ipad"),
+    ("atv", "android"), ("tv", "android"), ("android", "android"),
+)
 
 
 def normalize_device(name):
-    return DEVICE_ALIASES.get((name or "").strip().lower(), (name or "").strip().lower())
+    key = re.sub(r"[^a-z0-9]", "", (name or "").strip().lower())
+    return DEVICE_ALIASES.get(key, (name or "").strip().lower())
 
 
 def device_of(source, text):
-    head = text[:14].lower()
     name = source.lower()
-    if name.startswith("mac") or "[mac" in head:
-        return "mac"
-    if name.startswith("iphone") or "[iphone" in head:
-        return "iphone"
-    if name.startswith("ipad") or "[ipad" in head:
-        return "ipad"
-    if name.startswith("tv") or name.startswith("android") or "[tv" in head:
-        return "android"
+    for prefix, device in SOURCE_PREFIXES:
+        if name.startswith(prefix):
+            return device
+    head = text[:14].lower()
+    for prefix, device in SOURCE_PREFIXES:
+        if "[" + prefix in head:
+            return device
     return ""
+
+
+def attributed_device(text, initiator, holder):
+    """Return a device explicitly named as the actor of this line, if any."""
+    names = re.findall(r"'([^']{2,40})'", text)
+    named = set()
+    for raw in names:
+        device = normalize_device(raw)
+        if device in {initiator, holder, "iphone", "ipad", "mac", "android"}:
+            named.add(device)
+    return named - {initiator, holder}
 
 
 def _short_time(text):
@@ -254,22 +274,6 @@ def _short_time(text):
         if match:
             return match.group(1)
     return ""
-
-
-def mentions_other_device(text, initiator, holder):
-    """True when a line names a device that is neither initiator nor holder."""
-    lowered = text.lower()
-    named = set()
-    for token, device in (
-        ("google tv", "android"),
-        ("mac mini", "mac"),
-        ("macbook", "mac"),
-        ("iphone", "iphone"),
-        ("ipad", "ipad"),
-    ):
-        if token in lowered:
-            named.add(device)
-    return bool(named - {initiator, holder})
 
 
 def load_logs(paths):
@@ -315,15 +319,21 @@ def classify(records, initiator="iphone", holder="mac"):
             return "holder"
         return "other"
 
+    # Walk hops in order and require increasing line numbers in the merged
+    # stream. This stops a late REQUEST and an early CLAIM from different
+    # attempts being combined into one success.
     found = {}
+    cursor = -1
     for hop in HOP_ORDER:
         for required_role, raw_patterns in HOP_PATTERNS[hop]:
             regexes = [re.compile(pattern, re.IGNORECASE) for pattern in raw_patterns]
             for source, number, text in records:
+                if number < cursor:
+                    continue
                 device = device_of(source, text)
                 if role_for(device) != required_role:
                     continue
-                if mentions_other_device(text, initiator, holder):
+                if attributed_device(text, initiator, holder):
                     continue
                 if any(regex.search(text) for regex in regexes):
                     found[hop] = {
@@ -333,6 +343,10 @@ def classify(records, initiator="iphone", holder="mac"):
                         "time": _short_time(text),
                         "text": text.strip(),
                     }
+                    # RELEASE_ACK can be logged by the initiator after the
+                    # holder's yield line, so it must not move the cursor.
+                    if hop != "B2":
+                        cursor = number
                     break
             if hop in found:
                 break
@@ -377,19 +391,40 @@ def classify(records, initiator="iphone", holder="mac"):
             break
 
     skipped = set()
-    if any(signal["name"] == "holder-defended" for signal in specials):
+    if any(
+        signal["name"] == "holder-defended" and signal["device"] == holder
+        for signal in specials
+    ):
         skipped.add("B2")
 
     missing = [hop for hop in HOP_ORDER if hop not in found and hop not in skipped]
     first_missing = missing[0] if missing else None
     cause, action = CAUSES.get(first_missing, ("", "")) if first_missing else ("", "")
 
+    # A handoff can complete with a different device as holder. The user's
+    # question is "did the headphones move", so that is a success, with a
+    # warning that the configured holder was wrong.
+    completed_by_other = bool(
+        other_holder and "E" in found and "F" in found
+    )
+    if completed_by_other:
+        first_missing = None
+        missing = []
+        cause = ""
+        action = ""
+
+    attributed = sum(1 for source, _, text in records if device_of(source, text))
+    low_confidence = attributed == 0
+
     return {
         "initiator": initiator,
         "holder": holder,
         "record_count": len(records),
+        "attributed_lines": attributed,
+        "low_confidence": low_confidence,
         "skipped": sorted(skipped),
         "other_holder": other_holder,
+        "completed_by_other_holder": completed_by_other,
         "timeline": [
             {
                 "hop": hop,
@@ -434,7 +469,11 @@ def render(result):
         lines.append("  {}  {:<2}  {:<42}  {}".format(mark, item["hop"], item["title"], detail))
 
     lines.append("")
-    if result["first_missing"]:
+    if result["low_confidence"]:
+        lines.append("Verdict: cannot classify. No lines carry a device tag; check that this is a captured watch.log with [mac], [iphone], [ipad] or [tv] prefixes.")
+    elif result["completed_by_other_holder"]:
+        lines.append("Verdict: handoff completed, but by a different holder than this scenario assumes.")
+    elif result["first_missing"]:
         hop = result["first_missing"]
         lines.append("First missing hop: {} ({})".format(hop, HOP_TITLES[hop]))
         lines.append("Likely cause: {}".format(result["cause"]))
@@ -448,7 +487,7 @@ def render(result):
         lines.append(
             "Warning: {} (not the configured holder) performed the yield/release. "
             "The headphones were held by a different peer than this scenario assumes.".format(
-                other["device"]
+                other["device"] or "an unidentified peer"
             )
         )
 
@@ -491,7 +530,7 @@ def main(argv=None):
     else:
         print(render(result))
 
-    return 1 if result["first_missing"] else 0
+    return 1 if result["first_missing"] or result["low_confidence"] else 0
 
 
 if __name__ == "__main__":

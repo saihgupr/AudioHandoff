@@ -47,19 +47,29 @@ else
 fi
 
 PIDS=()
+kill_tree() {
+    local parent="$1" signal="$2"
+    local children
+    children="$(ps -eo pid=,ppid= | awk -v p="$parent" '$2 == p { print $1 }')"
+    for child in $children; do
+        kill_tree "$child" "$signal"
+    done
+    kill "$signal" "$parent" 2>/dev/null || true
+}
 cleanup() {
     trap - EXIT INT TERM
-    # Kill direct children, not just the last command of each pipeline.
-    # A remote `tail -F` ignores TERM, so never block on an unbounded wait.
+    # sshpass has an ssh child which has a remote `tail -F` child. Killing
+    # only the direct child leaves both orphans running after the watch stops.
+    # Kill the whole subtree, then escalate, and never block on wait.
     local kids
     kids="$(ps -eo pid=,ppid= | awk -v p="$$" '$2 == p { print $1 }')"
     for pid in $kids; do
-        kill -TERM "$pid" 2>/dev/null || true
+        kill_tree "$pid" -TERM
     done
     sleep 1
     kids="$(ps -eo pid=,ppid= | awk -v p="$$" '$2 == p { print $1 }')"
     for pid in $kids; do
-        kill -KILL "$pid" 2>/dev/null || true
+        kill_tree "$pid" -KILL
     done
     echo ""
     echo "[watch] stopped"

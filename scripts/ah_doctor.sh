@@ -339,7 +339,7 @@ else
             elif [ "$IPHONE_ENABLED" = "0" ]; then
                 bad "iPhone ignored the probe (master switch is OFF)"
             else
-                bad "iPhone did not hear the probe (mesh receive path broken)"
+                warn "iPhone did not log the probe (asleep, or mesh receive path broken)"
             fi
         fi
 
