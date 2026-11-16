@@ -103,6 +103,9 @@ HOP_PATTERNS = {
         ("holder", [
             r"Remote node '.*' claimed audio",
             r"\[Mesh\]\s+Received 'CLAIM_AUDIO'",
+            # Android logs a received claim as "[CLAIM] <peer>: Connected to ...",
+            # so an Android holder proves hop F without a Mesh line.
+            r"\[CLAIM\]\s+[^:]+:\s+(?:Connected to|Took headphone audio)",
         ]),
     ],
 }

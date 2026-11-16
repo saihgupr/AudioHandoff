@@ -57,6 +57,18 @@ class TraceClassificationTests(unittest.TestCase):
         result = ah_trace.classify(records)
         self.assertTrue(result["low_confidence"])
 
+    def test_android_tv_initiator_full_chain(self):
+        records = ah_trace.load_logs(
+            [os.path.join(FIXTURES, "google_tv_initiator.txt")]
+        )
+        result = ah_trace.classify(records, initiator="android", holder="mac")
+        self.assertIsNone(result["first_missing"])
+        self.assertFalse(result["low_confidence"])
+        hop_a = next(item for item in result["timeline"] if item["hop"] == "A")
+        self.assertEqual(hop_a["device"], "android")
+        hop_c = next(item for item in result["timeline"] if item["hop"] == "C")
+        self.assertEqual(hop_c["device"], "mac")
+
     def test_empty_input_is_rejected(self):
         code = ah_trace.main(["--log", os.path.join(FIXTURES, "does_not_exist.txt")])
         self.assertEqual(code, 2)

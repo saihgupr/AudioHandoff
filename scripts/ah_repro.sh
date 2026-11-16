@@ -149,7 +149,8 @@ device_playing() {
             [ "$(rc_client "$1" is-playing)" = "YES" ]
             ;;
         android)
-            adb -s "$ATV_HOST" shell dumpsys media_session 2>/dev/null | grep -q 'state=PlaybackState {state=3'
+            # Android prints the state name, e.g. state=PlaybackState {state=PLAYING(3)
+            adb -s "$ATV_HOST" shell dumpsys media_session 2>/dev/null | grep -q 'state=PlaybackState {state=PLAYING'
             ;;
         mac)
             # Only lines written after the play command count.

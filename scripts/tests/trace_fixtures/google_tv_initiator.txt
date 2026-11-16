@@ -1,0 +1,10 @@
+[tv    ] 11-16 10:00:00.100 I/AHCoordinator( 1760): [PLAY] Media: Playback Started: com.netflix.ninja
+[tv    ] 11-16 10:00:00.300 I/AHCoordinator( 1760): [REQUEST] Local: Requesting audio for WH-1000XM3
+[mac   ] 10:00:00 [Mesh] Received 'REQUEST_AUDIO' from 'Google TV' (192.168.1.105)
+[mac   ] 10:00:00 [Coordinator] Recv REQUEST_AUDIO from 'Google TV' for 'WH-1000XM3'
+[tv    ] 11-16 10:00:00.800 I/AHCoordinator( 1760): [RELEASE] Mac Mini: Acknowledged release for WH-1000XM3; waiting for release
+[mac   ] 10:00:01 [YIELD] Local: Releasing WH-1000XM3 to Google TV
+[mac   ] 10:00:02 [RELEASE] Local: Disconnected WH-1000XM3 for Google TV
+[tv    ] 11-16 10:00:02.600 I/AHCoordinator( 1760): [RELEASE] Mac Mini: Released audio for WH-1000XM3
+[tv    ] 11-16 10:00:03.000 I/AHCoordinator( 1760): [CONNECT] Local: Connected to WH-1000XM3
+[mac   ] 10:00:03 [Mesh] Received 'CLAIM_AUDIO' from 'Google TV' (192.168.1.105)
