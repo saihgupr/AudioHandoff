@@ -287,7 +287,13 @@ def load_logs(paths):
 
 
 def collect_from_dir(directory):
-    names = ["watch.log", "mac.log", "iphone.log", "ipad.log", "tv.log", "android.log"]
+    # watch.log is the tagged capture of exactly one attempt. Raw per-device
+    # tails in the same dossier contain older attempts and must not be mixed
+    # in, or evidence from different times gets stitched into one verdict.
+    watch = os.path.join(directory, "watch.log")
+    if os.path.isfile(watch) and os.path.getsize(watch) > 0:
+        return load_logs([watch])
+    names = ["mac.log", "iphone.log", "ipad.log", "tv.log", "android.log"]
     paths = [os.path.join(directory, name) for name in names]
     paths += [
         os.path.join(directory, name)

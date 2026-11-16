@@ -3,7 +3,7 @@
 # One-shot AudioHandoff reproduction that classifies the failure for you.
 #
 #   ./scripts/ah_repro.sh --initiator iphone --holder mac
-#   ./scripts/ah_repro.sh --initiator iphone --holder mac --seconds 15
+#   ./scripts/ah_repro.sh --initiator iphone --holder mac --seconds 30
 #   ./scripts/ah_repro.sh --initiator iphone --holder mac --skip-doctor
 #
 # What it does:
@@ -38,7 +38,7 @@ IOS_LOG="${IOS_LOG:-/tmp/audiohandoff_ios.log}"
 
 INITIATOR="iphone"
 HOLDER="mac"
-DURATION=12
+DURATION=20
 SKIP_DOCTOR=0
 
 usage() {
@@ -85,6 +85,11 @@ stop_capture() {
     trap - EXIT INT TERM
     if [ -n "$WATCH_PID" ]; then
         kill -TERM "$WATCH_PID" 2>/dev/null || true
+        for _ in 1 2 3 4 5; do
+            kill -0 "$WATCH_PID" 2>/dev/null || break
+            sleep 1
+        done
+        kill -KILL "$WATCH_PID" 2>/dev/null || true
         wait "$WATCH_PID" 2>/dev/null || true
     fi
 }

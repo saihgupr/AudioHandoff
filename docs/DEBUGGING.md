@@ -59,7 +59,9 @@ yourself:
 
 Useful options for `ah_repro.sh`:
 
-- `--seconds 15` gives the initiator more time if playback starts slowly
+- `--seconds 30` gives the initiator more time if playback starts slowly.
+  The default is 20 seconds; raise it if your music app takes a while to
+  begin playing after you press play.
 - `--skip-doctor` repeats a test without re-running the health gate
 
 The health check is advisory so an offline device that is not part of this

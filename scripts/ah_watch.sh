@@ -49,10 +49,18 @@ fi
 PIDS=()
 cleanup() {
     trap - EXIT INT TERM
-    for pid in "${PIDS[@]:-}"; do
-        kill "$pid" 2>/dev/null || true
+    # Kill direct children, not just the last command of each pipeline.
+    # A remote `tail -F` ignores TERM, so never block on an unbounded wait.
+    local kids
+    kids="$(ps -eo pid=,ppid= | awk -v p="$$" '$2 == p { print $1 }')"
+    for pid in $kids; do
+        kill -TERM "$pid" 2>/dev/null || true
     done
-    wait 2>/dev/null || true
+    sleep 1
+    kids="$(ps -eo pid=,ppid= | awk -v p="$$" '$2 == p { print $1 }')"
+    for pid in $kids; do
+        kill -KILL "$pid" 2>/dev/null || true
+    done
     echo ""
     echo "[watch] stopped"
 }
@@ -76,7 +84,8 @@ if [ "$WATCH_IPAD" = 1 ]; then
 fi
 
 adb connect "$ATV_HOST" >/dev/null 2>&1 || true
-adb -s "$ATV_HOST" logcat -v time -s AHCoordinator:V AHService:V AHMediaSession:V AHMesh:V 2>/dev/null | prefix "[tv    ]" &
+# -T 1 avoids replaying the whole logcat buffer into a fresh capture.
+adb -s "$ATV_HOST" logcat -T 1 -v time -s AHCoordinator:V AHService:V AHMediaSession:V AHMesh:V 2>/dev/null | prefix "[tv    ]" &
 PIDS+=($!)
 
 wait
