@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -267,6 +268,31 @@ class MeshNetworkManager private constructor(private val context: Context) {
         }
     }
 
+    @Volatile private var cachedBroadcasts: List<String> = emptyList()
+    @Volatile private var cachedBroadcastsAt: Long = 0L
+
+    private fun broadcastAddresses(): List<String> {
+        val now = System.currentTimeMillis()
+        if (cachedBroadcasts.isNotEmpty() && now - cachedBroadcastsAt < 30_000L) {
+            return cachedBroadcasts
+        }
+        val addrs = mutableListOf(BROADCAST_IP)
+        try {
+            for (nic in NetworkInterface.getNetworkInterfaces()) {
+                if (!nic.isUp || nic.isLoopback) continue
+                for (ifAddr in nic.interfaceAddresses) {
+                    val host = ifAddr.broadcast?.hostAddress ?: continue
+                    if (!addrs.contains(host)) addrs.add(host)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to enumerate broadcast addresses: ${e.message}")
+        }
+        cachedBroadcasts = addrs
+        cachedBroadcastsAt = now
+        return addrs
+    }
+
     fun broadcast(
         type: String,
         targetHeadphone: String = "",
@@ -312,9 +338,17 @@ class MeshNetworkManager private constructor(private val context: Context) {
                 val data = json.toString().toByteArray(Charsets.UTF_8)
                 val sock = socket ?: DatagramSocket()
 
-                // Broadcast
-                val broadcastPacket = DatagramPacket(data, data.size, InetAddress.getByName(BROADCAST_IP), PORT)
-                sock.send(broadcastPacket)
+                // Broadcast to the global address and to each interface's
+                // subnet-directed address. iOS drops the global one on some
+                // Wi-Fi setups while the subnet form arrives, and macOS already
+                // sends both, so an Android sender needs both to reach a phone.
+                for (dest in broadcastAddresses()) {
+                    try {
+                        sock.send(DatagramPacket(data, data.size, InetAddress.getByName(dest), PORT))
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Broadcast to $dest failed: ${e.message}")
+                    }
+                }
 
                 // Unicast to known peer IPs for reliability across subnets / Wi-Fi clients
                 for (peerIp in peerIps) {

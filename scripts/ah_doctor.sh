@@ -338,12 +338,19 @@ if [ "$ATV_OK" = 1 ]; then
 
     BT="$(adb -s "$ATV_HOST" shell dumpsys bluetooth_manager 2>/dev/null | tr -d '\r' || true)"
     printf '%s\n' "$BT" > "$OUT_DIR/atv_bluetooth.txt"
-    TV_STATE="$(printf '%s\n' "$BT" | grep -F "$HEADPHONE_ADDR" | tail -1 || true)"
-    case "$TV_STATE" in
-        *NotConnected*) TV_LINK="not connected"; TV_LINK_EVIDENCE="live A2DP state" ;;
-        *Connected*)    TV_LINK="connected";     TV_LINK_EVIDENCE="live A2DP state" ;;
-        *)              TV_LINK="unknown" ;;
-    esac
+    # The dump masks the MAC, so read the A2DP state machines instead: A2DP is
+    # the profile that carries audio, and this app manages one target headset.
+    TV_A2DP="$(printf '%s\n' "$BT" | grep -E '^[[:space:]]+mConnectionState: ' | sed 's/.*mConnectionState: //' | cut -d, -f1)"
+    # Exact match: "DISCONNECTED" contains "CONNECTED", so a substring test lies.
+    if printf '%s\n' "$TV_A2DP" | grep -qx 'CONNECTED'; then
+        TV_LINK="connected"; TV_LINK_EVIDENCE="live A2DP state"
+    elif printf '%s\n' "$TV_A2DP" | grep -qx 'CONNECTING'; then
+        TV_LINK="connecting"; TV_LINK_EVIDENCE="live A2DP state"
+    elif [ -z "$TV_A2DP" ]; then
+        TV_LINK="unknown"
+    else
+        TV_LINK="not connected"; TV_LINK_EVIDENCE="live A2DP state"
+    fi
     if printf '%s' "$BT" | grep -q 'WH-1000\|Bose\|AirPods\|Headphone\|Buds'; then
         CONNECTED_TARGET="$(printf '%s\n' "$BT" | grep -E 'mConnectionState: CONNECTED' | head -1 || true)"
         if [ -n "$CONNECTED_TARGET" ]; then

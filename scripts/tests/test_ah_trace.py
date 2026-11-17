@@ -60,6 +60,18 @@ class TraceClassificationTests(unittest.TestCase):
         result = ah_trace.classify(records)
         self.assertTrue(result["low_confidence"])
 
+    def test_buffered_holder_yield_still_completes(self):
+        # The iPad yielded before the iPhone's broadcast reached the merged
+        # capture, so line order alone must not hide hop C.
+        records = ah_trace.load_logs(
+            [os.path.join(FIXTURES, "holder_buffered.txt")]
+        )
+        result = ah_trace.classify(records, initiator="iphone", holder="ipad")
+        self.assertIsNone(result["first_missing"])
+        hop_c = next(item for item in result["timeline"] if item["hop"] == "C")
+        self.assertTrue(hop_c["present"])
+        self.assertEqual(hop_c["device"], "ipad")
+
     def test_android_tv_initiator_full_chain(self):
         records = ah_trace.load_logs(
             [os.path.join(FIXTURES, "google_tv_initiator.txt")]

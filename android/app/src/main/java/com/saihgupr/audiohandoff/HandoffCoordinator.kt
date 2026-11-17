@@ -31,7 +31,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     companion object {
         private const val TAG = "AHCoordinator"
         private const val AUTO_RETRY_DELAY_MS = 2000L
-        private const val RECONNECT_COOLDOWN_MS = 5 * 60 * 1000L
+        private const val RECONNECT_COOLDOWN_MS = 60 * 1000L
+        private const val ANNOUNCE_HEARTBEAT_MS = 20 * 1000L
         @Volatile
         private var instance: HandoffCoordinator? = null
 
@@ -121,17 +122,39 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         meshManager.start()
         logEvent("SYS", "Local", "AudioHandoff started on ${meshManager.localDeviceName}")
 
-        // Announce presence after 1s
+        // Announce presence after 1s, then keep announcing. A peer only learns
+        // another peer's IP address by receiving a packet from it, and iOS drops
+        // broadcast frames while its Wi-Fi naps, so a once-at-startup announce
+        // leaves a freshly installed peer unable to reach a phone at all. With a
+        // heartbeat both sides have each other's address and requests go unicast.
         mainHandler.postDelayed({
-            val managed = getTargetHeadphones()
-            val target = managed.firstOrNull() ?: ""
-            meshManager.broadcast(
-                type = "ANNOUNCE",
-                targetHeadphone = target,
-                playbackState = if (isCurrentlyPlaying) "playing" else "idle"
-            )
-            logEvent("ANNOUNCE", "Local", "Broadcasted ANNOUNCE to mesh")
+            announcePresence(log = true)
+            scheduleAnnounceHeartbeat()
         }, 1000L)
+    }
+
+    private var heartbeatRunnable: Runnable? = null
+
+    private fun announcePresence(log: Boolean = false) {
+        val managed = getTargetHeadphones()
+        meshManager.broadcast(
+            type = "ANNOUNCE",
+            targetHeadphone = managed.firstOrNull() ?: "",
+            playbackState = if (isCurrentlyPlaying) "playing" else "idle"
+        )
+        if (log) logEvent("ANNOUNCE", "Local", "Broadcasted ANNOUNCE to mesh")
+    }
+
+    private fun scheduleAnnounceHeartbeat() {
+        heartbeatRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                announcePresence()
+                mainHandler.postDelayed(this, ANNOUNCE_HEARTBEAT_MS)
+            }
+        }
+        heartbeatRunnable = runnable
+        mainHandler.postDelayed(runnable, ANNOUNCE_HEARTBEAT_MS)
     }
 
     private var fallbackConnectRunnable: Runnable? = null
@@ -303,6 +326,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         "com.roku.web.trc",
         "com.teamsmart.videomanager.tv",
         "com.liskovsoft.smarttubetv.beta",
+        "org.smarttube.stable",
         "com.google.android.youtube.tv",
         "com.netflix.ninja",
         "com.amazon.amazonvideo.livingroom",
@@ -393,16 +417,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             if (connectedDev == null && isConnectCoolingDown(targets.first())) {
-                val cooldownTarget = targets.first()
-                val cooldownName = resolveDeviceName(cooldownTarget)
-                val remaining = connectCooldownRemainingMinutes(cooldownTarget)
+                // A failed direct connect is no reason to stay quiet: asking
+                // peers is how a holder gets a chance to yield, and the peer
+                // releasing clears the cooldown again. Only the direct connect
+                // in performConnection() stays blocked.
+                val cooldownName = resolveDeviceName(targets.first())
+                val remaining = connectCooldownRemainingMinutes(targets.first())
                 logEvent(
                     "SYS",
                     "Local",
-                    "Skipping handoff: $cooldownName unreachable, retrying in ${remaining}m"
+                    "$cooldownName failed to connect recently (cooldown ${remaining}m left); asking peers anyway"
                 )
-                notifyStateChanged()
-                return
             }
 
             if (connectedDev == null && !isConnecting) {

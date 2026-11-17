@@ -704,6 +704,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
     NSTimeInterval _lastPlaybackStopTime;         // to distinguish track transitions from genuine play starts
     NSMutableDictionary<NSString *, NSNumber *> *_autoTransferLastRequestTime; // per-target for CLAIM_AUDIO
     dispatch_source_t _fallbackConnectTimer;
+    dispatch_source_t _announceHeartbeatTimer;
 }
 
 
@@ -860,17 +861,41 @@ BOOL AHSystemAudioIsAirPlay(void) {
     AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        NSString *primaryTarget = self->_managedHeadphones.firstObject ?: @"";
-        AHBluetoothDevice *targetDev = [[AHBluetoothManager sharedInstance] findDeviceNamed:primaryTarget orAddress:primaryTarget];
-        NSString *targetName = targetDev.name.length ? targetDev.name : primaryTarget;
-        NSString *targetAddr = targetDev.address ?: @"";
-        [[AHMeshManager sharedInstance] broadcastType:@"ANNOUNCE"
-                                      targetHeadphone:targetName
-                                        targetAddress:targetAddr
-                                              payload:@{
-                                                  @"playback_state": (self->_isCurrentlyPlaying && ![self isAirPlayingToPeer]) ? @"playing" : @"idle"
-                                              }];
+        [self announcePresenceLogging:YES];
+        [self startAnnounceHeartbeat];
     });
+}
+
+- (void)announcePresenceLogging:(BOOL)log {
+    NSString *primaryTarget = self->_managedHeadphones.firstObject ?: @"";
+    AHBluetoothDevice *targetDev = [[AHBluetoothManager sharedInstance] findDeviceNamed:primaryTarget orAddress:primaryTarget];
+    NSString *targetName = targetDev.name.length ? targetDev.name : primaryTarget;
+    NSString *targetAddr = targetDev.address ?: @"";
+    [[AHMeshManager sharedInstance] broadcastType:@"ANNOUNCE"
+                                  targetHeadphone:targetName
+                                    targetAddress:targetAddr
+                                          payload:@{
+                                              @"playback_state": (self->_isCurrentlyPlaying && ![self isAirPlayingToPeer]) ? @"playing" : @"idle"
+                                          }];
+    if (log) AHLog(@"Announced presence to mesh");
+}
+
+// A peer only learns another peer's IP by receiving a packet from it, and iOS
+// drops broadcast frames while its Wi-Fi naps, so announcing once at startup
+// leaves a freshly installed peer unable to reach this device at all. A
+// heartbeat keeps both directions on the reliable unicast path.
+- (void)startAnnounceHeartbeat {
+    if (_announceHeartbeatTimer) return;
+    _announceHeartbeatTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(_announceHeartbeatTimer,
+                              dispatch_time(DISPATCH_TIME_NOW, (int64_t)(20 * NSEC_PER_SEC)),
+                              (uint64_t)(20 * NSEC_PER_SEC),
+                              (uint64_t)(1 * NSEC_PER_SEC));
+    __weak typeof(self) weakSelf = self;
+    dispatch_source_set_event_handler(_announceHeartbeatTimer, ^{
+        [weakSelf announcePresenceLogging:NO];
+    });
+    dispatch_resume(_announceHeartbeatTimer);
 }
 
 - (BOOL)isManagedDevice:(AHBluetoothDevice *)device {

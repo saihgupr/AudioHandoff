@@ -335,8 +335,11 @@ class BluetoothController(private val context: Context) {
                 return@Thread
             }
 
-            // Verify actual connection state before declaring success
-            val maxWaitTime = if (actionName == "connect") 3500L else 1500L
+            // Verify actual connection state before declaring success.
+            // Headsets routinely take 5-9s to bring A2DP up on Android TV, so a
+            // short window reports a false failure for a connection that lands
+            // a couple of seconds later.
+            val maxWaitTime = if (actionName == "connect") 10000L else 1500L
             val pollInterval = 200L
             val startWait = System.currentTimeMillis()
             var succeeded = false

@@ -1,0 +1,23 @@
+[tv    ] 11-16 18:59:41.118 I/AHCoordinator( 1760): RELEASE_AUDIO was for 'iPhone' (not me: 'Google TV') — ignoring
+[mac   ] [2026-11-16T23:59:41Z] [Route] bt=[] output=Mac mini Speakers media=paused holder=WH-1000XM3 on iPhone
+[ipad  ] [2026-11-16T18:59:41Z] [Mesh] Received 'REQUEST_AUDIO' from 'iPhone' (192.168.1.2)
+[ipad  ] [2026-11-16T18:59:41Z] [Mesh] REQUEST_AUDIO from 'iPhone': targetName='WH-1000XM3' targetAddr='CC:98:8B:F4:97:BA' checkList=(
+[ipad  ]     "WH-1000XM3",
+[ipad  ]     "CC:98:8B:F4:97:BA"
+[ipad  ] ) activeDev=WH-1000XM3
+[ipad  ] [2026-11-16T18:59:41Z] Disconnecting WH-1000XM3 (CC:98:8B:F4:97:BA) on behalf of remote node 'iPhone'...
+[ipad  ] [2026-11-16T18:59:41Z] [HUD] Releasing Audio - WH-1000XM3 → iPhone (arrow.triangle.swap)
+[ipad  ] [2026-11-16T18:59:41Z] [BT Notification] Device disconnected: WH-1000XM3 (CC:98:8B:F4:97:BA)
+[ipad  ] [2026-11-16T18:59:41Z] Disconnect result for WH-1000XM3: SUCCESS — broadcasting RELEASE_AUDIO to 'iPhone'
+[iphone] [2026-11-16T23:59:39Z] iOS Playback Started (app: Music). Connected: None
+[iphone] [2026-11-16T23:59:41Z] Broadcasting REQUEST_AUDIO to peers for WH-1000XM3 (CC:98:8B:F4:97:BA)
+[iphone] [2026-11-16T23:59:41Z] Fallback armed (600ms) for WH-1000XM3 (reason: Fallback Timeout (No Peer Holding Link))
+[iphone] [2026-11-16T23:59:41Z] [Mesh] Received 'RELEASE_ACK' from 'iPad' (192.168.1.3)
+[iphone] [2026-11-16T23:59:41Z] [Mesh] Peer 'iPad' acknowledged release for 'WH-1000XM3'; waiting for RELEASE_AUDIO.
+[iphone] [2026-11-16T23:59:41Z] [Mesh] Received 'RELEASE_AUDIO' from 'iPad' (192.168.1.3)
+[iphone] [2026-11-16T23:59:41Z] Remote node 'iPad' released audio for 'WH-1000XM3'. Connecting immediately on iOS!
+[iphone] [2026-11-16T23:59:41Z] Connecting to WH-1000XM3 (WH-1000XM3) (reason: Peer Released Audio, showToast: 1)...
+[ipad  ] [2026-11-16T18:59:43Z] [Mesh] Received 'CLAIM_AUDIO' from 'iPhone' (192.168.1.2)
+[ipad  ] [2026-11-16T18:59:43Z] [Mesh] Remote node 'iPhone' claimed audio (playing: 1)
+[iphone] [2026-11-16T23:59:43Z] [BT Notification] Device connected: WH-1000XM3 (CC:98:8B:F4:97:BA)
+[iphone] [2026-11-16T23:59:43Z] Managed device connected: WH-1000XM3 — broadcasting CLAIM_AUDIO

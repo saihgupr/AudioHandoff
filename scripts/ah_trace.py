@@ -25,6 +25,11 @@ import sys
 
 HOP_ORDER = ["A", "B", "B2", "C", "D", "E", "F"]
 
+# The merged capture interleaves streams from separate machines, so events
+# milliseconds apart can appear in the opposite order. A hop may look this far
+# back in the stream, but only when the evidence comes from a different device.
+CROSS_DEVICE_WINDOW = 30
+
 HOP_TITLES = {
     "A": "Playback detected on the initiator",
     "B": "REQUEST_AUDIO reached the mesh",
@@ -322,18 +327,22 @@ def classify(records, initiator="iphone", holder="mac"):
             return "holder"
         return "other"
 
-    # Walk hops in order and require increasing line numbers in the merged
-    # stream. This stops a late REQUEST and an early CLAIM from different
-    # attempts being combined into one success.
+    # Walk hops in order. Within one device's stream, line order is reliable
+    # and is required. Across devices the merged capture interleaves separate
+    # SSH buffers, so an event that happened milliseconds later can appear a
+    # few lines earlier. Allow that small backward step, which is what a
+    # buffered holder yield looks like, but not a jump to another attempt.
     found = {}
     cursor = -1
+    cursor_device = ""
     for hop in HOP_ORDER:
         for required_role, raw_patterns in HOP_PATTERNS[hop]:
             regexes = [re.compile(pattern, re.IGNORECASE) for pattern in raw_patterns]
             for source, number, text in records:
-                if number < cursor:
-                    continue
                 device = device_of(source, text)
+                if number < cursor:
+                    if device == cursor_device or cursor - number > CROSS_DEVICE_WINDOW:
+                        continue
                 if role_for(device) != required_role:
                     continue
                 if attributed_device(text, initiator, holder):
@@ -350,6 +359,7 @@ def classify(records, initiator="iphone", holder="mac"):
                     # holder's yield line, so it must not move the cursor.
                     if hop != "B2":
                         cursor = number
+                        cursor_device = device
                     break
             if hop in found:
                 break
