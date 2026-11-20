@@ -83,6 +83,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- ADB / automation entry point for "Connect Headphones Here" -->
+        <receiver
+            android:name=".ConnectHereReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.saihgupr.audiohandoff.CONNECT_HERE" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

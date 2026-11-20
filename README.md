@@ -136,6 +136,11 @@ Deploy directly to your Chromecast / Google TV device via ADB:
 ATV_HOST="192.168.1.50:5555" ./deploy.sh android
 ```
 - Launches the **AudioHandoff** Leanback dashboard to configure managed devices, monitor live connection status, and test network handoffs.
+- To take the headphones from another device over ADB (same as the **Connect Headphones Here** button):
+
+```bash
+./scripts/ah_connect_tv.sh
+```
 
 ---
 
