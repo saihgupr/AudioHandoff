@@ -32,6 +32,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         private const val TAG = "AHCoordinator"
         private const val AUTO_RETRY_DELAY_MS = 2000L
         private const val RECONNECT_COOLDOWN_MS = 60 * 1000L
+        private const val MANUAL_TAKEOVER_WINDOW_MS = 10_000L
+        private const val MANUAL_TAKEOVER_FALLBACK_MS = 2000L
         private const val ANNOUNCE_HEARTBEAT_MS = 20 * 1000L
         @Volatile
         private var instance: HandoffCoordinator? = null
@@ -158,6 +160,20 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     }
 
     private var fallbackConnectRunnable: Runnable? = null
+    private var manualTakeoverRunnable: Runnable? = null
+    private var manualTakeoverUntil: Long = 0L
+    private var manualTakeoverTargets: List<String> = emptyList()
+
+    /** True while a user-initiated "connect here" takeover is waiting for peers to yield. */
+    val isManualTakeoverPending: Boolean
+        get() = manualTakeoverUntil > System.currentTimeMillis()
+
+    private fun clearManualTakeover() {
+        manualTakeoverUntil = 0L
+        manualTakeoverTargets = emptyList()
+        manualTakeoverRunnable?.let { mainHandler.removeCallbacks(it) }
+        manualTakeoverRunnable = null
+    }
 
     private fun cancelFallbackTimeout() {
         fallbackConnectRunnable?.let {
@@ -211,6 +227,28 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         fallbackConnectRunnable = runnable
         mainHandler.postDelayed(runnable, delayMs)
         logEvent("SYS", "Local", "Fallback armed (${delayMs}ms) for $targetName")
+    }
+
+    private fun armManualTakeoverFallback(delayMs: Long) {
+        manualTakeoverRunnable?.let { mainHandler.removeCallbacks(it) }
+        val targets = manualTakeoverTargets
+        if (targets.isEmpty()) {
+            manualTakeoverRunnable = null
+            return
+        }
+        val runnable = Runnable {
+            manualTakeoverRunnable = null
+            if (!isManualTakeoverPending) return@Runnable
+            if (bluetoothController.isAnyConnected(targets) != null) {
+                clearManualTakeover()
+                return@Runnable
+            }
+            if (isConnecting) return@Runnable
+            logEvent("CONNECT", "Local", "Manual takeover fallback: connecting directly after ${delayMs}ms")
+            performConnection(targets, "Manual Takeover", isUserInitiated = true)
+        }
+        manualTakeoverRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
     }
 
     fun getTargetHeadphones(): List<String> {
@@ -474,6 +512,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val connectedDev = bluetoothController.isAnyConnected(targets)
         if (connectedDev != null) {
             clearConnectCooldown()
+            clearManualTakeover()
             return
         }
 
@@ -514,6 +553,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             isConnecting = false
             if (success) {
                 clearConnectCooldown()
+                clearManualTakeover()
                 lastRequestBroadcastTime = 0L
                 logEvent("CONNECT", "Local", "Connected to $displayName")
                 if (!meshManager.isTvDevice) {
@@ -528,6 +568,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     success = true
                 )
             } else {
+                clearManualTakeover()
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
                 if (isUserInitiated) {
                     // Only show failure toast on user action, never spam for background automated connection attempts
@@ -544,6 +585,60 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
             notifyStateChanged()
         }
+    }
+
+    /**
+     * User-initiated "connect here". Broadcasts REQUEST_AUDIO with priority 50,
+     * which bypasses the peers' take-over protection (priority < 50) so a peer
+     * that is currently playing pauses and releases the headphones even with
+     * Auto-Transfer OFF. Falls back to a direct Bluetooth connect if nobody
+     * releases, so an offline holder or an unmanaged device cannot block it.
+     */
+    fun requestManualTakeover() {
+        if (!Prefs.isEnabled(context)) {
+            logEvent("SYS", "User", "Manual takeover ignored: AudioHandoff disabled")
+            return
+        }
+        val targets = getTargetHeadphones()
+        if (targets.isEmpty()) {
+            logEvent("ERROR", "Local", "Manual takeover failed: no managed headphones")
+            showToast("No headphones selected")
+            return
+        }
+        val connectedDev = bluetoothController.isAnyConnected(targets)
+        if (connectedDev != null) {
+            val name = resolveDeviceName(connectedDev.name ?: connectedDev.address)
+            logEvent("SYS", "User", "Manual takeover skipped: already connected to $name")
+            showToast("Already connected to $name")
+            return
+        }
+        if (isConnecting) return
+
+        clearManualTakeover()
+        manualTakeoverTargets = targets
+        manualTakeoverUntil = System.currentTimeMillis() + MANUAL_TAKEOVER_WINDOW_MS
+        lastRequestBroadcastTime = System.currentTimeMillis()
+
+        val primaryTarget = targets.first()
+        val devInfo = bluetoothController.findDevice(primaryTarget)
+        val targetName = devInfo?.name ?: primaryTarget
+        val targetAddr = devInfo?.address ?: primaryTarget
+        val resolvedName = resolveDeviceName(targetName)
+
+        logEvent("REQUEST", "User", "Manual takeover: requesting $resolvedName from peers")
+        showToast("Connecting $resolvedName to this device")
+
+        meshManager.broadcast(
+            type = "REQUEST_AUDIO",
+            targetHeadphone = targetName,
+            targetAddress = targetAddr,
+            playbackState = if (isCurrentlyPlaying) "playing" else "idle",
+            appId = if (currentMediaApp.isNotBlank()) currentMediaApp else "manual-takeover",
+            priority = 50
+        )
+
+        armManualTakeoverFallback(MANUAL_TAKEOVER_FALLBACK_MS)
+        notifyStateChanged()
     }
 
     fun performDirectConnect(target: String) {
@@ -679,6 +774,9 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
                 logEvent("RELEASE", message.senderName, "Acknowledged release for $resolved; waiting for release")
                 armFallbackTimeout(targets, displayTarget, 4000L, "Release Ack Timeout")
+                if (isManualTakeoverPending) {
+                    armManualTakeoverFallback(4000L)
+                }
             }
 
             "RELEASE_AUDIO" -> {
@@ -713,11 +811,12 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 logEvent("RELEASE", message.senderName, "Released audio for $resolvedReqTarget")
                 logEvent("SYS", "Local", "Peer release received -> canceling fallback and connecting")
 
-                if (isCurrentlyPlaying && targetsToConnect.isNotEmpty()) {
+                if ((isCurrentlyPlaying || isManualTakeoverPending) && targetsToConnect.isNotEmpty()) {
+                    val manualTakeover = isManualTakeoverPending
                     logEvent("CONNECT", "Local", "Connecting to $resolvedReqTarget...")
                     mainHandler.postDelayed({
                         clearConnectCooldown()
-                        performConnection(targetsToConnect, "Peer Released Audio")
+                        performConnection(targetsToConnect, "Peer Released Audio", isUserInitiated = manualTakeover)
                     }, 150L)
                 }
             }

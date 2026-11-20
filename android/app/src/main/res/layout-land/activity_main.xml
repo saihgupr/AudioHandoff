@@ -287,6 +287,24 @@
                 android:text="Monitoring playback and Bluetooth routing..."
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
+
+            <!-- Force the headphones onto this device from wherever they are -->
+            <Button
+                android:id="@+id/btn_connect_here"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/btn_selector"
+                android:clickable="true"
+                android:focusable="true"
+                android:minHeight="0dp"
+                android:text="Connect Headphones Here"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
         </LinearLayout>
 
         <!-- Managed Devices Section Header -->

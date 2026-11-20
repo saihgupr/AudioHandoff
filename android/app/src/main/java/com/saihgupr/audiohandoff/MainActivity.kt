@@ -46,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDeviceBadge: TextView
     private lateinit var recyclerDevices: RecyclerView
     private lateinit var recyclerLogs: RecyclerView
+    private var btnConnectHere: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +96,9 @@ class MainActivity : AppCompatActivity() {
         tvDeviceBadge = findViewById(R.id.tv_device_badge)
         recyclerDevices = findViewById(R.id.recycler_devices)
         recyclerLogs = findViewById(R.id.recycler_logs)
+        btnConnectHere = findViewById(R.id.btn_connect_here)
+
+        btnConnectHere?.setOnClickListener { onConnectHereClicked() }
 
         tvDeviceBadge.text = if (MeshNetworkManager.isTv(this)) MeshNetworkManager.getTvTypeName(this) else "Android"
 
@@ -131,6 +135,19 @@ class MainActivity : AppCompatActivity() {
 
         cardIgnoredApps.setOnClickListener {
             showIgnoredAppsDialog()
+        }
+    }
+
+    /**
+     * One primary action, like the Mac's "Connect headphones here": take the
+     * headphones from wherever they are, or release them if we already hold them.
+     */
+    private fun onConnectHereClicked() {
+        val connected = bluetoothController.isAnyConnected(coordinator.getTargetHeadphones())
+        if (connected != null) {
+            coordinator.performDirectDisconnect(connected.address)
+        } else {
+            coordinator.requestManualTakeover()
         }
     }
 
@@ -211,6 +228,10 @@ class MainActivity : AppCompatActivity() {
             tvStatusTitle.text = "Connecting to Headphone..."
             tvStatusDetail.text = "Negotiating Bluetooth link on $devicePlatformName"
             viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connecting)
+        } else if (coordinator.isManualTakeoverPending) {
+            tvStatusTitle.text = "Taking Headphones..."
+            tvStatusDetail.text = "Asking the other device to release them"
+            viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_connecting)
         } else if (coordinator.isCurrentlyPlaying) {
             tvStatusTitle.text = "Playing Media (${coordinator.currentMediaApp})"
             tvStatusDetail.text = "Requesting headphone access from peer nodes..."
@@ -219,6 +240,37 @@ class MainActivity : AppCompatActivity() {
             tvStatusTitle.text = "Standby (Listening)"
             tvStatusDetail.text = "Monitoring mesh on UDP 58240 — Idle"
             viewStatusDot.backgroundTintList = ContextCompat.getColorStateList(this, R.color.status_idle)
+        }
+
+        val connectButton = btnConnectHere
+        if (connectButton != null) {
+            when {
+                !enabled -> {
+                    connectButton.text = "Connect Headphones Here"
+                    connectButton.isEnabled = false
+                    connectButton.alpha = 0.5f
+                }
+                coordinator.isConnecting -> {
+                    connectButton.text = "Connecting..."
+                    connectButton.isEnabled = false
+                    connectButton.alpha = 0.7f
+                }
+                coordinator.isManualTakeoverPending -> {
+                    connectButton.text = "Taking Headphones..."
+                    connectButton.isEnabled = false
+                    connectButton.alpha = 0.7f
+                }
+                connectedDev != null -> {
+                    connectButton.text = "Disconnect Headphones"
+                    connectButton.isEnabled = true
+                    connectButton.alpha = 1f
+                }
+                else -> {
+                    connectButton.text = "Connect Headphones Here"
+                    connectButton.isEnabled = true
+                    connectButton.alpha = 1f
+                }
+            }
         }
 
         deviceAdapter.submitList(pairedDevices)
