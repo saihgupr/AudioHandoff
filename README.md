@@ -25,6 +25,7 @@ When you start playing media on your Mac, iPhone, iPad, Android phone, tablet, o
   - **Android (Mobile / Google TV / Android TV)**: Clean on-screen toast feedback for explicit user actions; automated background connection attempts fail silently without spamming notifications when headphones are powered off.
   - **Notification Toggles**: Configurable "Show Notifications" switch across all platforms (enabled by default).
 - **Idle Bystander Protection**: Devices only connect on audio release if they are actively playing media, preventing idle devices from hijacking headphones or showing unneeded notifications.
+- **Control Center Toggle (iOS)**: A Control Center tile turns automatic switching on or off. Long-press the tile to pull your managed headphones onto the iPhone or iPad, the same action as **Connect Headphones Here** on Android TV.
 - **AirPlay-Aware Handoffs**: An iPad casting audio to a Mac is detected as "sender, not holder" via `MRAVOutputContext` route inspection, so it never claims the headphones. The receiving Mac defends them with an audio-flow sensor (CoreAudio RMS on the default output) that sees audio `MediaRemote` does not, answering `AUDIO_IN_USE` instead of yielding. Pausing never transfers ownership.
 - **Persistent Background Services**: Starts on boot (`BOOT_COMPLETED`) on Android and runs natively in SpringBoard on iOS and as a menu bar accessory on macOS.
 
@@ -78,6 +79,7 @@ AudioHandoff/
 │   ├── AHBluetoothManager.m     # BluetoothManager.framework wrapper
 │   ├── AHMeshManager.m          # iOS UDP mesh socket handler
 │   ├── AHCoordinator.m          # Arbitration coordinator & Glassmorphism AHBannerHUD
+│   ├── ccmodule/                # Control Center tile (tap toggles, long press connects here)
 │   └── prefs/                   # PreferenceLoader settings bundle (Settings app)
 │       └── AHPRootListController.m
 ├── android/                      # Native Android Universal App & Service (TV, Mobile, Tablets)
@@ -124,6 +126,7 @@ Deploy directly over SSH with `deploy.sh`:
 ./deploy.sh ipad
 ```
 - Open **Settings -> AudioHandoff** to toggle automatic switching, notifications, and manage individual headphones.
+- The **AudioHandoff** tile in Control Center shows whether automatic switching is on. Tap it to toggle, or long-press it to bring the managed headphones to this device without changing the setting.
 
 ### 3. Google TV
 Deploy directly to your Chromecast / Google TV device via ADB:
