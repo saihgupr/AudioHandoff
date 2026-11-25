@@ -45,6 +45,24 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             onStateChanged?(statusDescription)
         }
     }
+
+    /// Peers the user has hidden from the menu bar. Keyed by mesh device id so the
+    /// choice survives the peer being offline and both apps restarting.
+    public var hiddenPeerIDs: Set<String> = [] {
+        didSet {
+            UserDefaults.standard.set(Array(hiddenPeerIDs), forKey: "AH_HiddenPeerIDs")
+            onStateChanged?(statusDescription)
+        }
+    }
+
+    /// User-chosen display names for peers, keyed by mesh device id. The device keeps
+    /// reporting its own name; only what this Mac shows changes.
+    public var peerAliases: [String: String] = [:] {
+        didSet {
+            UserDefaults.standard.set(peerAliases, forKey: "AH_PeerAliases")
+            onStateChanged?(statusDescription)
+        }
+    }
     
     public struct PeerHolderInfo: Equatable {
         public let peerName: String
@@ -82,6 +100,37 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if n.contains("mini") { return "macmini" }
             if p.contains("mac") || n.contains("mac") { return "laptopcomputer" }
             return "display"
+        }
+    }
+
+    /// A peer remembered across sessions, so it stays listed in Settings while offline.
+    public struct KnownPeer: Identifiable, Equatable, Codable {
+        public var id: String
+        public var name: String
+        public var platform: String
+        public var lastSeen: Date
+
+        public var iconName: String {
+            let p = platform.lowercased()
+            let n = name.lowercased()
+            if p.contains("ipad") || n.contains("ipad") { return "ipad" }
+            if p.contains("iphone") || n.contains("iphone") { return "iphone" }
+            if p.contains("ios") { return "iphone" }
+            if p.contains("tv") || n.contains("tv") || p.contains("android") { return "tv" }
+            if n.contains("mini") { return "macmini" }
+            if p.contains("mac") || n.contains("mac") { return "laptopcomputer" }
+            return "display"
+        }
+
+        public var relativeTime: String {
+            let elapsed = Int(Date().timeIntervalSince(lastSeen))
+            if elapsed < 5 { return "Active now" }
+            if elapsed < 60 { return "\(elapsed)s ago" }
+            let mins = elapsed / 60
+            if mins < 60 { return "\(mins)m ago" }
+            let hours = mins / 60
+            if hours < 24 { return "\(hours)h ago" }
+            return "\(hours / 24)d ago"
         }
     }
     
@@ -130,6 +179,47 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public private(set) var recentEvents: [LogItem] = []
     public private(set) var diagnostics: [DiagnosticEntry] = []
     public private(set) var clusterPeers: [String: ClusterPeerInfo] = [:]
+    public private(set) var knownPeers: [String: KnownPeer] = [:]
+
+    /// Every remembered peer, most recently seen first.
+    public var allKnownPeers: [KnownPeer] {
+        knownPeers.values.sorted { $0.lastSeen > $1.lastSeen }
+    }
+
+    public func isPeerHidden(_ id: String) -> Bool {
+        hiddenPeerIDs.contains(id)
+    }
+
+    public func setPeerHidden(_ id: String, _ hidden: Bool) {
+        if hidden {
+            guard !hiddenPeerIDs.contains(id) else { return }
+            hiddenPeerIDs.insert(id)
+        } else {
+            guard hiddenPeerIDs.contains(id) else { return }
+            hiddenPeerIDs.remove(id)
+        }
+    }
+
+    /// The name to show for a device: the user's alias when one is set, else the
+    /// name the device reports for itself.
+    public func displayName(for id: String, fallback: String) -> String {
+        let alias = (peerAliases[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return alias.isEmpty ? fallback : alias
+    }
+
+    /// Set or clear the user's name for a device. Nil or empty input removes the
+    /// alias, so the device's own name comes back.
+    public func setPeerAlias(_ id: String, _ name: String?) {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            guard peerAliases[id] != nil else { return }
+            peerAliases.removeValue(forKey: id)
+        } else {
+            guard peerAliases[id] != trimmed else { return }
+            peerAliases[id] = trimmed
+        }
+    }
+    
     public private(set) var currentMediaDescription: String = "Idle"
     public private(set) var lastMeshEventDescription: String = "Idle (Port \(MeshNetworkManager.port))"
     
@@ -170,6 +260,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     
     // Live cache of which peer holds which device: [DeviceID: [ConnectedAddresses]]
     private var peerHolders: [String: [String]] = [:]
+
+    /// Remembered peers older than this are dropped, so the store cannot grow forever.
+    private static let knownPeerRetention: TimeInterval = 30 * 24 * 60 * 60
     
     public struct PeerPlaybackState: Equatable {
         public let peerId: String
@@ -290,6 +383,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         self.autoTransferWhenPlaying = UserDefaults.standard.object(forKey: "AH_AutoTransferWhenPlaying") as? Bool ?? true
         self.connectedDeviceVolume = UserDefaults.standard.object(forKey: "AH_ConnectedDeviceVolume") as? Double ?? -1
         self.managedHeadphones = UserDefaults.standard.stringArray(forKey: "AH_ManagedHeadphones") ?? []
+        self.hiddenPeerIDs = Set(UserDefaults.standard.object(forKey: "AH_HiddenPeerIDs") as? [String] ?? [])
+        self.peerAliases = UserDefaults.standard.object(forKey: "AH_PeerAliases") as? [String: String] ?? [:]
+        if let data = UserDefaults.standard.data(forKey: "AH_KnownPeers"),
+           let stored = try? JSONDecoder().decode([String: KnownPeer].self, from: data) {
+            let cutoff = Date().addingTimeInterval(-Self.knownPeerRetention)
+            self.knownPeers = stored.filter { $0.value.lastSeen > cutoff }
+        }
         
         if self.managedHeadphones.isEmpty {
             let paired = BluetoothController.shared.pairedDevices()
@@ -447,6 +547,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     
     public func updatePeer(from sender: HandoffSender, playbackState: String?, currentApp: String?, heldDeviceName: String?) {
         let now = Date()
+        recordKnownPeer(sender, now: now)
         // Prune peers not heard from in > 120 seconds
         clusterPeers = clusterPeers.filter { _, info in
             now.timeIntervalSince(info.lastHeard) < 120.0
@@ -481,6 +582,38 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         onStateChanged?(statusDescription)
     }
 
+    private func recordKnownPeer(_ sender: HandoffSender, now: Date) {
+        let previous = knownPeers[sender.id]
+        knownPeers[sender.id] = KnownPeer(
+            id: sender.id,
+            name: sender.name,
+            platform: sender.platform,
+            lastSeen: now
+        )
+
+        let cutoff = now.addingTimeInterval(-Self.knownPeerRetention)
+        let pruned = knownPeers.filter { $0.value.lastSeen > cutoff }
+        if pruned.count != knownPeers.count {
+            knownPeers = pruned
+        }
+
+        // A new or renamed peer is written at once; an unchanged one refreshes its
+        // timestamp at most once a minute so announces do not churn UserDefaults.
+        if let previous,
+           previous.name == sender.name,
+           previous.platform == sender.platform,
+           now.timeIntervalSince(previous.lastSeen) < 60 {
+            return
+        }
+
+        persistKnownPeers()
+    }
+
+    private func persistKnownPeers() {
+        guard let data = try? JSONEncoder().encode(knownPeers) else { return }
+        UserDefaults.standard.set(data, forKey: "AH_KnownPeers")
+    }
+    
     public func clearLog() {
         logLock.lock()
         lastLogRecord = nil

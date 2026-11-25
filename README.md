@@ -113,7 +113,7 @@ swift build -c release
 .build/release/AudioHandoffMac
 ```
 - The AudioHandoff icon will appear in your menu bar.
-- Open the menu bar dropdown to select which paired headphones to manage, toggle notifications, or view live activity logs.
+- Open the menu bar dropdown to move the headphones between your devices, or open Settings to manage headphones, choose which devices appear in that dropdown, and see mesh diagnostics.
 
 ### 2. iOS Jailbreak Tweak (iPhone / iPad)
 Deploy directly over SSH with `deploy.sh`:
@@ -139,6 +139,7 @@ Deploy directly to your Chromecast / Google TV device via ADB:
 ATV_HOST="192.168.1.50:5555" ./deploy.sh android
 ```
 - Launches the **AudioHandoff** Leanback dashboard to configure managed devices, monitor live connection status, and test network handoffs.
+- The TV advertises the name set in **Settings -> System -> About -> Device name** (falling back to the hardware model), so it shows up on other devices as e.g. `onn 4K Pro` instead of a generic "Google TV".
 - To take the headphones from another device over ADB (same as the **Connect Headphones Here** button):
 
 ```bash

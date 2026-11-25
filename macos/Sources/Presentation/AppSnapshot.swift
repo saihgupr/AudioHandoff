@@ -13,6 +13,9 @@ public struct AppSnapshot: Equatable, Sendable {
     /// The output macOS is actually playing through. Bluetooth connectivity alone is
     /// not a route: a headphone can be linked while audio stays on the speakers.
     public var audioOutputName: String?
+    /// Peers hidden from the menu bar. `devices` itself stays complete so route
+    /// detection and mesh health keep working for a hidden holder.
+    public var hiddenPeerIDs: Set<String>
     public var generatedAt: Date
 
     public init(
@@ -24,6 +27,7 @@ public struct AppSnapshot: Equatable, Sendable {
         transfer: TransferSnapshot? = nil,
         notice: Notice? = nil,
         audioOutputName: String? = nil,
+        hiddenPeerIDs: Set<String> = [],
         generatedAt: Date = Date()
     ) {
         self.isEnabled = isEnabled
@@ -34,6 +38,7 @@ public struct AppSnapshot: Equatable, Sendable {
         self.transfer = transfer
         self.notice = notice
         self.audioOutputName = audioOutputName
+        self.hiddenPeerIDs = hiddenPeerIDs
         self.generatedAt = generatedAt
     }
 }
@@ -195,7 +200,9 @@ public extension AppSnapshot {
     static let staleAfter: TimeInterval = 60
 
     var localDevice: DeviceSnapshot? { devices.first(where: { $0.isLocal }) }
-    var peerDevices: [DeviceSnapshot] { devices.filter { !$0.isLocal } }
+    var peerDevices: [DeviceSnapshot] {
+        devices.filter { !$0.isLocal && !hiddenPeerIDs.contains($0.id) }
+    }
 
     func isStale(_ device: DeviceSnapshot, now: Date) -> Bool {
         guard !device.isLocal else { return false }

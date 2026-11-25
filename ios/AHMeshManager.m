@@ -74,7 +74,17 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
         _peerLock = [[NSLock alloc] init];
         _seenMessageIds = [NSMutableSet set];
         _seenMessageOrder = [NSMutableArray array];
-        _deviceId = [[NSUUID UUID] UUIDString];
+        // Persist the mesh identity so it survives resprings, reboots and reinstalls
+        // of the daemon process. Stored in the same preference domain the tweak and
+        // its PreferenceLoader pane use (com.saihgupr.audiohandoff).
+        NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.saihgupr.audiohandoff"];
+        NSString *storedDeviceId = [defaults stringForKey:@"deviceId"];
+        if (storedDeviceId.length == 0) {
+            storedDeviceId = [[NSUUID UUID] UUIDString];
+            [defaults setObject:storedDeviceId forKey:@"deviceId"];
+            [defaults synchronize];
+        }
+        _deviceId = storedDeviceId ?: [[NSUUID UUID] UUIDString];
         _deviceName = [[UIDevice currentDevice] name] ?: @"iPhone";
     }
     return self;

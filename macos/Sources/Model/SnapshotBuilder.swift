@@ -38,6 +38,7 @@ public final class SnapshotBuilder {
             transfer: transfer,
             notice: notice ?? derivedNotice(coordinator: coordinator, now: now),
             audioOutputName: output?.name,
+            hiddenPeerIDs: coordinator.hiddenPeerIDs,
             generatedAt: now
         )
     }
@@ -53,7 +54,11 @@ public final class SnapshotBuilder {
 
         switch entry.decision {
         case "BUSY":
-            return .busy(holder: coordinator.activePeerHolder?.peerName ?? "The other device")
+            guard let holder = coordinator.activePeerHolder else {
+                return .busy(holder: "The other device")
+            }
+            let id = peerId(named: holder.peerName, in: coordinator) ?? holder.peerName
+            return .busy(holder: coordinator.displayName(for: id, fallback: holder.peerName))
         case "ERROR":
             let text = (entry.reason + " " + (entry.details ?? "")).lowercased()
             let bluetoothFault = text.contains("bluetooth") || text.contains("not available")
@@ -151,7 +156,7 @@ public final class SnapshotBuilder {
             out.append(
                 DeviceSnapshot(
                     id: peer.id,
-                    name: peer.name,
+                    name: coordinator.displayName(for: peer.id, fallback: peer.name),
                     platform: peer.platform,
                     iconName: Icons.deviceSymbol(platform: peer.platform, name: peer.name),
                     isLocal: false,
@@ -212,7 +217,10 @@ public final class SnapshotBuilder {
         if let peer = coordinator.clusterPeers.values.first(where: { !($0.heldDeviceName ?? "").isEmpty }) {
             return RouteSnapshot(
                 headphoneName: peer.heldDeviceName ?? "",
-                owner: .peer(id: peer.id, name: peer.name),
+                owner: .peer(
+                    id: peer.id,
+                    name: coordinator.displayName(for: peer.id, fallback: peer.name)
+                ),
                 playback: peer.isPlaying ? .playing : .idle,
                 mediaApp: peer.currentApp
             )
@@ -225,11 +233,12 @@ public final class SnapshotBuilder {
         _ holder: HandoffCoordinator.PeerHolderInfo,
         coordinator: HandoffCoordinator
     ) -> RouteSnapshot {
-        RouteSnapshot(
+        let id = peerId(named: holder.peerName, in: coordinator) ?? holder.peerName
+        return RouteSnapshot(
             headphoneName: holder.deviceName,
             owner: .peer(
-                id: peerId(named: holder.peerName, in: coordinator) ?? holder.peerName,
-                name: holder.peerName
+                id: id,
+                name: coordinator.displayName(for: id, fallback: holder.peerName)
             ),
             playback: holder.isPlaying ? .playing : .idle,
             mediaApp: holder.app

@@ -4,6 +4,7 @@ import SwiftUI
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case headphones
+    case devices
     case advanced
 
     var id: String { rawValue }
@@ -12,6 +13,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "General"
         case .headphones: return "Headphones"
+        case .devices: return "Devices"
         case .advanced: return "Advanced"
         }
     }
@@ -20,6 +22,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .headphones: return "headphones"
+        case .devices: return "rectangle.connected.to.line"
         case .advanced: return "wrench.and.screwdriver"
         }
     }
@@ -29,7 +32,7 @@ final class SettingsUIState: ObservableObject {
     @Published var tab: SettingsTab = .general
 }
 
-/// A real Settings window, not a popover sheet. One window, three panes.
+/// A real Settings window, not a popover sheet. One window, four panes.
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
 
@@ -75,6 +78,10 @@ private struct SettingsView: View {
             HeadphonesPane(viewModel: viewModel)
                 .tabItem { Label(SettingsTab.headphones.title, systemImage: SettingsTab.headphones.symbol) }
                 .tag(SettingsTab.headphones)
+
+            DevicesPane(viewModel: viewModel)
+                .tabItem { Label(SettingsTab.devices.title, systemImage: SettingsTab.devices.symbol) }
+                .tag(SettingsTab.devices)
 
             AdvancedPane(viewModel: viewModel)
                 .tabItem { Label(SettingsTab.advanced.title, systemImage: SettingsTab.advanced.symbol) }
@@ -244,6 +251,127 @@ private struct DeviceToggleRow: View {
             parts.append("held by \(peer)")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Devices
+
+private struct DevicesPane: View {
+    @ObservedObject var viewModel: MenubarViewModel
+
+    private var rows: [DeviceVisibilityRow] { viewModel.deviceVisibilityRows }
+    private var peerCount: Int { rows.filter { !$0.isLocal }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Choose which devices appear in the menu bar. Hiding one only removes it from this Mac's list; it does not unpair or disable it.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if peerCount == 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("No other devices yet")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Start AudioHandoff on your iPhone, iPad or TV and it will appear here.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            DeviceVisibilityToggleRow(row: row, viewModel: viewModel)
+                            if index < rows.count - 1 {
+                                Divider()
+                            }
+                        }
+                    }
+                }
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(maxHeight: 250)
+            }
+
+            Text("\(rows.count) device\(rows.count == 1 ? "" : "s") · \(rows.filter { !$0.isVisible }.count) hidden")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct DeviceVisibilityToggleRow: View {
+    let row: DeviceVisibilityRow
+    @ObservedObject var viewModel: MenubarViewModel
+    @State private var renaming = false
+    @State private var draft = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: row.iconName)
+                .font(.system(size: 14))
+                .foregroundStyle(row.isOnline ? Color.accentColor : Color.secondary)
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(row.statusText)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            if row.isLocal {
+                Text("This Mac")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            } else {
+                Button {
+                    draft = row.name
+                    renaming = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Rename device")
+                .accessibilityLabel("Rename \(row.name)")
+
+                Toggle("", isOn: Binding(
+                    get: { row.isVisible },
+                    set: { viewModel.setDeviceVisible(row.id, $0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .alert("Rename Device", isPresented: $renaming) {
+            TextField("Name", text: $draft, prompt: Text(row.deviceName))
+            Button("Cancel", role: .cancel) {}
+            if row.name != row.deviceName {
+                Button("Use Device Name") {
+                    viewModel.setDeviceName(row.id, nil)
+                }
+            }
+            Button("Save") {
+                viewModel.setDeviceName(row.id, draft)
+            }
+            .keyboardShortcut(.defaultAction)
+        }
     }
 }
 

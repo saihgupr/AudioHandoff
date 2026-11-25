@@ -80,6 +80,16 @@ object Prefs {
         getPrefs(context).edit().putInt(KEY_MIN_PLAYBACK_DURATION_SEC, sec).apply()
     }
 
+    private const val KEY_DEVICE_ID = "device_id"
+
+    fun getDeviceId(context: Context): String? {
+        return getPrefs(context).getString(KEY_DEVICE_ID, null)
+    }
+
+    fun setDeviceId(context: Context, deviceId: String) {
+        getPrefs(context).edit().putString(KEY_DEVICE_ID, deviceId).apply()
+    }
+
     private const val KEY_IGNORED_PACKAGES = "ignored_packages"
     val DEFAULT_IGNORED_PACKAGES: Set<String> = setOf("com.phlox.tvwebbrowser", "com.tvbro")
 

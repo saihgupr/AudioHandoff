@@ -38,3 +38,67 @@ held-state TTL goes stale while a peer still owns the headphones. Options:
 - Cooldown length and whether it survives app restarts (currently in-memory only).
 - Behaviour when there is no evidence at all: skip entirely, or allow one attempt.
 - Heartbeat cadence and whether iOS, macOS, and Android ship it together.
+
+---
+
+## Home Assistant headphone location sensor (macOS)
+
+**Ask:** track where the headphones are from Home Assistant. The mac app already knows the answer
+(`RouteSnapshot.owner`), so it can publish that as a sensor. Settings gets a Home Assistant section
+for the base URL and a long-lived token, a Test Connection button, and a toggle that creates and
+keeps the sensor updated.
+
+### Settings surface
+
+- Base URL (`http://homeassistant.local:8123`) and a long-lived access token.
+- Token goes in the Keychain, never `UserDefaults`, and never into diagnostics or the log.
+- Editable entity id, default `sensor.audiohandoff_headphones`.
+- Test Connection (`GET /api/`), Enable toggle, and a "last published" line so a failure is visible
+  without opening the HA log.
+- App Transport Security needs `NSAllowsLocalNetworking` in the Info.plist that `build_app.sh`
+  writes; plain HTTP to `homeassistant.local` is blocked otherwise.
+
+### Payload
+
+`POST {base}/api/states/{entity_id}`
+
+```json
+{
+  "state": "iPhone",
+  "attributes": {
+    "friendly_name": "Headphones location",
+    "headphone": "WH-1000XM4",
+    "platform": "ios",
+    "media_app": "Apple Music",
+    "playback": "playing",
+    "local": false,
+    "reporting_device": "Mac Mini",
+    "updated_at": "2026-11-25T10:00:00Z"
+  }
+}
+```
+
+- `state`: the device holding the headphones, `This Mac` when local, `disconnected` when there is
+  no route.
+- Icon `mdi:headphones`. No device class.
+
+### When it publishes
+
+- On every route change, debounced ~2s.
+- On app launch, on wake, and a 5-minute heartbeat, so HA recovers after its own restart.
+- On failure: backoff 30s → 5min and a line in Settings → Advanced diagnostics.
+
+### Caveats
+
+- States written through `POST /api/states` do not survive an HA restart until the next push. The
+  heartbeat covers the gap. If a permanently restored entity is wanted, switch to MQTT discovery
+  (or a template sensor over an `input_text`) before building this.
+- One reporter only: two Macs would fight over the same entity. Either one entity per Mac
+  (`sensor.audiohandoff_<host>`) or a "publish from this Mac" switch.
+- Long-lived tokens are full-access. Redact on every diagnostic path.
+
+### Open decisions
+
+- Sensor vs `device_tracker` (the ask is a sensor; a tracker needs zone matching).
+- Entity per Mac vs one shared entity.
+- Whether iOS/Android should report when the Mac is asleep, since they hold the truth then.

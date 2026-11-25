@@ -52,8 +52,8 @@ All packets sent over the mesh are JSON payloads formatted as follows:
 - `msg_id` *(string)*: Unique identifier to deduplicate broadcasts.
 - `timestamp` *(float)*: Unix epoch time with millisecond precision (`seconds.milliseconds`).
 - `sender` *(object)*:
-  - `id`: Persistent unique device identifier (e.g. hostname or UUID).
-  - `name`: Human-readable device name (e.g., "Chris's iPhone").
+  - `id`: Persistent unique device identifier (e.g. stored UUID, hostname or hardware id). MUST stay the same across app launches, restarts and reboots for a given installation; peers use it as the device's identity.
+  - `name`: Human-readable, user-facing device name (e.g., "Chris's iPhone"). SHOULD be the name the user set for the device (Apple: Settings → General → About → Name; Android/TV: Settings → System → About → Device name), falling back to the hardware model when no such name is available.
   - `platform`: `ios`, `macos`, or `android`.
 - `target_bt` *(object, optional)*:
   - `name`: Bluetooth device name matching target headphones.

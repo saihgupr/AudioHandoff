@@ -78,6 +78,22 @@ public struct EcosystemDevice: Identifiable, Equatable {
     }
 }
 
+/// One row in Settings → Devices. A device seen at least once keeps a row even while
+/// offline, so hiding it can be undone later.
+public struct DeviceVisibilityRow: Identifiable, Equatable {
+    public let id: String
+    /// The name to show: the user's alias when one is set.
+    public let name: String
+    /// The name the device reports for itself, used as the rename placeholder.
+    public let deviceName: String
+    public let platform: String
+    public let iconName: String
+    public let isLocal: Bool
+    public let isVisible: Bool
+    public let statusText: String
+    public let isOnline: Bool
+}
+
 public final class MenubarViewModel: ObservableObject {
     public static let shared = MenubarViewModel()
     
@@ -160,7 +176,10 @@ public final class MenubarViewModel: ObservableObject {
                 let dName = dev.name.lowercased()
                 let dAddr = dev.address.lowercased()
                 if hDev.contains(dName) || dName.contains(hDev) || hDev == dAddr {
-                    return holder.peerName
+                    let holderId = coord.clusterPeers.values
+                        .first(where: { $0.name.caseInsensitiveCompare(holder.peerName) == .orderedSame })?
+                        .id
+                    return coord.displayName(for: holderId ?? holder.peerName, fallback: holder.peerName)
                 }
                 return nil
             }()
@@ -236,6 +255,116 @@ public final class MenubarViewModel: ObservableObject {
         }
         
         self.ecosystemDevices = unified
+    }
+    
+    // MARK: - Device Visibility (Settings)
+    
+    public var deviceVisibilityRows: [DeviceVisibilityRow] {
+        let coord = HandoffCoordinator.shared
+        let now = Date()
+        let local = DeviceVisibilityRow(
+            id: MeshNetworkManager.shared.localDeviceId,
+            name: MeshNetworkManager.shared.localDeviceName,
+            deviceName: MeshNetworkManager.shared.localDeviceName,
+            platform: "macOS",
+            iconName: "laptopcomputer",
+            isLocal: true,
+            isVisible: true,
+            statusText: localVisibilityStatus,
+            isOnline: true
+        )
+        
+        let live = Dictionary(uniqueKeysWithValues: clusterPeers.map { ($0.id, $0) })
+        let known = Dictionary(uniqueKeysWithValues: coord.allKnownPeers.map { ($0.id, $0) })
+        var ids = Set(live.keys)
+        ids.formUnion(known.keys)
+        
+        var peers: [(row: DeviceVisibilityRow, lastSeen: Date, online: Bool)] = []
+        for id in ids {
+            if let peer = live[id] {
+                let online = now.timeIntervalSince(peer.lastHeard) < 120
+                peers.append((
+                    DeviceVisibilityRow(
+                        id: id,
+                        name: coord.displayName(for: id, fallback: peer.name),
+                        deviceName: peer.name,
+                        platform: peer.platform,
+                        iconName: peer.iconName,
+                        isLocal: false,
+                        isVisible: !coord.isPeerHidden(id),
+                        statusText: online ? visibilityStatus(for: peer) : "Last seen \(peer.relativeTime)",
+                        isOnline: online
+                    ),
+                    peer.lastHeard,
+                    online
+                ))
+            } else if let peer = known[id], coord.isPeerHidden(id) {
+                // Offline and not hidden: it is only clutter or a ghost id from a client
+                // that used to regenerate its identity. Hidden devices stay so they can
+                // be brought back later.
+                peers.append((
+                    DeviceVisibilityRow(
+                        id: id,
+                        name: coord.displayName(for: id, fallback: peer.name),
+                        deviceName: peer.name,
+                        platform: peer.platform,
+                        iconName: peer.iconName,
+                        isLocal: false,
+                        isVisible: !coord.isPeerHidden(id),
+                        statusText: "Last seen \(peer.relativeTime)",
+                        isOnline: false
+                    ),
+                    peer.lastSeen,
+                    false
+                ))
+            }
+        }
+        
+        peers.sort { left, right in
+            if left.online != right.online { return left.online }
+            return left.lastSeen > right.lastSeen
+        }
+        
+        return [local] + peers.map { $0.row }
+    }
+    
+    public func setDeviceVisible(_ id: String, _ visible: Bool) {
+        HandoffCoordinator.shared.setPeerHidden(id, !visible)
+        refresh()
+    }
+
+    public func setDeviceName(_ id: String, _ name: String?) {
+        HandoffCoordinator.shared.setPeerAlias(id, name)
+        refresh()
+    }
+    
+    private var localVisibilityStatus: String {
+        if let hp = localConnectedHeadphone {
+            return "Holding \(hp.name)"
+        }
+        if isPlaying {
+            return currentAppName.isEmpty ? "Playing" : "Playing · \(currentAppName)"
+        }
+        return "Idle"
+    }
+    
+    private func visibilityStatus(for peer: HandoffCoordinator.ClusterPeerInfo) -> String {
+        let held = (peer.heldDeviceName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !held.isEmpty {
+            return "Holding \(held)"
+        }
+        if peer.isPlaying {
+            return appSuffix("Playing", app: peer.currentApp)
+        }
+        if peer.playbackState.lowercased() == "paused" {
+            return appSuffix("Paused", app: peer.currentApp)
+        }
+        return "Idle · \(peer.relativeTime)"
+    }
+    
+    private func appSuffix(_ prefix: String, app: String?) -> String {
+        guard let app, !app.isEmpty else { return prefix }
+        return "\(prefix) · \(app)"
     }
     
     // MARK: - Device Context / Quick Actions

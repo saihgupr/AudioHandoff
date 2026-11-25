@@ -90,7 +90,8 @@ final class PopoverStore: ObservableObject {
         localNotice = nil
         MenubarViewModel.shared.refresh()
         guard let device = MenubarViewModel.shared.ecosystemDevices.first(where: { $0.id == deviceID }) else { return }
-        beginTransfer(.peer(id: device.id, name: device.name))
+        let displayName = HandoffCoordinator.shared.displayName(for: device.id, fallback: device.name)
+        beginTransfer(.peer(id: device.id, name: displayName))
         MenubarViewModel.shared.connectHeadphones(for: device)
     }
 

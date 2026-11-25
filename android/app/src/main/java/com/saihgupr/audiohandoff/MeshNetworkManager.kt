@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
 import java.net.DatagramPacket
@@ -73,11 +74,25 @@ class MeshNetworkManager private constructor(private val context: Context) {
         }
 
         fun getPlatformName(context: Context): String {
+            // Prefer the name the user set in Settings -> System -> About -> Device name.
+            try {
+                val deviceName = Settings.Global.getString(
+                    context.contentResolver,
+                    Settings.Global.DEVICE_NAME
+                )
+                if (!deviceName.isNullOrBlank()) return deviceName.trim()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to read device name setting: ${e.message}")
+            }
+
+            val model = Build.MODEL?.trim()
+            if (!model.isNullOrBlank()) return model
+
             return if (isTv(context)) {
                 getTvTypeName(context)
             } else {
-                val model = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Device"
-                "Android ($model)"
+                val fallbackModel = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Device"
+                "Android ($fallbackModel)"
             }
         }
 
@@ -91,9 +106,16 @@ class MeshNetworkManager private constructor(private val context: Context) {
     val isTvDevice: Boolean by lazy { isTv(context) }
 
     val localDeviceId: String by lazy {
-        val name = Build.MODEL ?: "Android"
-        val prefix = if (isTvDevice) "android-tv" else "android-mobile"
-        "$prefix-${name.lowercase().replace(" ", "-")}-${UUID.randomUUID().toString().take(6)}"
+        val stored = Prefs.getDeviceId(context)
+        if (!stored.isNullOrBlank()) {
+            stored
+        } else {
+            val name = Build.MODEL ?: "Android"
+            val prefix = if (isTvDevice) "android-tv" else "android-mobile"
+            val generated = "$prefix-${name.lowercase().replace(" ", "-")}-${UUID.randomUUID().toString().take(6)}"
+            Prefs.setDeviceId(context, generated)
+            generated
+        }
     }
 
     val localDeviceName: String by lazy {
