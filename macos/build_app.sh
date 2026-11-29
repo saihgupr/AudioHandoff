@@ -23,6 +23,9 @@ fi
 if [ -f "$DIR/Resources/getMediaInfo.scpt" ]; then
     cp "$DIR/Resources/getMediaInfo.scpt" "$APP_DIR/Contents/Resources/getMediaInfo.scpt"
 fi
+if [ -f "$DIR/Resources/mediaInfoStream.scpt" ]; then
+    cp "$DIR/Resources/mediaInfoStream.scpt" "$APP_DIR/Contents/Resources/mediaInfoStream.scpt"
+fi
 
 cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
