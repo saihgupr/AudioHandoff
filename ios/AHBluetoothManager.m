@@ -257,6 +257,41 @@
     return nil;
 }
 
+- (AHBluetoothDevice *)activeAudioRouteDeviceInList:(NSArray<NSString *> *)list {
+    if (list.count == 0) return nil;
+
+    AVAudioSessionRouteDescription *route = [[AVAudioSession sharedInstance] currentRoute];
+    for (AVAudioSessionPortDescription *port in route.outputs) {
+        if (![port.portType isEqualToString:AVAudioSessionPortBluetoothA2DP] &&
+            ![port.portType isEqualToString:AVAudioSessionPortBluetoothHFP] &&
+            ![port.portType isEqualToString:AVAudioSessionPortBluetoothLE]) {
+            continue;
+        }
+        NSString *portName = [[port.portName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        for (NSString *target in list) {
+            // AVAudioSession reports a port name, not a MAC address. A headset
+            // configured by address alone still has to match here, otherwise a
+            // routed device would look link-only and get dropped.
+            NSString *candidate = target;
+            if ([self normalizedAddress:target].length == 12 &&
+                [target rangeOfCharacterFromSet:[NSCharacterSet letterCharacterSet]].location == NSNotFound) {
+                BluetoothDevice *raw = [self findRawDeviceNamed:@"" orAddress:target];
+                if (raw.name.length > 0) candidate = raw.name;
+            }
+            NSString *cleanTarget = [[candidate stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+            if (cleanTarget.length > 0 &&
+                ([portName isEqualToString:cleanTarget] || [portName containsString:cleanTarget] || [cleanTarget containsString:portName])) {
+                AHBluetoothDevice *dev = [[AHBluetoothDevice alloc] init];
+                dev.name = port.portName;
+                dev.address = @"";
+                dev.connected = YES;
+                return dev;
+            }
+        }
+    }
+    return nil;
+}
+
 - (void)connectToDeviceNamed:(NSString *)name orAddress:(NSString *)address completion:(AHBluetoothConnectCompletion)completion {
     BluetoothDevice *dev = [self findRawDeviceNamed:name orAddress:address];
     if (!dev) {

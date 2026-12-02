@@ -349,6 +349,12 @@ static const NSTimeInterval AHAirPlayCacheHardTTL = 60.0;
 static const NSTimeInterval AHAirPlayCacheSoftTTL = 5.0;
 static const NSTimeInterval AHAirPlayRefreshMinInterval = 1.0;
 
+// A respring restarts the coordinator with no previous playback state. Without
+// this, the first poll that sees existing playback looks like a fresh start and
+// steals the headphones from whoever really has them. Ignore transitions for a
+// few seconds so startup can seed the current state instead.
+static const NSTimeInterval AHStartupGracePeriod = 10.0;
+
 static BOOL sAHAirPlayHasCache = NO;
 static BOOL sAHAirPlayCachedResult = NO;
 static NSString *sAHAirPlayCachedDestination = nil;
@@ -689,6 +695,8 @@ BOOL AHSystemAudioIsAirPlay(void) {
     BOOL _isConnecting;
     BOOL _isCurrentlyPlaying;
     BOOL _isAirPlayRoute;
+    BOOL _hasSeededPlaybackState;
+    NSTimeInterval _startedAt;
     NSArray *_managedHeadphones;
     NSString *_lastConnectTarget;
     NSTimeInterval _lastConnectTime;
@@ -703,6 +711,10 @@ BOOL AHSystemAudioIsAirPlay(void) {
     NSUInteger _requestGeneration;                 // invalidates pending deferred REQUEST_AUDIO
     NSTimeInterval _lastPlaybackStopTime;         // to distinguish track transitions from genuine play starts
     NSMutableDictionary<NSString *, NSNumber *> *_autoTransferLastRequestTime; // per-target for CLAIM_AUDIO
+    NSString *_lastIdleDropKey;
+    NSTimeInterval _lastIdleDropTime;
+    NSString *_lastRecycleKey;
+    NSTimeInterval _lastRecycleTime;
     dispatch_source_t _fallbackConnectTimer;
     dispatch_source_t _announceHeartbeatTimer;
 }
@@ -724,6 +736,8 @@ BOOL AHSystemAudioIsAirPlay(void) {
         _showNotifications = YES;
         _autoTransferWhenPlaying = YES;
         _isCurrentlyPlaying = NO;
+        _hasSeededPlaybackState = NO;
+        _startedAt = 0;
         _managedHeadphones = @[];
         _peerPlaybackStates = [NSMutableDictionary dictionary];
         _lastRequestAudioTime = 0;
@@ -854,11 +868,14 @@ BOOL AHSystemAudioIsAirPlay(void) {
 }
 
 - (void)start {
+    _startedAt = [[NSDate date] timeIntervalSince1970];
+    _hasSeededPlaybackState = NO;
     [self loadPreferences];
     [AHMeshManager sharedInstance].delegate = self;
     [[AHMeshManager sharedInstance] startListening];
     [AHBluetoothManager sharedInstance].delegate = self;
     AHLog(@"Started on iOS. Managed: %@", _managedHeadphones);
+    AHLog(@"[Startup] Seeding playback state; ignoring handoffs for %.0fs", AHStartupGracePeriod);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self announcePresenceLogging:YES];
@@ -998,7 +1015,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         if (!strongSelf) return;
         [strongSelf cancelFallbackTimeout];
         if (!strongSelf->_isCurrentlyPlaying || strongSelf->_isConnecting) return;
-        AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
+        AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:strongSelf->_managedHeadphones];
         if (connectedDev) return;
 
         AHLog(@"Fallback timeout expired (%.0fms) -> triggering direct connect to %@ (reason: %@)", delay * 1000.0, target, reason);
@@ -1037,16 +1054,55 @@ BOOL AHSystemAudioIsAirPlay(void) {
     }
 }
 
+- (BOOL)isWithinStartupGrace {
+    if (_startedAt <= 0) return NO;
+    return ([[NSDate date] timeIntervalSince1970] - _startedAt) < AHStartupGracePeriod;
+}
+
+- (void)noteExternalPlayStart {
+    if (!_enabled || _managedHeadphones.count == 0) return;
+    if ([self isWithinStartupGrace]) return;
+    if (!_isCurrentlyPlaying) return;
+    if ([[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones]) return;
+
+    AHLog(@"[Playback] Fresh play event while already marked playing; re-arming handoff detection");
+    _isCurrentlyPlaying = NO;
+    _lastPlaybackStopTime = 0;
+    _requestGeneration++;
+}
+
 - (void)handlePlaybackStateChanged:(BOOL)isPlaying app:(NSString *)app isAirPlayRoute:(BOOL)isAirPlayRoute {
     BOOL stateChanged = (isPlaying != _isCurrentlyPlaying);
     _isCurrentlyPlaying = isPlaying;
     _isAirPlayRoute = isAirPlayRoute;
     if (!_enabled || _managedHeadphones.count == 0) return;
 
+    if (!_hasSeededPlaybackState) {
+        _hasSeededPlaybackState = YES;
+        AHLog(@"[Startup] Initial playback state: %@ (app: %@) — not treating as a fresh playback start",
+              isPlaying ? @"playing" : @"idle", app ?: @"Media");
+        return;
+    }
+    if ([self isWithinStartupGrace]) {
+        if (stateChanged) {
+            AHLog(@"[Startup] Ignoring playback transition to %@ during startup grace (%.1fs)",
+                  isPlaying ? @"playing" : @"idle",
+                  [[NSDate date] timeIntervalSince1970] - _startedAt);
+        }
+        return;
+    }
+
     AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+    // A Bluetooth link is not ownership. Multipoint headsets stay connected to
+    // the device that does not have the A2DP stream, so "connected" can be true
+    // while audio is actually coming out of this device's speaker. Only the
+    // active AVAudioSession route means this device holds the headphones.
+    AHBluetoothDevice *routedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones];
+    BOOL hasActiveAudioRoute = (routedDev != nil);
+    BOOL linkOnly = (connectedDev != nil && !hasActiveAudioRoute);
 
     if (isPlaying) {
-        if (!connectedDev) {
+        if (!hasActiveAudioRoute) {
             NSString *airDest = nil;
             BOOL isAir = AHSystemAudioIsAirPlayWithDestination(&airDest);
             if (isAir && [self isPeerDeviceNamed:airDest]) {
@@ -1062,7 +1118,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
         NSString *appName = app.length > 0 ? app : @"Media";
         if (stateChanged && !isSongTransition) {
-            AHLog(@"iOS Playback Started (app: %@). Connected: %@", appName, connectedDev.name ?: @"None");
+            AHLog(@"iOS Playback Started (app: %@). Connected: %@%@", appName,
+                  connectedDev.name ?: @"None",
+                  linkOnly ? @" (link only — not the active audio route)" : (hasActiveAudioRoute ? @" (active audio route)" : @""));
         }
 
         // Determine if REQUEST_AUDIO should be broadcast:
@@ -1071,7 +1129,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         // transfer, and handoffs only start when a device begins playing while
         // the holder is not playing.
         BOOL shouldRequest = NO;
-        if (!connectedDev && !_isConnecting && !isSongTransition) {
+        if (!hasActiveAudioRoute && !_isConnecting && !isSongTransition) {
             if (stateChanged && (now - _lastRequestAudioTime > 2.0)) {
                 // Takeover protection: don't steal from a playing peer unless Auto-Transfer is ON.
                 if (!_autoTransferWhenPlaying) {
@@ -1123,14 +1181,22 @@ BOOL AHSystemAudioIsAirPlay(void) {
                     AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: system output is AirPlay to peer");
                     return;
                 }
-                AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
+                AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:strongSelf->_managedHeadphones];
                 if (dev) {
-                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: %@ already connected", dev.name);
+                    AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: %@ is already the active audio route", dev.name);
                     return;
                 }
                 if (strongSelf->_isConnecting) {
                     AHLog(@"[AudioHandoff] Deferred REQUEST_AUDIO canceled: connect in progress");
                     return;
+                }
+                AHBluetoothDevice *linkOnlyDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
+                if (linkOnlyDev) {
+                    // Route stabilization is over and this is still a link with
+                    // no audio on it. Drop it before negotiating so the peer's
+                    // release leaves a clean path for a fresh A2DP connect.
+                    AHLog(@"[Ownership] %@ is still link-only after stabilization; dropping the idle link before REQUEST_AUDIO", linkOnlyDev.name ?: blockTargetName);
+                    [strongSelf dropIdleLinkToDevice:linkOnlyDev];
                 }
                 AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@ (%@)", blockTargetName, blockTargetAddr);
                 [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
@@ -1157,6 +1223,25 @@ BOOL AHSystemAudioIsAirPlay(void) {
     }
 }
 
+- (void)dropIdleLinkToDevice:(AHBluetoothDevice *)device {
+    if (!device) return;
+    NSString *key = device.address.length > 0 ? device.address : (device.name ?: @"");
+    if (!key.length) return;
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if ([key isEqualToString:_lastIdleDropKey] && (now - _lastIdleDropTime) < 10.0) {
+        AHLog(@"[Ownership] Skipping duplicate idle link drop for %@ (cooldown)", device.name ?: key);
+        return;
+    }
+    _lastIdleDropKey = [key copy];
+    _lastIdleDropTime = now;
+
+    AHLog(@"[Ownership] %@ is link-only (not the active audio route). Dropping the idle link before requesting audio.", device.name ?: key);
+    [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:device.name orAddress:key completion:^(BOOL success, AHBluetoothDevice *dropped) {
+        AHLog(@"[Ownership] Idle link drop for %@: %@", device.name ?: key, success ? @"disconnected" : @"still connected");
+    }];
+}
+
 - (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason {
     [self performConnectionToTarget:target reason:reason showToast:NO];
 }
@@ -1164,10 +1249,36 @@ BOOL AHSystemAudioIsAirPlay(void) {
 - (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast {
     [self cancelFallbackTimeout];
     if (!target.length) return;
-    AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
-    if (connectedDev) return;
+
+    AHBluetoothDevice *routedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:@[target]];
+    if (routedDev) return;
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    AHBluetoothDevice *linkDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
+    if (linkDev) {
+        // Multipoint link with no audio on it: iOS will not perform a fresh
+        // A2DP handshake while the old link exists, so recycle it first.
+        NSString *key = linkDev.address.length > 0 ? linkDev.address : target;
+        if (_isConnecting || ([key isEqualToString:_lastRecycleKey] && (now - _lastRecycleTime) < 5.0)) {
+            return;
+        }
+        _lastRecycleKey = [key copy];
+        _lastRecycleTime = now;
+        _isConnecting = YES;
+        AHLog(@"[Ownership] %@ is link-only (not the active audio route). Recycling the link before connecting.", linkDev.name ?: target);
+        __weak typeof(self) weakSelf = self;
+        [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkDev.name orAddress:key completion:^(BOOL success, AHBluetoothDevice *dropped) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                strongSelf->_isConnecting = NO;
+                strongSelf->_lastConnectTime = 0;
+                [strongSelf performConnectionToTarget:target reason:@"Recycled Idle Link" showToast:showToast];
+            });
+        }];
+        return;
+    }
+
     if (_isConnecting || ([target isEqualToString:_lastConnectTarget] && (now - _lastConnectTime) < 1.5)) {
         return;
     }
@@ -1450,8 +1561,8 @@ BOOL AHSystemAudioIsAirPlay(void) {
         // Requires freshly re-derived local playback evidence (not just the
         // cached _isCurrentlyPlaying flag) so a stale/paused state can never
         // trigger a transfer.
-        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && [self isLocalPlaybackActive] && !claimantPlaying && ![self isAirPlayingToPeer]) {
-            AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+        if (_autoTransferWhenPlaying && _isCurrentlyPlaying && [self isLocalPlaybackActive] && !claimantPlaying && ![self isAirPlayingToPeer] && ![self isWithinStartupGrace]) {
+            AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones];
             if (!connectedDev && !_isConnecting) {
                 NSString *myId = [AHMeshManager sharedInstance].deviceId;
                 NSString *myName = [AHMeshManager sharedInstance].deviceName;
@@ -1479,7 +1590,12 @@ BOOL AHSystemAudioIsAirPlay(void) {
                         AHLog(@"Auto-transferring %@: only iOS is playing", target);
                         [self showHUDWithTitle:@"Auto-Transfer" subtitle:[NSString stringWithFormat:@"Requesting %@", target] icon:@"arrow.triangle.swap"];
 
-                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        AHBluetoothDevice *linkOnlyDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+                        if (linkOnlyDev) {
+                            [self dropIdleLinkToDevice:linkOnlyDev];
+                        }
+
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                             [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
                                                           targetHeadphone:target ?: @""
                                                             targetAddress:addr ?: @""

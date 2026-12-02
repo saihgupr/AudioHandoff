@@ -26,6 +26,9 @@ typedef void (^AHBluetoothDisconnectCompletion)(BOOL success, AHBluetoothDevice 
 - (AHBluetoothDevice *)findDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 - (BOOL)isConnectedToDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 - (AHBluetoothDevice *)anyConnectedDeviceInList:(NSArray<NSString *> *)list;
+// A Bluetooth link is not ownership: multipoint headsets keep a link to both
+// devices. This returns a device only when it is the active audio route.
+- (AHBluetoothDevice *)activeAudioRouteDeviceInList:(NSArray<NSString *> *)list;
 - (void)connectToDeviceNamed:(NSString *)name orAddress:(NSString *)address completion:(AHBluetoothConnectCompletion)completion;
 - (void)disconnectDeviceNamed:(NSString *)name orAddress:(NSString *)address completion:(AHBluetoothDisconnectCompletion)completion;
 - (BOOL)connectToDeviceNamed:(NSString *)name orAddress:(NSString *)address;

@@ -185,6 +185,23 @@ static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *o
         [note containsString:@"Endpoint"] || [note containsString:@"endpoint"]) {
         AHInvalidateAirPlayCache();
     }
+
+    // A play command can arrive while the cached SBMediaController state still
+    // says "playing" (common right after a respring). Ask MediaRemote for the
+    // real state and let the coordinator re-arm the fresh-start check.
+    BOOL playStateEvent = ([note containsString:@"PlaybackStateDidChange"] ||
+                           [note containsString:@"IsPlayingDidChange"]);
+    if (playStateEvent && sMRGetPlaybackState) {
+        sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
+            if (state == 1) {
+                [[AHCoordinator sharedInstance] noteExternalPlayStart];
+            }
+            checkPlaybackStateAndNotify();
+            triggerAdaptivePolling();
+        });
+        return;
+    }
+
     checkPlaybackStateAndNotify();
     triggerAdaptivePolling();
 }
@@ -197,8 +214,18 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
 
 - (void)_nowPlayingAppIsPlayingDidChange {
     %orig;
-    checkPlaybackStateAndNotify();
-    triggerAdaptivePolling();
+    if (sMRGetPlaybackState) {
+        sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
+            if (state == 1) {
+                [[AHCoordinator sharedInstance] noteExternalPlayStart];
+            }
+            checkPlaybackStateAndNotify();
+            triggerAdaptivePolling();
+        });
+    } else {
+        checkPlaybackStateAndNotify();
+        triggerAdaptivePolling();
+    }
 }
 
 - (void)setNowPlayingInfo:(id)arg1 {
