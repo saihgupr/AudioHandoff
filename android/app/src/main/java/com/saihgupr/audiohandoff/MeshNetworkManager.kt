@@ -33,6 +33,7 @@ data class HandoffMessage(
     val success: Boolean?,
     val recipientId: String? = null,
     val recipientName: String? = null,
+    val holding: Boolean? = null,
     val rawJson: JSONObject
 )
 
@@ -260,6 +261,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
             val success = if (payload?.has("success") == true) payload.optBoolean("success") else null
             val recipientId = if (payload?.has("recipient_id") == true) payload.optString("recipient_id") else null
             val recipientName = if (payload?.has("recipient_name") == true) payload.optString("recipient_name") else null
+            val holding = if (payload?.has("holding") == true) payload.optBoolean("holding") else null
 
             val message = HandoffMessage(
                 version = json.optInt("v", 1),
@@ -277,6 +279,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
                 success = success,
                 recipientId = recipientId,
                 recipientName = recipientName,
+                holding = holding,
                 rawJson = json
             )
 
@@ -324,7 +327,8 @@ class MeshNetworkManager private constructor(private val context: Context) {
         priority: Int? = null,
         success: Boolean? = null,
         recipientId: String? = null,
-        recipientName: String? = null
+        recipientName: String? = null,
+        holding: Boolean? = null
     ) {
         sendExecutor.execute {
             try {
@@ -354,6 +358,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
                         success?.let { put("success", it) }
                         recipientId?.let { put("recipient_id", it) }
                         recipientName?.let { put("recipient_name", it) }
+                        holding?.let { put("holding", it) }
                     })
                 }
 

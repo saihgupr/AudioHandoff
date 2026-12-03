@@ -258,6 +258,55 @@ class BluetoothController(private val context: Context) {
         return null
     }
 
+    /**
+     * The managed headphones that are this device's live A2DP output right now.
+     *
+     * `isAnyConnected` also counts HFP and HID links, so a multipoint headset
+     * that keeps a call/input link here while another device owns the audio
+     * stream would still look "connected". Auto-transfer must decide on the
+     * audio route, not on a lingering profile link.
+     */
+    fun activeA2dpDevice(targets: List<String>): BluetoothDevice? {
+        if (targets.isEmpty()) return null
+        val proxy = synchronized(profileLock) { a2dpProfile }
+        if (proxy == null) {
+            // Profile proxy is not ready yet. Fall back to the broader check so
+            // this device never requests headphones it already holds.
+            return isAnyConnected(targets)
+        }
+
+        // Prefer the hidden active-device query: the A2DP profile can stay
+        // CONNECTED here while the headphones route audio from another source.
+        var queryWorked = false
+        var activeRaw: BluetoothDevice? = null
+        try {
+            val method: Method = proxy.javaClass.getMethod("getActiveDevice")
+            activeRaw = method.invoke(proxy) as? BluetoothDevice
+            queryWorked = true
+        } catch (e: Exception) {
+            Log.d(TAG, "getActiveDevice unavailable: ${e.message}")
+        }
+
+        if (queryWorked) {
+            val active = activeRaw ?: return null
+            for (target in targets) {
+                val dev = findDevice(target)
+                if (dev != null && dev.address.equals(active.address, ignoreCase = true)) {
+                    return dev
+                }
+            }
+            return null
+        }
+
+        // Fallback: only a live A2DP link counts, never HFP/HID alone.
+        for (target in targets) {
+            val dev = findDevice(target) ?: continue
+            val state = synchronized(profileLock) { proxy.getConnectionState(dev) }
+            if (state == BluetoothProfile.STATE_CONNECTED) return dev
+        }
+        return null
+    }
+
     fun connect(target: String, callback: ((Boolean) -> Unit)? = null) {
         val device = findDevice(target)
         if (device == null) {

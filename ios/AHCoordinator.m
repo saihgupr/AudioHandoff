@@ -888,11 +888,16 @@ BOOL AHSystemAudioIsAirPlay(void) {
     AHBluetoothDevice *targetDev = [[AHBluetoothManager sharedInstance] findDeviceNamed:primaryTarget orAddress:primaryTarget];
     NSString *targetName = targetDev.name.length ? targetDev.name : primaryTarget;
     NSString *targetAddr = targetDev.address ?: @"";
+    // Report ownership, not just a Bluetooth link: a multipoint headset can
+    // stay connected here while another device owns the audio stream.
+    BOOL holding = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones] != nil;
+    BOOL playing = _isCurrentlyPlaying && [self isLocalPlaybackActive] && ![self isAirPlayingToPeer];
     [[AHMeshManager sharedInstance] broadcastType:@"ANNOUNCE"
                                   targetHeadphone:targetName
                                     targetAddress:targetAddr
                                           payload:@{
-                                              @"playback_state": (self->_isCurrentlyPlaying && ![self isAirPlayingToPeer]) ? @"playing" : @"idle"
+                                              @"playback_state": playing ? @"playing" : @"idle",
+                                              @"holding": @(holding)
                                           }];
     if (log) AHLog(@"Announced presence to mesh");
 }
@@ -936,7 +941,11 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
 - (void)broadcastClaimForDeviceName:(NSString *)name address:(NSString *)address {
     NSString *key = address.length > 0 ? address : (name ?: @"");
-    BOOL playing = _isCurrentlyPlaying;
+    // A claim is the only thing that tells a playing peer the headphones
+    // moved, and a UDP broadcast can be dropped by a napping receiver. Send a
+    // short burst; receiving a duplicate claim is harmless. Derive the state
+    // from live evidence so a stale "playing" flag cannot block the pull.
+    BOOL playing = _isCurrentlyPlaying && [self isLocalPlaybackActive];
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
 
     // Bluetooth connection callbacks can fire several times for one connect.
@@ -954,13 +963,20 @@ BOOL AHSystemAudioIsAirPlay(void) {
     _lastClaimTime = now;
     _lastClaimPlaying = playing;
 
-    [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
-                                  targetHeadphone:name ?: @""
-                                    targetAddress:address ?: @""
-                                          payload:@{
-                                              @"playback_state": playing ? @"playing" : @"idle",
-                                              @"success": @(YES)
-                                          }];
+    NSString *claimName = name ?: @"";
+    NSString *claimAddress = address ?: @"";
+    AHLog(@"Broadcasting CLAIM_AUDIO burst for %@ (playing: %d)", name ?: key, playing);
+    for (NSInteger attempt = 0; attempt < 3; attempt++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(attempt * 0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [[AHMeshManager sharedInstance] broadcastType:@"CLAIM_AUDIO"
+                                          targetHeadphone:claimName
+                                            targetAddress:claimAddress
+                                                  payload:@{
+                                                      @"playback_state": playing ? @"playing" : @"idle",
+                                                      @"success": @(YES)
+                                                  }];
+        });
+    }
 }
 
 - (void)bluetoothDeviceDidConnect:(AHBluetoothDevice *)device {

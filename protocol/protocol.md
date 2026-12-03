@@ -68,6 +68,7 @@ All packets sent over the mesh are JSON payloads formatted as follows:
 Broadcast every 30–60 seconds, or on app startup / network change.
 - **Payload**:
   - `playback_state`: `"playing"` | `"paused"` | `"stopped"` | `"idle"`
+  - `holding`: `true` | `false` (optional) — this node is currently the active audio route for the target headphones. A playing peer may treat a `false` → `true` transition as a pull trigger if the one-shot `CLAIM_AUDIO` was lost. Optional and additive: older peers ignore it, so the protocol stays v1.
   - `connected_bt`: Array of currently connected Bluetooth devices (name, address, is_audio_sink).
 
 ### `REQUEST_AUDIO` (Handoff Initiation)
@@ -107,6 +108,7 @@ Broadcast by the previously connected device when it is in a **paused/idle** sta
 
 ### `CLAIM_AUDIO` (Handshake Complete)
 Broadcast by the winning device once it has successfully connected to the target Bluetooth headphones.
+- **Reliability**: This claim is the only trigger for a playing peer's automatic pull, so it may be sent as a short burst (up to 3 packets about 600ms apart). Receivers MUST treat repeated claims for the same connection as idempotent.
 - **Payload**:
   - `connected`: `true`
   - `latency_ms`: Time taken from `REQUEST_AUDIO` to successful connection.

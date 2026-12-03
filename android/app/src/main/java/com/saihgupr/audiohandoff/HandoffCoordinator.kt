@@ -23,6 +23,7 @@ data class PeerPlaybackState(
     val peerId: String,
     val peerName: String,
     val isPlaying: Boolean,
+    val isHolding: Boolean,
     val lastUpdated: Long
 )
 
@@ -35,6 +36,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         private const val MANUAL_TAKEOVER_WINDOW_MS = 12_000L
         private const val MANUAL_TAKEOVER_RETRY_MS = 1000L
         private const val ANNOUNCE_HEARTBEAT_MS = 20 * 1000L
+        private const val ANNOUNCE_PULL_COOLDOWN_MS = 60 * 1000L
         @Volatile
         private var instance: HandoffCoordinator? = null
 
@@ -64,7 +66,31 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     fun updatePeerPlayback(peerId: String, peerName: String, isPlaying: Boolean) {
         if (peerId.isBlank()) return
-        peerPlaybackStates[peerId] = PeerPlaybackState(peerId, peerName, isPlaying, System.currentTimeMillis())
+        val prev = peerPlaybackStates[peerId]
+        peerPlaybackStates[peerId] = PeerPlaybackState(
+            peerId = peerId,
+            peerName = peerName,
+            isPlaying = isPlaying,
+            isHolding = prev?.isHolding ?: false,
+            lastUpdated = System.currentTimeMillis()
+        )
+    }
+
+    fun updatePeerHold(peerId: String, peerName: String, isHolding: Boolean) {
+        if (peerId.isBlank()) return
+        val prev = peerPlaybackStates[peerId]
+        peerPlaybackStates[peerId] = PeerPlaybackState(
+            peerId = peerId,
+            peerName = peerName,
+            isPlaying = prev?.isPlaying ?: false,
+            isHolding = isHolding,
+            lastUpdated = System.currentTimeMillis()
+        )
+    }
+
+    private fun isPeerHolding(peerId: String): Boolean {
+        if (peerId.isBlank()) return false
+        return peerPlaybackStates[peerId]?.isHolding == true
     }
 
     fun otherPeersPlayingCount(excluding: List<String>): Int {
@@ -81,6 +107,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     private var lastYieldTime: Long = 0L
 
     private var lastRequestBroadcastTime = 0L
+    private var lastAnnouncePullTime = 0L
     private var lastFailedTarget: String = ""
     private var lastFailedAt: Long = 0L
 
@@ -139,10 +166,14 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
     private fun announcePresence(log: Boolean = false) {
         val managed = getTargetHeadphones()
+        // Report ownership, not just a profile link: a multipoint headset can
+        // stay linked here while another device owns the audio stream.
+        val holding = managed.isNotEmpty() && bluetoothController.activeA2dpDevice(managed) != null
         meshManager.broadcast(
             type = "ANNOUNCE",
             targetHeadphone = managed.firstOrNull() ?: "",
-            playbackState = if (isCurrentlyPlaying) "playing" else "idle"
+            playbackState = if (isCurrentlyPlaying) "playing" else "idle",
+            holding = holding
         )
         if (log) logEvent("ANNOUNCE", "Local", "Broadcasted ANNOUNCE to mesh")
     }
@@ -554,6 +585,79 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         notifyStateChanged()
     }
 
+    /**
+     * Shared auto-transfer decision for a peer that just took the headphones.
+     * Runs for CLAIM_AUDIO (the normal trigger) and for a peer's ANNOUNCE
+     * reporting it now holds them (recovery when the one-shot claim is lost).
+     * Every skip is logged with its reason: this path used to fail silently.
+     */
+    private fun maybeAutoTransfer(
+        trigger: String,
+        peerId: String,
+        peerName: String,
+        peerPlaying: Boolean,
+        requestTarget: String
+    ) {
+        val targets = getTargetHeadphones()
+        if (targets.isEmpty()) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): no managed headphones")
+            return
+        }
+        if (!Prefs.isAutoTransferWhenPlayingEnabled(context)) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): toggle OFF")
+            return
+        }
+        if (!isCurrentlyPlaying) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): TV is not playing")
+            return
+        }
+        if (peerPlaying) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): $peerName is playing")
+            return
+        }
+        if (Prefs.isPackageIgnored(context, currentMediaApp)) {
+            val app = if (currentMediaApp.isBlank()) "current app" else currentMediaApp
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): $app is excluded")
+            return
+        }
+        val heldLocally = bluetoothController.activeA2dpDevice(targets)
+        if (heldLocally != null) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): already connected to ${resolveDeviceName(heldLocally.name ?: heldLocally.address)}")
+            return
+        }
+
+        val myId = meshManager.localDeviceId
+        val myName = meshManager.localDeviceName
+        val otherCount = otherPeersPlayingCount(listOf(peerId, peerName, myId, myName))
+        if (otherCount != 0) {
+            logEvent("SYS", "Local", "Auto-transfer skipped ($trigger): $otherCount other peer(s) playing")
+            return
+        }
+
+        val resolved = resolveDeviceName(requestTarget)
+        logEvent("REQUEST", "Local", "Auto-transferring $resolved: only TV is playing ($trigger)")
+        showToast("Transferring audio to TV")
+
+        mainHandler.postDelayed({
+            clearConnectCooldown()
+            lastRequestBroadcastTime = System.currentTimeMillis()
+            val primaryTarget = if (requestTarget.isNotBlank()) requestTarget else (targets.firstOrNull() ?: "")
+            val devInfo = bluetoothController.findDevice(primaryTarget)
+            val targetName = devInfo?.name ?: primaryTarget
+            val targetAddr = devInfo?.address ?: primaryTarget
+
+            meshManager.broadcast(
+                type = "REQUEST_AUDIO",
+                targetHeadphone = targetName,
+                targetAddress = targetAddr,
+                playbackState = "playing",
+                appId = currentMediaApp,
+                priority = 10
+            )
+            armFallbackTimeout(targets, targetName)
+        }, 150L)
+    }
+
     fun performConnection(
         targets: List<String>,
         reason: String,
@@ -832,6 +936,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
             "RELEASE_AUDIO" -> {
                 updatePeerPlayback(message.senderId, message.senderName, false)
+                updatePeerHold(message.senderId, message.senderName, false)
                 val myId = meshManager.localDeviceId
                 val myName = meshManager.localDeviceName
                 if (!message.recipientId.isNullOrBlank()) {
@@ -878,15 +983,35 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             }
 
             "ANNOUNCE" -> {
+                val wasHolding = isPeerHolding(message.senderId)
                 val isAnnouncePlaying = (message.playbackState == "playing")
                 updatePeerPlayback(message.senderId, message.senderName, isAnnouncePlaying)
+                updatePeerHold(message.senderId, message.senderName, message.holding == true)
                 logEvent("ANNOUNCE", message.senderName, "Announced presence (${message.senderPlatform})")
+
+                // A CLAIM_AUDIO can be lost on the UDP mesh. A heartbeat saying
+                // a peer now holds the headphones is the recovery path, so pull
+                // on the false -> true transition only, rate-limited.
+                if (!wasHolding && message.holding == true) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastAnnouncePullTime >= ANNOUNCE_PULL_COOLDOWN_MS) {
+                        lastAnnouncePullTime = now
+                        maybeAutoTransfer(
+                            trigger = "announce from ${message.senderName}",
+                            peerId = message.senderId,
+                            peerName = message.senderName,
+                            peerPlaying = isAnnouncePlaying,
+                            requestTarget = message.targetName ?: ""
+                        )
+                    }
+                }
             }
 
             "CLAIM_AUDIO" -> {
                 cancelFallbackTimeout()
                 val claimantPlaying = (message.playbackState == "playing")
                 updatePeerPlayback(message.senderId, message.senderName, claimantPlaying)
+                updatePeerHold(message.senderId, message.senderName, true)
 
                 val reqTarget = message.targetName ?: message.targetAddress ?: ""
                 val resolved = resolveDeviceName(reqTarget)
@@ -894,46 +1019,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val msg = if (hasResolved) "Connected to $resolved" else "Took headphone audio"
                 logEvent("CLAIM", message.senderName, msg)
 
-                // Auto-Transfer When Playing:
-                // If this device is playing media, the claimant peer is idle,
-                // no other peers on the mesh network are playing, and the toggle is enabled:
-                if (Prefs.isAutoTransferWhenPlayingEnabled(context) &&
-                    isCurrentlyPlaying &&
-                    !claimantPlaying &&
-                    !Prefs.isPackageIgnored(context, currentMediaApp) &&
-                    bluetoothController.isAnyConnected(getTargetHeadphones()) == null) {
-
-                    val myId = meshManager.localDeviceId
-                    val myName = meshManager.localDeviceName
-                    val otherCount = otherPeersPlayingCount(listOf(message.senderId, message.senderName, myId, myName))
-
-                    if (otherCount == 0) {
-                        logEvent("REQUEST", "Local", "Auto-transferring $resolved: only TV is playing")
-                        showToast("Transferring audio to TV")
-
-                        mainHandler.postDelayed({
-                            clearConnectCooldown()
-                            lastRequestBroadcastTime = System.currentTimeMillis()
-                            val targets = getTargetHeadphones()
-                            val primaryTarget = if (reqTarget.isNotBlank()) reqTarget else (targets.firstOrNull() ?: "")
-                            val devInfo = bluetoothController.findDevice(primaryTarget)
-                            val targetName = devInfo?.name ?: primaryTarget
-                            val targetAddr = devInfo?.address ?: primaryTarget
-
-                            meshManager.broadcast(
-                                type = "REQUEST_AUDIO",
-                                targetHeadphone = targetName,
-                                targetAddress = targetAddr,
-                                playbackState = "playing",
-                                appId = currentMediaApp,
-                                priority = 10
-                            )
-                            armFallbackTimeout(targets, targetName)
-                        }, 150L)
-                    } else {
-                        Log.i(TAG, "Skipping auto-transfer: $otherCount other peer(s) are actively playing")
-                    }
-                }
+                maybeAutoTransfer(
+                    trigger = "claim from ${message.senderName}",
+                    peerId = message.senderId,
+                    peerName = message.senderName,
+                    peerPlaying = claimantPlaying,
+                    requestTarget = reqTarget
+                )
             }
         }
     }
