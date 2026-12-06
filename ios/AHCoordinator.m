@@ -355,6 +355,13 @@ static const NSTimeInterval AHAirPlayRefreshMinInterval = 1.0;
 // few seconds so startup can seed the current state instead.
 static const NSTimeInterval AHStartupGracePeriod = 10.0;
 
+// After a headset's link comes back without an audio route, wait this long for
+// its A2DP setup before reclaiming it. Reclaims are at most one per window, so a
+// headset that never routes cannot be recycled in a loop.
+static const NSTimeInterval AHLinkOnlyReconnectDelay = 1.5;
+static const NSTimeInterval AHLinkReclaimCooldown = 30.0;
+static NSTimeInterval sAHLastLinkReclaimTime = 0;
+
 static BOOL sAHAirPlayHasCache = NO;
 static BOOL sAHAirPlayCachedResult = NO;
 static NSString *sAHAirPlayCachedDestination = nil;
@@ -717,6 +724,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
     NSTimeInterval _lastRecycleTime;
     dispatch_source_t _fallbackConnectTimer;
     dispatch_source_t _announceHeartbeatTimer;
+    // YES while this device was the last one to hold the headphones' audio route.
+    // Cleared when a peer claims them, so only the last holder reclaims a link.
+    BOOL _lastAudioHolderIsLocal;
 }
 
 
@@ -743,6 +753,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         _lastRequestAudioTime = 0;
         _lastPlaybackStopTime = 0;
         _autoTransferLastRequestTime = [NSMutableDictionary dictionary];
+        _lastAudioHolderIsLocal = NO;
         [self loadPreferences];
     }
     return self;
@@ -979,12 +990,57 @@ BOOL AHSystemAudioIsAirPlay(void) {
     }
 }
 
+- (void)reconnectLinkOnlyDevice:(NSString *)target {
+    if (!_enabled || !target.length || _isConnecting) return;
+
+    AHBluetoothDevice *routed = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:@[target]];
+    if (routed) {
+        AHLog(@"[Reconnect] %@ brought up its audio route by itself — claiming", routed.name);
+        _lastAudioHolderIsLocal = YES;
+        [self broadcastClaimForDeviceName:routed.name address:target];
+        return;
+    }
+
+    if (!_lastAudioHolderIsLocal) {
+        AHLog(@"[Reconnect] %@ link is back with no audio route; a peer was the last holder", target);
+        return;
+    }
+
+    // Idle bystander protection: only reclaim while this device is playing.
+    if (![self isLocalPlaybackActive]) {
+        AHLog(@"[Reconnect] %@ link is back with no audio route; not playing, leaving it alone", target);
+        return;
+    }
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if ((now - sAHLastLinkReclaimTime) < AHLinkReclaimCooldown) {
+        AHLog(@"[Reconnect] %@ reclaim skipped (cooldown)", target);
+        return;
+    }
+    sAHLastLinkReclaimTime = now;
+
+    AHLog(@"[Reconnect] %@ link is back with no audio route; reclaiming as the last holder", target);
+    [self performConnectionToTarget:target reason:@"Link Reconnected" showToast:NO];
+}
+
 - (void)bluetoothDeviceDidConnect:(AHBluetoothDevice *)device {
     AHLog(@"[BT Notification] Device connected: %@ (%@)", device.name, device.address);
     if ([self isManagedDevice:device]) {
         _isConnecting = NO;
         [self cancelFallbackTimeout];
 
+        if (![[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones]) {
+            // A link is not ownership. Give the headset a moment to bring up
+            // A2DP, then reclaim it if this device was the last holder.
+            NSString *target = device.name.length ? device.name : device.address;
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(AHLinkOnlyReconnectDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weakSelf reconnectLinkOnlyDevice:target];
+            });
+            return;
+        }
+
+        _lastAudioHolderIsLocal = YES;
         AHLog(@"Managed device connected: %@ — broadcasting CLAIM_AUDIO", device.name);
         [self broadcastClaimForDeviceName:device.name address:device.address];
 
@@ -1320,6 +1376,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
             if (success) {
                 AHLog(@"Successfully connected Bluetooth link to %@ (%@)", finalName, target);
+                strongSelf->_lastAudioHolderIsLocal = YES;
                 [strongSelf applyConfiguredConnectedDeviceVolume];
 
                 [strongSelf broadcastClaimForDeviceName:finalName address:connectedDevice.address ?: target];
@@ -1564,6 +1621,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         BOOL claimantPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:claimantPlaying];
         AHLog(@"[Mesh] Remote node '%@' claimed audio (playing: %d)", senderName, claimantPlaying);
+        _lastAudioHolderIsLocal = NO;
 
         // If remote peer claimed audio and local audio is not actively playing, clear stale playback state
         if (![self isLocalPlaybackActive] && _isCurrentlyPlaying) {
