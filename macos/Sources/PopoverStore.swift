@@ -65,17 +65,13 @@ final class PopoverStore: ObservableObject {
     }
 
     func bringHere() {
-        // Already linked but the sound is going somewhere else: move the system output.
-        // A Bluetooth connect would be a no-op here.
+        // Already linked and CoreAudio exposes an output for it: just move system output.
+        // If no CoreAudio output exists (link-only zombie state), fall through to full
+        // manual takeover so the link is recycled and re-negotiated cleanly.
         if let linked = BluetoothController.shared.connectedDevices(audioOnly: true).first,
-           !AudioOutput.isDefault(linked.name) {
-            if AudioOutput.setDefault(matching: linked.name) {
-                localNotice = nil
-            } else {
-                // Bluetooth connected, but macOS exposes no output for it. Saying
-                // "done" here is how the app used to lose the user's trust.
-                localNotice = .noAudioOutput(device: linked.name)
-            }
+           !AudioOutput.isDefault(linked.name),
+           AudioOutput.setDefault(matching: linked.name) {
+            localNotice = nil
             refresh()
             return
         }

@@ -51,6 +51,11 @@ enum AudioOutput {
         return matches(current.name, name)
     }
 
+    /// True when CoreAudio exposes at least one output device matching `name`.
+    static func hasDevice(matching name: String) -> Bool {
+        return devices().contains { matches($0.name, name) }
+    }
+
     /// Routes system audio to the output whose name matches. Returns false when no
     /// such output exists (the headphone is linked but not an audio device yet).
     @discardableResult
@@ -64,14 +69,23 @@ enum AudioOutput {
 
     /// The audio endpoint can appear a beat after the Bluetooth link, so retry briefly.
     /// Bounded and event-driven: no retry runs once the route succeeds or attempts end.
-    static func setDefaultWhenAvailable(_ name: String, attempts: Int = 4, delay: TimeInterval = 0.8) {
-        if setDefault(matching: name) { return }
+    static func setDefaultWhenAvailable(
+        _ name: String,
+        attempts: Int = 5,
+        delay: TimeInterval = 0.7,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        if setDefault(matching: name) {
+            completion?(true)
+            return
+        }
         guard attempts > 1 else {
             AHLogMac("[AudioOutput] No audio endpoint ever appeared for '\(name)'")
+            completion?(false)
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            setDefaultWhenAvailable(name, attempts: attempts - 1, delay: delay)
+            setDefaultWhenAvailable(name, attempts: attempts - 1, delay: delay, completion: completion)
         }
     }
 

@@ -341,28 +341,50 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         logEvent(tag: "REQUEST", sender: "Local", message: "Manual takeover: requesting \(resolveDeviceName(target: targetName)) from peers...", notify: false)
         recordDiagnostic(decision: "MANUAL", reason: "Manual takeover requested for \(resolveDeviceName(target: targetName))", details: "Local: [\(connectedStr)] Holder: \(holderStr)")
 
-        // 1. Cooperative path: ask holder to yield.
-        MeshNetworkManager.shared.broadcast(
-            type: "REQUEST_AUDIO",
-            targetHeadphone: targetName,
-            targetAddress: targetAddr,
-            payload: HandoffPayload(playback_state: "playing", app_id: "manual-takeover", priority: 50, success: nil, latency_ms: nil)
-        )
-        // Avoid auto-path 20s cooldown suppressing a follow-up play-triggered request.
-        lastAudioRequestTime[targetName] = Date().timeIntervalSince1970
+        // 1. Cooperative path: ask holder to yield (dropping any local zombie link first).
+        let sendRequestAndArmFallback = { [weak self] in
+            guard let self = self, self.isManualTakeoverActive(for: primaryTarget) else { return }
+            MeshNetworkManager.shared.broadcast(
+                type: "REQUEST_AUDIO",
+                targetHeadphone: targetName,
+                targetAddress: targetAddr,
+                payload: HandoffPayload(playback_state: "playing", app_id: "manual-takeover", priority: 50, success: nil, latency_ms: nil)
+            )
+            // Avoid auto-path 20s cooldown suppressing a follow-up play-triggered request.
+            self.lastAudioRequestTime[targetName] = Date().timeIntervalSince1970
 
-        // 2. Fallback: direct BT grab even if nobody releases (holder offline, etc).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            guard let self = self else { return }
-            guard self.isManualTakeoverActive(for: primaryTarget) else { return }
-            if BluetoothController.shared.isAnyConnected(targets: targets) != nil {
-                AHLogMac("[Coordinator] Manual takeover: already connected, cancelling fallback")
-                self.manualTakeoverUntil = nil
+            // 2. Fallback: direct BT grab even if nobody releases (holder offline, etc).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self = self else { return }
+                guard self.isManualTakeoverActive(for: primaryTarget) else { return }
+                if let conn = BluetoothController.shared.isAnyConnected(targets: targets),
+                   AudioOutput.isDefault(conn.name) || AudioOutput.setDefault(matching: conn.name) {
+                    AHLogMac("[Coordinator] Manual takeover: already routed to \(conn.name), cancelling fallback")
+                    self.clearManualTakeover()
+                    return
+                }
+                AHLogMac("[Coordinator] Manual takeover fallback: no RELEASE in 2s, attempting direct BT connect to '\(primaryTarget)'")
+                self.performDirectConnection(targets: targets, reason: "\(reason) (fallback: no peer release)")
+            }
+        }
+
+        if let linkOnly = BluetoothController.shared.isAnyConnected(targets: targets) {
+            if AudioOutput.isDefault(linkOnly.name) || AudioOutput.setDefault(matching: linkOnly.name) {
+                AHLogMac("[Coordinator] Manual takeover: already routed to \(linkOnly.name)")
+                clearManualTakeover()
+                onStateChanged?(statusDescription)
                 return
             }
-            AHLogMac("[Coordinator] Manual takeover fallback: no RELEASE in 2s, attempting direct BT connect to '\(primaryTarget)'")
-            self.performDirectConnection(targets: targets, reason: "\(reason) (fallback: no peer release)")
+            AHLogMac("[Coordinator] Manual takeover: '\(linkOnly.name)' is link-only with no CoreAudio output; dropping zombie link before REQUEST_AUDIO")
+            BluetoothController.shared.disconnect(target: linkOnly.address) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    sendRequestAndArmFallback()
+                }
+            }
+            return
         }
+
+        sendRequestAndArmFallback()
     }
 
     public func clearManualTakeover() {
@@ -438,7 +460,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
         guard !targets.isEmpty else { return }
         
-        if BluetoothController.shared.isAnyConnected(targets: targets) != nil {
+        if let conn = BluetoothController.shared.isAnyConnected(targets: targets),
+           AudioOutput.hasDevice(matching: conn.name) {
             return
         }
         
@@ -807,7 +830,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
         guard isEnabled, !targets.isEmpty else { return }
         
-        let currentlyConnected = BluetoothController.shared.isAnyConnected(targets: targets)
+        let connectedRaw = BluetoothController.shared.isAnyConnected(targets: targets)
+        let currentlyConnected = connectedRaw.flatMap { AudioOutput.hasDevice(matching: $0.name) ? $0 : nil }
         
         // Only trigger audio request when transitioning into .playing state
         if state == .playing && previousState != .playing {
@@ -904,12 +928,14 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 lastYieldTime = now
 
                 let activeName = resolveDeviceName(target: activeDev.name)
+                let requestPriority = message.payload?.priority ?? 10
 
                 // Defend: local output is producing audio that MediaRemote cannot see
                 // (e.g. AirPlay-receiver audio, or any untracked player). Yielding here
-                // would steal headphones that are audibly in use.
-                AHLogMac("[AudioActivity] REQUEST decision probe: isActive=\(AudioActivityMonitor.shared.isActive), lastAudioAgo=\(AudioActivityMonitor.shared.secondsSinceLastAudio?.rounded() ?? -1)s")
-                if AudioActivityMonitor.shared.isActive {
+                // would steal headphones that are audibly in use — unless the user
+                // explicitly summoned them via manual takeover (priority 50+).
+                AHLogMac("[AudioActivity] REQUEST decision probe: isActive=\(AudioActivityMonitor.shared.isActive), lastAudioAgo=\(AudioActivityMonitor.shared.secondsSinceLastAudio?.rounded() ?? -1)s, priority=\(requestPriority)")
+                if AudioActivityMonitor.shared.isActive && requestPriority < 50 {
                     MeshNetworkManager.shared.broadcast(
                         type: "AUDIO_IN_USE",
                         targetHeadphone: activeDev.name,
@@ -934,7 +960,6 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 // Takeover protection: if Mac is playing and Auto-Transfer is OFF,
                 // defend instead of yielding — unless the requester explicitly
                 // asked to steal (manual takeover priority 50+, phone call 100).
-                let requestPriority = message.payload?.priority ?? 10
                 let holderPlaying = (MediaRemoteObserver.shared.currentState == .playing)
                 if holderPlaying && !autoTransferWhenPlaying && requestPriority < 50 {
                     MeshNetworkManager.shared.broadcast(
@@ -996,10 +1021,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     )
                 )
 
-                // Confirmation window: defer the actual release by 0.8s. AirPlay
-                // receiver audio sometimes begins flowing a few hundred ms after
-                // the request, or the request may be a race artifact. Re-check
-                // local audio activity before releasing.
+                // Confirmation window: defer automatic releases by 0.8s so brief
+                // AirPlay receiver audio has a chance to register. Manual summons
+                // (priority 50+) yield immediately.
                 yieldGeneration += 1
                 let generation = yieldGeneration
                 let requesterId = message.sender.id
@@ -1007,15 +1031,16 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 let capturedDev = activeDev
                 let capturedName = activeName
                 let capturedReason = matchReason
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                let yieldDelay: TimeInterval = requestPriority >= 50 ? 0.0 : 0.8
+                DispatchQueue.main.asyncAfter(deadline: .now() + yieldDelay) { [weak self] in
                     guard let self = self else { return }
                     guard generation == self.yieldGeneration else {
                         AHLogMac("[Coordinator] Yield to '\(requesterName)' superseded (generation \(generation) != \(self.yieldGeneration)). Cancelling pending yield.")
                         return
                     }
 
-                    // Audio started flowing during the window (e.g. AirPlay receiver) — abort the yield.
-                    if AudioActivityMonitor.shared.isActive {
+                    // Audio started flowing during the window (e.g. AirPlay receiver) — abort automatic yield.
+                    if requestPriority < 50 && AudioActivityMonitor.shared.isActive {
                         MeshNetworkManager.shared.broadcast(
                             type: "AUDIO_IN_USE",
                             targetHeadphone: capturedDev.name,
@@ -1245,10 +1270,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             // no other peers on the mesh network are playing, and the toggle is enabled:
             let hasSustainedAudio = AudioActivityMonitor.shared.isSustainedActive()
             let isLocallyPlaying = isMacAudioPlaying
+            let connectedRouted = BluetoothController.shared.isAnyConnected(targets: managedHeadphones)
+                .map { AudioOutput.hasDevice(matching: $0.name) } ?? false
             if autoTransferWhenPlaying,
                isLocallyPlaying,
                !claimantPlaying,
-               BluetoothController.shared.isAnyConnected(targets: managedHeadphones) == nil {
+               !connectedRouted {
                 
                 let myId = MeshNetworkManager.shared.localDeviceId
                 let myName = MeshNetworkManager.shared.localDeviceName
@@ -1298,10 +1325,33 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         
         if let already = BluetoothController.shared.isAnyConnected(targets: targets) {
             let name = resolveDeviceName(target: already.name)
-            logEvent(tag: "CLAIM", sender: "Local", message: "Already connected to \(name)", notify: false)
-            activePeerHolder = nil
-            clearManualTakeover()
-            onStateChanged?(statusDescription)
+            if AudioOutput.isDefault(already.name) || AudioOutput.setDefault(matching: already.name) {
+                logEvent(tag: "CLAIM", sender: "Local", message: "Already connected to \(name)", notify: false)
+                activePeerHolder = nil
+                clearManualTakeover()
+                onStateChanged?(statusDescription)
+                return
+            }
+            if isConnecting {
+                AHLogMac("[Coordinator] performDirectConnection skipped: already connecting while recycling '\(name)'")
+                return
+            }
+            isConnecting = true
+            AHLogMac("[Coordinator] '\(already.name)' is link-only with no CoreAudio output. Recycling link before connecting.")
+            BluetoothController.shared.disconnect(target: already.address) { [weak self] disconnected in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    guard let self = self else { return }
+                    self.isConnecting = false
+                    guard disconnected || BluetoothController.shared.isAnyConnected(targets: targets) == nil else {
+                        AHLogMac("[Coordinator] Failed to drop zombie link for '\(name)'")
+                        self.recordDiagnostic(decision: "ERROR", reason: "Failed to disconnect link-only \(name) for audio recovery")
+                        self.clearManualTakeover()
+                        self.onStateChanged?(self.statusDescription)
+                        return
+                    }
+                    self.performDirectConnection(targets: targets, reason: "\(reason) (Recycled Link)", retryCount: retryCount)
+                }
+            }
             return
         }
         
@@ -1327,7 +1377,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: true, title: "AudioHandoff", subtitle: "")
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason) | Local: [\(connectedStr)] | Holder: \(holderStr)")
         
-        BluetoothController.shared.connect(target: primaryTarget) { [weak self] success in
+        BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
             guard let self = self else { return }
             self.isConnecting = false
             
@@ -1343,6 +1393,31 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     targetAddress: (devInfo?.addressString ?? primaryTarget).replacingOccurrences(of: "-", with: ":").uppercased(),
                     payload: HandoffPayload(playback_state: "connected", app_id: nil, priority: nil, success: true, latency_ms: nil)
                 )
+            } else if let zombie = BluetoothController.shared.isAnyConnected(targets: targets) {
+                AHLogMac("[Coordinator] '\(displayName)' connected link-only with NO CoreAudio output endpoint (retries left: \(retryCount))")
+                if retryCount > 0 {
+                    self.isConnecting = true
+                    MeshNetworkManager.shared.broadcast(
+                        type: "REQUEST_AUDIO",
+                        targetHeadphone: devInfo?.nameOrAddress ?? primaryTarget,
+                        targetAddress: (devInfo?.addressString ?? primaryTarget).replacingOccurrences(of: "-", with: ":").uppercased(),
+                        payload: HandoffPayload(playback_state: "playing", app_id: "audio-route-recovery", priority: 50, success: nil, latency_ms: nil)
+                    )
+                    BluetoothController.shared.disconnect(target: zombie.address) { _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                            self.isConnecting = false
+                            self.performDirectConnection(targets: targets, reason: "\(reason) (Audio Recovery)", retryCount: retryCount - 1)
+                        }
+                    }
+                    return
+                } else {
+                    BluetoothController.shared.disconnect(target: zombie.address) { _ in
+                        self.onStateChanged?(self.statusDescription)
+                    }
+                    self.logEvent(tag: "ERROR", sender: "Local", message: "\(displayName) connected without audio output — disconnected", notify: true, title: "AudioHandoff", subtitle: "")
+                    self.recordDiagnostic(decision: "ERROR", reason: "\(displayName) connected without CoreAudio output", details: "Link came up without A2DP/audio endpoint after recovery; dropped zombie link.")
+                    self.clearManualTakeover()
+                }
             } else if retryCount > 0 {
                 self.logEvent(tag: "CONNECT", sender: "Local", message: "Connect attempt 1 failed for \(displayName), retrying once in 600ms...", notify: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {

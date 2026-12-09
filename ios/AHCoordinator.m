@@ -727,6 +727,13 @@ BOOL AHSystemAudioIsAirPlay(void) {
     // YES while this device was the last one to hold the headphones' audio route.
     // Cleared when a peer claims them, so only the last holder reclaims a link.
     BOOL _lastAudioHolderIsLocal;
+    NSTimeInterval _manualTakeoverUntil;
+    NSString *_manualTakeoverTarget;
+    NSString *_manualTakeoverAddress;
+    NSUInteger _manualTakeoverGeneration;
+    BOOL _manualTakeoverAcked;
+    BOOL _isVerifyingAudioRoute;
+    dispatch_source_t _audioVerifyTimer;
 }
 
 
@@ -1026,7 +1033,10 @@ BOOL AHSystemAudioIsAirPlay(void) {
 - (void)bluetoothDeviceDidConnect:(AHBluetoothDevice *)device {
     AHLog(@"[BT Notification] Device connected: %@ (%@)", device.name, device.address);
     if ([self isManagedDevice:device]) {
-        _isConnecting = NO;
+        if (_isConnecting || _isVerifyingAudioRoute) {
+            AHLog(@"[BT Notification] Managed connect in flight for %@ — deferring to route verifier", device.name);
+            return;
+        }
         [self cancelFallbackTimeout];
 
         if (![[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:_managedHeadphones]) {
@@ -1050,7 +1060,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
-            if ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[devName ?: @"", devAddr ?: @""]]) {
+            if ([[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:@[devName ?: @"", devAddr ?: @""]]) {
                 [strongSelf showHUDWithTitle:@"Connected" subtitle:devName icon:@"headphones.circle.fill"];
             }
         });
@@ -1063,6 +1073,38 @@ BOOL AHSystemAudioIsAirPlay(void) {
 
 - (void)bluetoothDeviceDidFailToConnect:(AHBluetoothDevice *)device {
     AHLog(@"[BT Notification] Device connect failed: %@ (%@)", device.name, device.address);
+}
+
+- (BOOL)isManualTakeoverActiveForTarget:(NSString *)target {
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (_manualTakeoverUntil <= now) return NO;
+    if (!target.length) return YES;
+
+    NSString *cleanTarget = [[target stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSString *cleanTargetAddr = [[cleanTarget stringByReplacingOccurrencesOfString:@":" withString:@""] stringByReplacingOccurrencesOfString:@"-" withString:@""];
+    NSString *storedName = [[_manualTakeoverTarget stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSString *storedAddr = [[[_manualTakeoverAddress lowercaseString] stringByReplacingOccurrencesOfString:@":" withString:@""] stringByReplacingOccurrencesOfString:@"-" withString:@""];
+
+    if (storedName.length == 0 && storedAddr.length == 0) return YES;
+    if (storedAddr.length > 0 && cleanTargetAddr.length > 0 && [storedAddr isEqualToString:cleanTargetAddr]) return YES;
+    if (storedName.length > 0 && ([storedName isEqualToString:cleanTarget] || [storedName containsString:cleanTarget] || [cleanTarget containsString:storedName])) return YES;
+    return NO;
+}
+
+- (void)clearManualTakeover {
+    _manualTakeoverUntil = 0;
+    _manualTakeoverTarget = nil;
+    _manualTakeoverAddress = nil;
+    _manualTakeoverAcked = NO;
+    _manualTakeoverGeneration++;
+}
+
+- (void)cancelAudioVerifyTimer {
+    if (_audioVerifyTimer) {
+        dispatch_source_cancel(_audioVerifyTimer);
+        _audioVerifyTimer = nil;
+    }
+    _isVerifyingAudioRoute = NO;
 }
 
 - (void)cancelFallbackTimeout {
@@ -1086,12 +1128,16 @@ BOOL AHSystemAudioIsAirPlay(void) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
         [strongSelf cancelFallbackTimeout];
-        if (!strongSelf->_isCurrentlyPlaying || strongSelf->_isConnecting) return;
+        BOOL manualActive = [strongSelf isManualTakeoverActiveForTarget:target];
+        if ((!strongSelf->_isCurrentlyPlaying && !manualActive) || strongSelf->_isConnecting) return;
         AHBluetoothDevice *connectedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:strongSelf->_managedHeadphones];
         if (connectedDev) return;
 
-        AHLog(@"Fallback timeout expired (%.0fms) -> triggering direct connect to %@ (reason: %@)", delay * 1000.0, target, reason);
-        [strongSelf performConnectionToTarget:target reason:reason showToast:NO];
+        AHLog(@"Fallback timeout expired (%.0fms) -> triggering direct connect to %@ (reason: %@, manual: %d)", delay * 1000.0, target, reason, manualActive);
+        if (manualActive) {
+            [strongSelf clearManualTakeover];
+        }
+        [strongSelf performConnectionToTarget:target reason:reason showToast:manualActive];
     });
     _fallbackConnectTimer = timer;
     dispatch_resume(timer);
@@ -1263,23 +1309,37 @@ BOOL AHSystemAudioIsAirPlay(void) {
                     return;
                 }
                 AHBluetoothDevice *linkOnlyDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones];
+                void (^broadcastPlaybackRequest)(void) = ^{
+                    if (gen != strongSelf->_requestGeneration || !strongSelf->_isCurrentlyPlaying || [strongSelf isAirPlayingToPeer]) {
+                        return;
+                    }
+                    if ([[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:strongSelf->_managedHeadphones] || strongSelf->_isConnecting) {
+                        return;
+                    }
+                    AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@ (%@)", blockTargetName, blockTargetAddr);
+                    [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                                  targetHeadphone:blockTargetName
+                                                    targetAddress:blockTargetAddr
+                                                          payload:@{
+                                                              @"playback_state": @"playing",
+                                                              @"app_id": blockApp,
+                                                              @"priority": @(10)
+                                                          }];
+                    [strongSelf armFallbackTimeoutToTarget:blockTargetName];
+                };
                 if (linkOnlyDev) {
                     // Route stabilization is over and this is still a link with
-                    // no audio on it. Drop it before negotiating so the peer's
-                    // release leaves a clean path for a fresh A2DP connect.
+                    // no audio on it. Drop it and wait for teardown before negotiating
+                    // so the peer's release leaves a clean path for a fresh A2DP connect.
                     AHLog(@"[Ownership] %@ is still link-only after stabilization; dropping the idle link before REQUEST_AUDIO", linkOnlyDev.name ?: blockTargetName);
-                    [strongSelf dropIdleLinkToDevice:linkOnlyDev];
+                    NSString *dropKey = linkOnlyDev.address.length > 0 ? linkOnlyDev.address : (linkOnlyDev.name ?: blockTargetName);
+                    [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkOnlyDev.name orAddress:dropKey completion:^(BOOL success, AHBluetoothDevice *dropped) {
+                        AHLog(@"[Ownership] Idle link drop for %@: %@", linkOnlyDev.name ?: dropKey, success ? @"disconnected" : @"still connected");
+                        broadcastPlaybackRequest();
+                    }];
+                } else {
+                    broadcastPlaybackRequest();
                 }
-                AHLog(@"Broadcasting REQUEST_AUDIO to peers for %@ (%@)", blockTargetName, blockTargetAddr);
-                [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                              targetHeadphone:blockTargetName
-                                                targetAddress:blockTargetAddr
-                                                      payload:@{
-                                                          @"playback_state": @"playing",
-                                                          @"app_id": blockApp,
-                                                          @"priority": @(10)
-                                                      }];
-                [strongSelf armFallbackTimeoutToTarget:blockTargetName];
             });
         }
     } else if (stateChanged) {
@@ -1314,85 +1374,299 @@ BOOL AHSystemAudioIsAirPlay(void) {
     }];
 }
 
-- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason {
-    [self performConnectionToTarget:target reason:reason showToast:NO];
-}
-
-- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast {
-    [self cancelFallbackTimeout];
+- (void)requestManualTakeoverForTarget:(NSString *)target reason:(NSString *)reason {
     if (!target.length) return;
 
-    AHBluetoothDevice *routedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:@[target]];
-    if (routedDev) return;
+    AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
+    NSString *targetName = dev.name.length ? dev.name : target;
+    NSString *targetAddr = dev.address ?: @"";
+
+    NSMutableArray *checkList = [NSMutableArray array];
+    if (targetName.length) [checkList addObject:targetName];
+    if (targetAddr.length && ![checkList containsObject:targetAddr]) [checkList addObject:targetAddr];
+    if (![checkList containsObject:target]) [checkList addObject:target];
+
+    AHBluetoothDevice *routedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:checkList];
+    if (routedDev) {
+        AHLog(@"[ManualTakeover] %@ is already the active audio route", routedDev.name ?: targetName);
+        [self showHUDWithTitle:@"Already Connected" subtitle:(routedDev.name.length ? routedDev.name : targetName) icon:@"headphones.circle.fill"];
+        return;
+    }
+
+    if (_isConnecting || _isVerifyingAudioRoute) {
+        AHLog(@"[ManualTakeover] Connect already in progress for %@", targetName);
+        return;
+    }
+
+    [self cancelFallbackTimeout];
+    [self cancelAudioVerifyTimer];
 
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    AHBluetoothDevice *linkDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[target]];
-    if (linkDev) {
-        // Multipoint link with no audio on it: iOS will not perform a fresh
-        // A2DP handshake while the old link exists, so recycle it first.
-        NSString *key = linkDev.address.length > 0 ? linkDev.address : target;
-        if (_isConnecting || ([key isEqualToString:_lastRecycleKey] && (now - _lastRecycleTime) < 5.0)) {
-            return;
-        }
-        _lastRecycleKey = [key copy];
-        _lastRecycleTime = now;
-        _isConnecting = YES;
-        AHLog(@"[Ownership] %@ is link-only (not the active audio route). Recycling the link before connecting.", linkDev.name ?: target);
-        __weak typeof(self) weakSelf = self;
-        [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkDev.name orAddress:key completion:^(BOOL success, AHBluetoothDevice *dropped) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                __strong typeof(weakSelf) strongSelf = weakSelf;
-                if (!strongSelf) return;
-                strongSelf->_isConnecting = NO;
-                strongSelf->_lastConnectTime = 0;
-                [strongSelf performConnectionToTarget:target reason:@"Recycled Idle Link" showToast:showToast];
+    _manualTakeoverTarget = [targetName copy];
+    _manualTakeoverAddress = [targetAddr copy];
+    _manualTakeoverUntil = now + 12.0;
+    _manualTakeoverAcked = NO;
+    NSUInteger gen = ++_manualTakeoverGeneration;
+
+    AHLog(@"[ManualTakeover] Summoning %@ (%@) (reason: %@)", targetName, targetAddr, reason);
+    [self showHUDWithTitle:@"Connecting..." subtitle:targetName icon:@"headphones"];
+
+    BOOL playing = _isCurrentlyPlaying && [self isLocalPlaybackActive];
+    __weak typeof(self) weakSelf = self;
+    void (^sendManualRequest)(void) = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf || gen != strongSelf->_manualTakeoverGeneration) return;
+
+        NSDictionary *payload = @{
+            @"playback_state": playing ? @"playing" : @"idle",
+            @"app_id": @"manual-takeover",
+            @"priority": @(50)
+        };
+        AHLog(@"[ManualTakeover] Broadcasting priority-50 REQUEST_AUDIO for %@ (%@)", targetName, targetAddr);
+        [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                      targetHeadphone:targetName
+                                        targetAddress:targetAddr
+                                              payload:payload];
+        [strongSelf armFallbackTimeoutToTarget:targetName delay:1.2 reason:@"Manual Takeover Fallback"];
+
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            __strong typeof(weakSelf) s2 = weakSelf;
+            if (!s2 || gen != s2->_manualTakeoverGeneration || s2->_manualTakeoverAcked) return;
+            if (![s2 isManualTakeoverActiveForTarget:targetName] || s2->_isConnecting) return;
+            [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                          targetHeadphone:targetName
+                                            targetAddress:targetAddr
+                                                  payload:payload];
+        });
+    };
+
+    AHBluetoothDevice *linkOnlyDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList];
+    if (linkOnlyDev) {
+        NSString *dropKey = linkOnlyDev.address.length > 0 ? linkOnlyDev.address : targetName;
+        AHLog(@"[ManualTakeover] %@ is link-only (no audio route) — disconnecting before REQUEST_AUDIO", linkOnlyDev.name ?: targetName);
+        [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkOnlyDev.name orAddress:dropKey completion:^(BOOL success, AHBluetoothDevice *dropped) {
+            AHLog(@"[ManualTakeover] Pre-summon zombie disconnect for %@: %@", linkOnlyDev.name ?: dropKey, success ? @"disconnected" : @"still connected");
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                sendManualRequest();
             });
         }];
         return;
     }
 
-    if (_isConnecting || ([target isEqualToString:_lastConnectTarget] && (now - _lastConnectTime) < 1.5)) {
+    sendManualRequest();
+}
+
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason {
+    [self performConnectionToTarget:target reason:reason showToast:NO recoveryAttempt:0];
+}
+
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast {
+    [self performConnectionToTarget:target reason:reason showToast:showToast recoveryAttempt:0];
+}
+
+- (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast recoveryAttempt:(NSUInteger)recoveryAttempt {
+    [self cancelFallbackTimeout];
+    if (!target.length) return;
+
+    AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
+    NSString *displayName = dev.name.length ? dev.name : target;
+    NSString *devAddr = dev.address ?: @"";
+    NSMutableArray *checkList = [NSMutableArray array];
+    if (displayName.length) [checkList addObject:displayName];
+    if (devAddr.length && ![checkList containsObject:devAddr]) [checkList addObject:devAddr];
+    if (![checkList containsObject:target]) [checkList addObject:target];
+
+    AHBluetoothDevice *routedDev = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:checkList];
+    if (routedDev) {
+        [self clearManualTakeover];
+        return;
+    }
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    AHBluetoothDevice *linkDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList];
+    if (linkDev) {
+        // Multipoint link with no audio on it: iOS will not perform a fresh
+        // A2DP handshake while the old link exists, so recycle it first.
+        NSString *key = linkDev.address.length > 0 ? linkDev.address : (devAddr.length > 0 ? devAddr : target);
+        if (_isConnecting || (recoveryAttempt == 0 && [key isEqualToString:_lastRecycleKey] && (now - _lastRecycleTime) < 5.0)) {
+            return;
+        }
+        _lastRecycleKey = [key copy];
+        _lastRecycleTime = now;
+        _isConnecting = YES;
+        AHLog(@"[Ownership] %@ is link-only (not the active audio route). Recycling the link before connecting.", linkDev.name ?: displayName);
+        __weak typeof(self) weakSelf = self;
+        [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkDev.name orAddress:key completion:^(BOOL success, AHBluetoothDevice *dropped) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            if (!success && [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:checkList]) {
+                AHLog(@"[Ownership] Failed to drop zombie link for %@ — %@", linkDev.name ?: displayName,
+                      [[AHBluetoothManager sharedInstance] diagnosticSummaryForDeviceNamed:displayName orAddress:key]);
+                strongSelf->_isConnecting = NO;
+                [strongSelf clearManualTakeover];
+                if (showToast) {
+                    [strongSelf showHUDWithTitle:@"Audio Route Failed" subtitle:displayName icon:@"exclamationmark.triangle"];
+                }
+                return;
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) s2 = weakSelf;
+                if (!s2) return;
+                s2->_isConnecting = NO;
+                s2->_lastConnectTime = 0;
+                [s2 performConnectionToTarget:target reason:@"Recycled Idle Link" showToast:showToast recoveryAttempt:recoveryAttempt];
+            });
+        }];
+        return;
+    }
+
+    if (_isConnecting || (recoveryAttempt == 0 && [target isEqualToString:_lastConnectTarget] && (now - _lastConnectTime) < 1.5)) {
         return;
     }
     _isConnecting = YES;
     _lastConnectTarget = [target copy];
     _lastConnectTime = now;
 
-    AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
-    NSString *displayName = dev.name.length ? dev.name : target;
-
-    AHLog(@"Connecting to %@ (%@) (reason: %@, showToast: %d)...", displayName, target, reason, showToast);
-    if (showToast) {
+    AHLog(@"Connecting to %@ (%@) (reason: %@, showToast: %d, attempt: %lu)...", displayName, target, reason, showToast, (unsigned long)recoveryAttempt);
+    if (showToast && recoveryAttempt == 0) {
         [self showHUDWithTitle:@"Connecting..." subtitle:displayName icon:@"headphones"];
     }
 
     __weak typeof(self) weakSelf = self;
-    [[AHBluetoothManager sharedInstance] connectToDeviceNamed:target orAddress:target completion:^(BOOL success, AHBluetoothDevice *connectedDevice) {
+    NSString *connectAddr = devAddr.length > 0 ? devAddr : target;
+    [[AHBluetoothManager sharedInstance] connectToDeviceNamed:displayName orAddress:connectAddr completion:^(BOOL success, AHBluetoothDevice *connectedDevice) {
         dispatch_async(dispatch_get_main_queue(), ^{
             __strong typeof(weakSelf) strongSelf = weakSelf;
             if (!strongSelf) return;
-            strongSelf->_isConnecting = NO;
             NSString *finalName = connectedDevice.name.length ? connectedDevice.name : displayName;
 
             if (success) {
-                AHLog(@"Successfully connected Bluetooth link to %@ (%@)", finalName, target);
-                strongSelf->_lastAudioHolderIsLocal = YES;
-                [strongSelf applyConfiguredConnectedDeviceVolume];
-
-                [strongSelf broadcastClaimForDeviceName:finalName address:connectedDevice.address ?: target];
-
-                NSString *targetDevName = finalName;
-                NSString *targetDevAddr = connectedDevice.address ?: target;
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.85 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                    if ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:@[targetDevName ?: @"", targetDevAddr ?: @""]]) {
-                        [strongSelf showHUDWithTitle:@"Connected" subtitle:targetDevName icon:@"headphones.circle.fill"];
-                    }
-                });
+                AHLog(@"Bluetooth link connected to %@ (%@) — verifying audio route...", finalName, target);
+                [strongSelf verifyAudioRouteForDevice:connectedDevice
+                                               target:target
+                                          displayName:finalName
+                                               reason:reason
+                                            showToast:showToast
+                                      recoveryAttempt:recoveryAttempt];
             } else {
-                AHLog(@"Failed to connect to %@ (%@)", finalName, target);
+                strongSelf->_isConnecting = NO;
+                AHLog(@"Failed to connect to %@ (%@) — %@", finalName, target,
+                      [[AHBluetoothManager sharedInstance] diagnosticSummaryForDeviceNamed:finalName orAddress:connectAddr]);
+                if (showToast) {
+                    [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:finalName icon:@"xmark.circle"];
+                }
             }
         });
     }];
+}
+
+- (void)verifyAudioRouteForDevice:(AHBluetoothDevice *)connectedDevice
+                           target:(NSString *)target
+                      displayName:(NSString *)displayName
+                           reason:(NSString *)reason
+                        showToast:(BOOL)showToast
+                  recoveryAttempt:(NSUInteger)recoveryAttempt {
+    [self cancelAudioVerifyTimer];
+    _isVerifyingAudioRoute = YES;
+
+    NSString *finalAddr = connectedDevice.address.length > 0 ? connectedDevice.address : target;
+    NSMutableArray *verifyList = [NSMutableArray array];
+    if (displayName.length) [verifyList addObject:displayName];
+    if (finalAddr.length && ![verifyList containsObject:finalAddr]) [verifyList addObject:finalAddr];
+    if (target.length && ![verifyList containsObject:target]) [verifyList addObject:target];
+
+    __weak typeof(self) weakSelf = self;
+    void (^completeWithAudioRoute)(AHBluetoothDevice *, NSTimeInterval) = ^(AHBluetoothDevice *routed, NSTimeInterval elapsed) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf cancelAudioVerifyTimer];
+        strongSelf->_isConnecting = NO;
+        [strongSelf clearManualTakeover];
+        strongSelf->_lastAudioHolderIsLocal = YES;
+
+        NSString *routedName = routed.name.length ? routed.name : displayName;
+        AHLog(@"[AudioVerify] Audio route confirmed for %@ (%@) in %.2fs", routedName, finalAddr, elapsed);
+        [strongSelf applyConfiguredConnectedDeviceVolume];
+        [strongSelf broadcastClaimForDeviceName:displayName address:finalAddr];
+        [strongSelf showHUDWithTitle:@"Connected" subtitle:displayName icon:@"headphones.circle.fill"];
+    };
+
+    AHBluetoothDevice *immediate = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:verifyList];
+    if (immediate) {
+        completeWithAudioRoute(immediate, 0.0);
+        return;
+    }
+
+    __block int pollCount = 0;
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), (uint64_t)(0.25 * NSEC_PER_SEC), (uint64_t)(0.05 * NSEC_PER_SEC));
+    dispatch_source_set_event_handler(timer, ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        pollCount++;
+
+        AHBluetoothDevice *routed = [[AHBluetoothManager sharedInstance] activeAudioRouteDeviceInList:verifyList];
+        if (routed) {
+            completeWithAudioRoute(routed, pollCount * 0.25);
+            return;
+        }
+
+        if (pollCount >= 2 && ![[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:verifyList]) {
+            AHLog(@"[AudioVerify] %@ disconnected before audio route came up", displayName);
+            [strongSelf cancelAudioVerifyTimer];
+            strongSelf->_isConnecting = NO;
+            [strongSelf clearManualTakeover];
+            if (showToast) {
+                [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:displayName icon:@"xmark.circle"];
+            }
+            return;
+        }
+
+        if (pollCount >= 14) { // 3.5 seconds without audio route
+            [strongSelf cancelAudioVerifyTimer];
+            NSString *diag = [[AHBluetoothManager sharedInstance] diagnosticSummaryForDeviceNamed:displayName orAddress:finalAddr];
+            AHLog(@"[AudioVerify] %@ connected link-only with NO audio route after 3.5s (attempt %lu) — %@",
+                  displayName, (unsigned long)recoveryAttempt, diag);
+
+            if (recoveryAttempt < 1) {
+                BOOL playing = strongSelf->_isCurrentlyPlaying && [strongSelf isLocalPlaybackActive];
+                [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                              targetHeadphone:displayName
+                                                targetAddress:finalAddr
+                                                      payload:@{
+                                                          @"playback_state": playing ? @"playing" : @"idle",
+                                                          @"app_id": @"audio-route-recovery",
+                                                          @"priority": @(50)
+                                                      }];
+                if (showToast) {
+                    [strongSelf showHUDWithTitle:@"Reconnecting Audio..." subtitle:displayName icon:@"arrow.triangle.2.circlepath"];
+                }
+                [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:displayName orAddress:finalAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
+                    AHLog(@"[AudioVerify] Zombie link disconnect for %@: %@", displayName, disconn ? @"disconnected" : @"still connected");
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        __strong typeof(weakSelf) s2 = weakSelf;
+                        if (!s2) return;
+                        s2->_isConnecting = NO;
+                        s2->_lastConnectTime = 0;
+                        [s2 performConnectionToTarget:target reason:@"Audio Route Recovery" showToast:showToast recoveryAttempt:recoveryAttempt + 1];
+                    });
+                }];
+            } else {
+                [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:displayName orAddress:finalAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
+                    __strong typeof(weakSelf) s2 = weakSelf;
+                    if (!s2) return;
+                    s2->_isConnecting = NO;
+                    [s2 clearManualTakeover];
+                    AHLog(@"[AudioVerify] Dropped unrecoverable link-only connection for %@ (disconn=%d)", displayName, disconn);
+                    if (showToast) {
+                        [s2 showHUDWithTitle:@"Audio Route Failed" subtitle:displayName icon:@"exclamationmark.triangle"];
+                    }
+                }];
+            }
+        }
+    });
+    _audioVerifyTimer = timer;
+    dispatch_resume(timer);
 }
 
 - (void)applyConfiguredConnectedDeviceVolume {
@@ -1436,8 +1710,11 @@ BOOL AHSystemAudioIsAirPlay(void) {
 #pragma mark - AHMeshManagerDelegate
 
 - (void)didReceiveMeshMessage:(NSDictionary *)message fromIP:(NSString *)ip {
-    if (!_enabled) return;
     NSString *type = message[@"type"];
+    BOOL manualActive = [self isManualTakeoverActiveForTarget:nil];
+    if (!_enabled && !(manualActive && ([type isEqualToString:@"RELEASE_ACK"] || [type isEqualToString:@"RELEASE_AUDIO"] || [type isEqualToString:@"AUDIO_IN_USE"]))) {
+        return;
+    }
     NSDictionary *sender = message[@"sender"];
     NSString *senderName = sender[@"name"] ?: @"Remote";
     AHLog(@"[Mesh] Received '%@' from '%@' (%@)", type, senderName, ip);
@@ -1548,6 +1825,10 @@ BOOL AHSystemAudioIsAirPlay(void) {
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:YES];
         [self cancelFallbackTimeout];
         AHLog(@"Remote node '%@' is actively playing audio. Canceling fallback timeout.", senderName);
+        if ([self isManualTakeoverActiveForTarget:nil]) {
+            [self clearManualTakeover];
+            [self showHUDWithTitle:@"Busy" subtitle:[NSString stringWithFormat:@"%@ is playing", senderName] icon:@"headphones"];
+        }
     } else if ([type isEqualToString:@"RELEASE_ACK"]) {
         [self updatePeerPlaybackStateForPeer:sender[@"id"] name:senderName isPlaying:NO];
         NSString *recipientId = message[@"payload"][@"recipient_id"];
@@ -1565,6 +1846,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
         NSString *ackName = message[@"target_bt"][@"name"];
         NSString *ackAddr = message[@"target_bt"][@"address"];
         NSString *ackTarget = (ackName.length > 0) ? ackName : ((ackAddr.length > 0) ? ackAddr : _managedHeadphones.firstObject);
+        if ([self isManualTakeoverActiveForTarget:ackTarget]) {
+            _manualTakeoverAcked = YES;
+        }
         AHLog(@"[Mesh] Peer '%@' acknowledged release for '%@'; waiting for RELEASE_AUDIO.", senderName, ackTarget);
         [self armFallbackTimeoutToTarget:ackTarget delay:4.0 reason:@"Release Ack Timeout"];
     } else if ([type isEqualToString:@"RELEASE_AUDIO"]) {
@@ -1586,6 +1870,23 @@ BOOL AHSystemAudioIsAirPlay(void) {
             }
         }
 
+        NSString *name = message[@"target_bt"][@"name"];
+        NSString *addr = message[@"target_bt"][@"address"];
+        NSString *reqTarget = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
+
+        BOOL manualActive = [self isManualTakeoverActiveForTarget:reqTarget];
+        if (manualActive) {
+            AHLog(@"[Mesh] Manual takeover active — honoring RELEASE_AUDIO from '%@' for '%@'.", senderName, reqTarget);
+            [self clearManualTakeover];
+            if (reqTarget.length) {
+                __weak typeof(self) weakSelf = self;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [weakSelf performConnectionToTarget:reqTarget reason:@"Peer Released Audio (Manual)" showToast:YES];
+                });
+            }
+            return;
+        }
+
         if (!_isCurrentlyPlaying && [self isLocalPlaybackActive]) {
             AHLog(@"[Mesh] Remote node '%@' released audio: reconciling _isCurrentlyPlaying from active audio session.", senderName);
             _isCurrentlyPlaying = YES;
@@ -1604,14 +1905,13 @@ BOOL AHSystemAudioIsAirPlay(void) {
             return;
         }
 
-        NSString *name = message[@"target_bt"][@"name"];
-        NSString *addr = message[@"target_bt"][@"address"];
-        NSString *reqTarget = (name.length > 0) ? name : ((addr.length > 0) ? addr : _managedHeadphones.firstObject);
-        
         AHLog(@"Remote node '%@' released audio for '%@'. Connecting immediately on iOS!", senderName, reqTarget);
         
         if (reqTarget) {
-            [self performConnectionToTarget:reqTarget reason:@"Peer Released Audio" showToast:YES];
+            __weak typeof(self) weakSelf = self;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [weakSelf performConnectionToTarget:reqTarget reason:@"Peer Released Audio" showToast:YES];
+            });
         }
     } else if ([type isEqualToString:@"ANNOUNCE"]) {
         BOOL isPlaying = [message[@"payload"][@"playback_state"] isEqualToString:@"playing"];
@@ -1664,20 +1964,29 @@ BOOL AHSystemAudioIsAirPlay(void) {
                         AHLog(@"Auto-transferring %@: only iOS is playing", target);
                         [self showHUDWithTitle:@"Auto-Transfer" subtitle:[NSString stringWithFormat:@"Requesting %@", target] icon:@"arrow.triangle.swap"];
 
+                        void (^sendAutoRequest)(void) = ^{
+                            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                                if (!self->_isCurrentlyPlaying || [self isAirPlayingToPeer]) return;
+                                [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
+                                                              targetHeadphone:target ?: @""
+                                                                targetAddress:addr ?: @""
+                                                                      payload:@{
+                                                                          @"playback_state": @"playing",
+                                                                          @"priority": @(10)
+                                                                      }];
+                            });
+                        };
+
                         AHBluetoothDevice *linkOnlyDev = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
                         if (linkOnlyDev) {
-                            [self dropIdleLinkToDevice:linkOnlyDev];
+                            NSString *dropKey = linkOnlyDev.address.length > 0 ? linkOnlyDev.address : (linkOnlyDev.name ?: target);
+                            [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:linkOnlyDev.name orAddress:dropKey completion:^(BOOL success, AHBluetoothDevice *dropped) {
+                                AHLog(@"[Ownership] Auto-transfer idle link drop for %@: %@", linkOnlyDev.name ?: dropKey, success ? @"disconnected" : @"still connected");
+                                sendAutoRequest();
+                            }];
+                        } else {
+                            sendAutoRequest();
                         }
-
-                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                            [[AHMeshManager sharedInstance] broadcastType:@"REQUEST_AUDIO"
-                                                          targetHeadphone:target ?: @""
-                                                            targetAddress:addr ?: @""
-                                                                  payload:@{
-                                                                      @"playback_state": @"playing",
-                                                                      @"priority": @(10)
-                                                                  }];
-                        });
                     }
                 } else {
                     AHLog(@"Skipping auto-transfer: %lu other peer(s) are actively playing", (unsigned long)otherCount);

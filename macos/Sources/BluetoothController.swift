@@ -226,7 +226,7 @@ public final class BluetoothController: NSObject {
     }
     
     /// Connects to a device by MAC address or name
-    public func connect(target: String, completion: ((Bool) -> Void)? = nil) {
+    public func connect(target: String, verifyAudioRoute: Bool = true, completion: ((Bool) -> Void)? = nil) {
         guard let dev = findDevice(target: target) else {
             AHLogMac("[BT] Device not found: \(target)")
             completion?(false)
@@ -245,34 +245,45 @@ public final class BluetoothController: NSObject {
                 let sem = DispatchSemaphore(value: 0)
                 p.terminationHandler = { _ in sem.signal() }
                 if (try? p.run()) != nil {
-                    _ = sem.wait(timeout: .now() + .seconds(3))
+                    _ = sem.wait(timeout: .now() + .seconds(4))
                 }
             }
             
-            // If not connected yet, try IOBluetooth openConnection
+            // If not connected yet, try IOBluetooth openConnection and poll briefly
             if !dev.isConnected() {
                 _ = dev.openConnection()
-                Thread.sleep(forTimeInterval: 0.5)
+                let deadline = Date().addingTimeInterval(4.0)
+                while !dev.isConnected() && Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.2)
+                }
             }
             
             self?.invalidateDeviceCache()
             let success = dev.isConnected()
             
             DispatchQueue.main.async {
-                AHLogMac("[BT] Connect result for \(target): \(success) (isConnected: \(dev.isConnected()))")
-                if success {
-                    // A Bluetooth link is not a route. Bring the system output along,
-                    // otherwise audio keeps playing out of the Mac's speakers while the
-                    // headphones claim to be connected.
+                AHLogMac("[BT] Connect link result for \(target): \(success) (isConnected: \(dev.isConnected()))")
+                guard success else {
+                    completion?(false)
+                    return
+                }
+                if verifyAudioRoute {
+                    // A Bluetooth link is not a route. Wait for the CoreAudio output
+                    // endpoint to appear and switch default output before claiming.
+                    AudioOutput.setDefaultWhenAvailable(name, attempts: 5, delay: 0.7) { routed in
+                        AHLogMac("[BT] Audio route verification for '\(name)': \(routed)")
+                        completion?(routed)
+                    }
+                } else {
                     AudioOutput.setDefaultWhenAvailable(name)
                     AHLogMac("[BT] Audio route requested for '\(name)'")
+                    completion?(true)
                 }
-                completion?(success)
             }
         }
     }
     
-    /// Disconnects from a device by MAC address or name
+    /// Disconnects from a device by MAC address or name, waiting until the link actually drops
     public func disconnect(target: String, completion: ((Bool) -> Void)? = nil) {
         guard let dev = findDevice(target: target) else {
             AHLogMac("[BT] Disconnect: device not found: \(target)")
@@ -281,35 +292,63 @@ public final class BluetoothController: NSObject {
         }
         
         let addr = (dev.addressString ?? "").replacingOccurrences(of: "-", with: ":")
-        AHLogMac("[BT] Disconnecting from \(dev.nameOrAddress ?? target) (\(addr)) ...")
+        let name = dev.nameOrAddress ?? target
+        if !dev.isConnected() {
+            AHLogMac("[BT] Disconnect: \(name) already disconnected")
+            completion?(true)
+            return
+        }
+        AHLogMac("[BT] Disconnecting from \(name) (\(addr)) ...")
         
-        // 1. Instantly sever connection via IOBluetooth (takes ~20ms)
-        _ = dev.closeConnection()
-        invalidateDeviceCache()
-        
-        // 2. Also ensure blueutil cleans up state in background asynchronously
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            if let blueutil = self?.blueutilPath {
+            _ = dev.closeConnection()
+            
+            if dev.isConnected(), let blueutil = self?.blueutilPath {
                 let p = Process()
                 p.launchPath = blueutil
                 p.arguments = ["--disconnect", addr]
                 let sem = DispatchSemaphore(value: 0)
                 p.terminationHandler = { _ in sem.signal() }
                 if (try? p.run()) != nil {
-                    _ = sem.wait(timeout: .now() + .seconds(3))
+                    _ = sem.wait(timeout: .now() + .seconds(2))
                 }
             }
+            
+            let deadline = Date().addingTimeInterval(2.0)
+            while dev.isConnected() && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            
             self?.invalidateDeviceCache()
-        }
-        
-        // 3. Immediately notify completion without blocking
-        DispatchQueue.main.async {
-            AHLogMac("[BT] Disconnect initiated for \(target)")
-            completion?(true)
+            let disconnected = !dev.isConnected()
+            
+            DispatchQueue.main.async {
+                AHLogMac("[BT] Disconnect result for \(name): \(disconnected ? "disconnected" : "still connected")")
+                completion?(disconnected)
+            }
         }
     }
     
-    /// Finds a paired device by address or friendly name
+    public static func isLeDeviceName(_ name: String) -> Bool {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.hasPrefix("le_") || lower.hasPrefix("le-")
+    }
+
+    private func preferClassicCounterpart(for matched: IOBluetoothDevice, in classicDevices: [IOBluetoothDevice]) -> IOBluetoothDevice {
+        let rawName = (matched.name ?? matched.nameOrAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isLeDeviceName(rawName) else { return matched }
+        let baseLower = String(rawName.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !baseLower.isEmpty else { return matched }
+        if let classic = classicDevices.first(where: {
+            ($0.name ?? $0.nameOrAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == baseLower
+        }) {
+            AHLogMac("[BT] Filtered out LE device '\(rawName)' in favor of Classic '\(classic.name ?? baseLower)'")
+            return classic
+        }
+        return matched
+    }
+
+    /// Finds a paired device by address or friendly name, preferring Classic BT over LE_ companions
     public func findDevice(target: String) -> IOBluetoothDevice? {
         let list = getPairedIOBluetoothDevices()
         guard !list.isEmpty else { return nil }
@@ -318,34 +357,42 @@ public final class BluetoothController: NSObject {
         let targetLower = targetTrimmed.lowercased()
         let targetNorm = targetLower.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
         
-        // 1. Match by address (both standard colon/hyphen and normalized)
-        if let match = list.first(where: {
-            let addrNorm = ($0.addressString ?? "").lowercased().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
-            return !addrNorm.isEmpty && addrNorm == targetNorm
-        }) {
-            return match
+        let classic = list.filter { !Self.isLeDeviceName($0.name ?? $0.nameOrAddress ?? "") }
+        let le = list.filter { Self.isLeDeviceName($0.name ?? $0.nameOrAddress ?? "") }
+
+        for group in [classic, le] {
+            // 1. Match by address (both standard colon/hyphen and normalized)
+            if let match = group.first(where: {
+                let addrNorm = ($0.addressString ?? "").lowercased().replacingOccurrences(of: ":", with: "").replacingOccurrences(of: "-", with: "")
+                return !addrNorm.isEmpty && addrNorm == targetNorm
+            }) {
+                return preferClassicCounterpart(for: match, in: classic)
+            }
+            
+            // 2. Match by exact name (case-insensitive)
+            if let match = group.first(where: {
+                let n = ($0.name ?? $0.nameOrAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return n == targetLower
+            }) {
+                return preferClassicCounterpart(for: match, in: classic)
+            }
+            
+            // 3. Match by normalized name (ignoring hyphens/spaces)
+            if let match = group.first(where: {
+                let nNorm = ($0.name ?? $0.nameOrAddress ?? "").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
+                return nNorm == targetNorm || nNorm.contains(targetNorm)
+            }) {
+                return preferClassicCounterpart(for: match, in: classic)
+            }
+            
+            // 4. Match by containment
+            if let match = group.first(where: {
+                let n = ($0.name ?? $0.nameOrAddress ?? "").lowercased()
+                return n.contains(targetLower)
+            }) {
+                return preferClassicCounterpart(for: match, in: classic)
+            }
         }
-        
-        // 2. Match by exact name (case-insensitive)
-        if let match = list.first(where: {
-            let n = ($0.name ?? $0.nameOrAddress ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return n == targetLower
-        }) {
-            return match
-        }
-        
-        // 3. Match by normalized name (ignoring hyphens/spaces)
-        if let match = list.first(where: {
-            let nNorm = ($0.name ?? $0.nameOrAddress ?? "").lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: " ", with: "")
-            return nNorm == targetNorm || nNorm.contains(targetNorm)
-        }) {
-            return match
-        }
-        
-        // 4. Match by containment
-        return list.first(where: {
-            let n = ($0.name ?? $0.nameOrAddress ?? "").lowercased()
-            return n.contains(targetLower)
-        })
+        return nil
     }
 }

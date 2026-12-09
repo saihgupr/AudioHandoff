@@ -244,6 +244,28 @@ class BluetoothController(private val context: Context) {
         }
     }
 
+    fun isA2dpConnected(device: BluetoothDevice): Boolean {
+        synchronized(profileLock) {
+            return a2dpProfile?.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
+        }
+    }
+
+    private fun ensureA2dpActiveDevice(device: BluetoothDevice) {
+        val proxy = synchronized(profileLock) { a2dpProfile } ?: return
+        try {
+            val getActive = proxy.javaClass.getMethod("getActiveDevice")
+            val current = getActive.invoke(proxy) as? BluetoothDevice
+            if (current != null && current.address.equals(device.address, ignoreCase = true)) {
+                return
+            }
+            val setActive = proxy.javaClass.getMethod("setActiveDevice", BluetoothDevice::class.java)
+            val ok = setActive.invoke(proxy, device)
+            Log.i(TAG, "setActiveDevice(${device.name}) -> $ok")
+        } catch (e: Exception) {
+            Log.d(TAG, "ensureA2dpActiveDevice unavailable: ${e.message}")
+        }
+    }
+
     fun isConnected(device: BluetoothDevice): Boolean {
         return getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
     }
@@ -315,8 +337,16 @@ class BluetoothController(private val context: Context) {
             return
         }
 
-        if (isConnected(device)) {
-            Log.i(TAG, "Device already connected: ${device.name} [${device.address}]")
+        val alreadyReady = synchronized(profileLock) {
+            if (a2dpProfile != null) {
+                a2dpProfile?.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
+            } else {
+                isConnected(device)
+            }
+        }
+        if (alreadyReady) {
+            Log.i(TAG, "Device already A2DP connected: ${device.name} [${device.address}]")
+            ensureA2dpActiveDevice(device)
             callback?.invoke(true)
             return
         }
@@ -384,21 +414,30 @@ class BluetoothController(private val context: Context) {
                 return@Thread
             }
 
-            // Verify actual connection state before declaring success.
+            // Verify actual A2DP audio readiness before declaring success.
             // Headsets routinely take 5-9s to bring A2DP up on Android TV, so a
             // short window reports a false failure for a connection that lands
-            // a couple of seconds later.
-            val maxWaitTime = if (actionName == "connect") 10000L else 1500L
+            // a couple of seconds later, while HFP-only without A2DP is a zombie link.
+            val maxWaitTime = if (actionName == "connect") 10000L else 2500L
             val pollInterval = 200L
             val startWait = System.currentTimeMillis()
             var succeeded = false
 
             while ((System.currentTimeMillis() - startWait) < maxWaitTime) {
-                val connected = isConnected(device)
-                if (actionName == "connect" && connected) {
-                    succeeded = true
-                    break
-                } else if (actionName == "disconnect" && !connected) {
+                if (actionName == "connect") {
+                    val ready = synchronized(profileLock) {
+                        if (a2dpProfile != null) {
+                            a2dpProfile?.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED
+                        } else {
+                            isConnected(device)
+                        }
+                    }
+                    if (ready) {
+                        ensureA2dpActiveDevice(device)
+                        succeeded = true
+                        break
+                    }
+                } else if (actionName == "disconnect" && !isConnected(device)) {
                     succeeded = true
                     break
                 }

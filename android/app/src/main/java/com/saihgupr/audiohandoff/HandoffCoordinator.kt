@@ -253,7 +253,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             if (!isCurrentlyPlaying || isConnecting) {
                 return@Runnable
             }
-            val connectedDev = bluetoothController.isAnyConnected(targets)
+            val connectedDev = bluetoothController.activeA2dpDevice(targets)
             if (connectedDev != null) {
                 return@Runnable
             }
@@ -277,7 +277,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     clearManualTakeover()
                     return
                 }
-                if (bluetoothController.isAnyConnected(targets) != null) {
+                if (bluetoothController.activeA2dpDevice(targets) != null) {
                     clearManualTakeover()
                     return
                 }
@@ -508,7 +508,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
         if (!enabled || targets.isEmpty()) return
 
-        val connectedDev = bluetoothController.isAnyConnected(targets)
+        val connectedDev = bluetoothController.activeA2dpDevice(targets)
         if (connectedDev != null) {
             clearConnectCooldown()
             lastRequestBroadcastTime = 0L
@@ -662,19 +662,35 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         targets: List<String>,
         reason: String,
         isUserInitiated: Boolean = false,
-        showConnectToast: Boolean = true
+        showConnectToast: Boolean = true,
+        recoveryAttempt: Int = 0
     ) {
         if (isConnecting || targets.isEmpty()) return
-        val connectedDev = bluetoothController.isAnyConnected(targets)
+        val connectedDev = bluetoothController.activeA2dpDevice(targets)
         if (connectedDev != null) {
             clearConnectCooldown()
             clearManualTakeover()
             return
         }
 
+        val linkOnlyDev = bluetoothController.isAnyConnected(targets)
+        if (linkOnlyDev != null) {
+            isConnecting = true
+            val linkName = resolveDeviceName(linkOnlyDev.name ?: linkOnlyDev.address)
+            logEvent("SYS", "Local", "$linkName is link-only (no A2DP); recycling link before connecting")
+            bluetoothController.disconnect(linkOnlyDev.address) { _ ->
+                mainHandler.postDelayed({
+                    isConnecting = false
+                    lastConnectTime = 0L
+                    performConnection(targets, "$reason (Recycled Link)", isUserInitiated, showConnectToast, recoveryAttempt)
+                }, 600L)
+            }
+            return
+        }
+
         val now = System.currentTimeMillis()
         val target = targets.first()
-        if (target == lastConnectTarget && (now - lastConnectTime) < 1500L) {
+        if (recoveryAttempt == 0 && target == lastConnectTarget && (now - lastConnectTime) < 1500L) {
             return
         }
 
@@ -701,7 +717,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(rawName)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        if (showConnectToast && (isUserInitiated || reason.contains("Peer Released", ignoreCase = true))) {
+        if (recoveryAttempt == 0 && showConnectToast && (isUserInitiated || reason.contains("Peer Released", ignoreCase = true))) {
             showToast("Connecting to $displayName")
         }
 
@@ -724,6 +740,40 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     success = true
                 )
             } else {
+                val zombie = bluetoothController.isAnyConnected(targets)
+                if (zombie != null) {
+                    if (recoveryAttempt < 1) {
+                        isConnecting = true
+                        logEvent("SYS", "Local", "$displayName connected without A2DP; recycling link and retrying...")
+                        meshManager.broadcast(
+                            type = "REQUEST_AUDIO",
+                            targetHeadphone = displayName,
+                            targetAddress = dev?.address ?: target,
+                            playbackState = if (isCurrentlyPlaying) "playing" else "idle",
+                            appId = "a2dp-recovery",
+                            priority = 50
+                        )
+                        bluetoothController.disconnect(zombie.address) { _ ->
+                            mainHandler.postDelayed({
+                                isConnecting = false
+                                lastConnectTime = 0L
+                                performConnection(targets, "$reason (A2DP Recovery)", isUserInitiated, showConnectToast, recoveryAttempt + 1)
+                            }, 800L)
+                        }
+                        return@connect
+                    } else {
+                        logEvent("ERROR", "Local", "$displayName connected without A2DP audio route; dropping link")
+                        bluetoothController.disconnect(zombie.address) { _ ->
+                            notifyStateChanged()
+                        }
+                        if (isUserInitiated && showConnectToast) {
+                            showToast("Audio route failed for $displayName")
+                        }
+                        clearManualTakeover()
+                        notifyStateChanged()
+                        return@connect
+                    }
+                }
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
                 if (isUserInitiated && showConnectToast) {
                     // Only show failure toast on user action, never spam for background automated connection attempts
@@ -760,7 +810,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             showToast("No headphones selected")
             return
         }
-        val connectedDev = bluetoothController.isAnyConnected(targets)
+        val connectedDev = bluetoothController.activeA2dpDevice(targets)
         if (connectedDev != null) {
             val name = resolveDeviceName(connectedDev.name ?: connectedDev.address)
             logEvent("SYS", "User", "Manual takeover skipped: already connected to $name")
@@ -786,17 +836,32 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         logEvent("REQUEST", "User", "Manual takeover: requesting $resolvedName from peers")
         showToast("Connecting $resolvedName")
 
-        meshManager.broadcast(
-            type = "REQUEST_AUDIO",
-            targetHeadphone = targetName,
-            targetAddress = targetAddr,
-            playbackState = if (isCurrentlyPlaying) "playing" else "idle",
-            appId = if (currentMediaApp.isNotBlank()) currentMediaApp else "manual-takeover",
-            priority = 50
-        )
+        val startTakeover = {
+            if (isManualTakeoverPending && !isConnecting) {
+                meshManager.broadcast(
+                    type = "REQUEST_AUDIO",
+                    targetHeadphone = targetName,
+                    targetAddress = targetAddr,
+                    playbackState = if (isCurrentlyPlaying) "playing" else "idle",
+                    appId = if (currentMediaApp.isNotBlank()) currentMediaApp else "manual-takeover",
+                    priority = 50
+                )
 
-        startManualTakeoverLoop()
-        notifyStateChanged()
+                startManualTakeoverLoop()
+                notifyStateChanged()
+            }
+        }
+
+        val linkOnly = bluetoothController.isAnyConnected(targets)
+        if (linkOnly != null) {
+            logEvent("SYS", "User", "Manual takeover: dropping link-only connection to $resolvedName before REQUEST_AUDIO")
+            bluetoothController.disconnect(linkOnly.address) { _ ->
+                mainHandler.postDelayed({ startTakeover() }, 400L)
+            }
+            return
+        }
+
+        startTakeover()
     }
 
     fun performDirectConnect(target: String) {

@@ -34,7 +34,7 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
         else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.switch-toggle"]) coordinator.enabled = !coordinator.enabled;
         else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.connect"]) {
             NSString *target = coordinator.managedHeadphones.firstObject;
-            if (target.length) [coordinator performConnectionToTarget:target reason:@"Remote Companion Action" showToast:YES];
+            if (target.length) [coordinator requestManualTakeoverForTarget:target reason:@"Remote Companion Action"];
             else [coordinator showBanner:@"⚠️ No managed headphones configured"];
             return;
         } else {

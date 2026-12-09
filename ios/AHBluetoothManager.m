@@ -1,5 +1,6 @@
 #import "AHBluetoothManager.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <dlfcn.h>
 #import <AVFoundation/AVFoundation.h>
 
@@ -27,6 +28,9 @@
     BluetoothDevice *_pendingConnectRawDev;
     AHBluetoothConnectCompletion _pendingConnectCompletion;
     dispatch_source_t _pendingConnectTimer;
+    BluetoothDevice *_pendingDisconnectRawDev;
+    AHBluetoothDisconnectCompletion _pendingDisconnectCompletion;
+    dispatch_source_t _pendingDisconnectTimer;
 }
 
 + (instancetype)sharedInstance {
@@ -78,6 +82,27 @@
     NSString *s = [[address lowercaseString] stringByReplacingOccurrencesOfString:@"-" withString:@""];
     s = [s stringByReplacingOccurrencesOfString:@":" withString:@""];
     return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+- (BOOL)isHexAddress:(NSString *)str {
+    NSString *norm = [self normalizedAddress:str];
+    if (norm.length != 12) return NO;
+    NSCharacterSet *hexSet = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"];
+    return [norm rangeOfCharacterFromSet:[hexSet invertedSet]].location == NSNotFound;
+}
+
+- (BOOL)isRawLEDevice:(BluetoothDevice *)dev {
+    NSString *lower = [[[dev name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    return [lower hasPrefix:@"le_"] || [lower hasPrefix:@"le-"];
+}
+
+- (NSString *)baseNameByStrippingLEPrefix:(NSString *)name {
+    NSString *trimmed = [name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *lower = [trimmed lowercaseString];
+    if ([lower hasPrefix:@"le_"] || [lower hasPrefix:@"le-"]) {
+        return [[trimmed substringFromIndex:3] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    return trimmed;
 }
 
 - (BOOL)isDevice:(BluetoothDevice *)dev1 matchingDevice:(BluetoothDevice *)dev2 {
@@ -165,9 +190,38 @@
     AHBluetoothDevice *dev = [self deviceFromRaw:rawDev];
     NSLog(@"[AudioHandoff:BT] Notification: Device disconnected: %@ (%@)", dev.name, dev.address);
 
+    if (_pendingDisconnectCompletion && [self isDevice:rawDev matchingDevice:_pendingDisconnectRawDev]) {
+        BOOL stillConnected = [_pendingDisconnectRawDev respondsToSelector:@selector(connected)] ? [_pendingDisconnectRawDev connected] : NO;
+        if (!stillConnected) {
+            AHBluetoothDisconnectCompletion comp = _pendingDisconnectCompletion;
+            _pendingDisconnectCompletion = nil;
+            _pendingDisconnectRawDev = nil;
+            if (_pendingDisconnectTimer) {
+                dispatch_source_cancel(_pendingDisconnectTimer);
+                _pendingDisconnectTimer = nil;
+            }
+            comp(YES, dev);
+        }
+    }
+
     if ([self.delegate respondsToSelector:@selector(bluetoothDeviceDidDisconnect:)]) {
         [self.delegate bluetoothDeviceDidDisconnect:dev];
     }
+}
+
+- (BluetoothDevice *)preferClassicDeviceIfNeeded:(BluetoothDevice *)matched inClassicList:(NSArray<BluetoothDevice *> *)classicDevices {
+    if (!matched || ![self isRawLEDevice:matched]) return matched;
+    NSString *baseLower = [[self baseNameByStrippingLEPrefix:[matched name] ?: @""] lowercaseString];
+    if (baseLower.length == 0) return matched;
+
+    for (BluetoothDevice *classic in classicDevices) {
+        NSString *classicName = [[[classic name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+        if ([classicName isEqualToString:baseLower]) {
+            NSLog(@"[AudioHandoff:BT] Filtered out LE device %@ (%@) in favor of Classic %@", [matched name], [matched address], [classic name]);
+            return classic;
+        }
+    }
+    return matched;
 }
 
 - (BluetoothDevice *)findRawDeviceNamed:(NSString *)name orAddress:(NSString *)address {
@@ -176,16 +230,48 @@
 
     NSString *cleanName = [[name stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
     NSString *cleanAddr = [self normalizedAddress:address];
+    if (cleanAddr.length == 0 && [self isHexAddress:name]) {
+        cleanAddr = [self normalizedAddress:name];
+    }
 
+    NSMutableArray<BluetoothDevice *> *classicDevices = [NSMutableArray array];
+    NSMutableArray<BluetoothDevice *> *leDevices = [NSMutableArray array];
     for (BluetoothDevice *dev in [_btManager pairedDevices]) {
-        NSString *devName = [[[dev name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
-        NSString *devAddr = [self normalizedAddress:[dev address]];
-
-        if (cleanAddr.length > 0 && devAddr.length > 0 && [devAddr isEqualToString:cleanAddr]) {
-            return dev;
+        if ([self isRawLEDevice:dev]) {
+            [leDevices addObject:dev];
+        } else {
+            [classicDevices addObject:dev];
         }
-        if (cleanName.length > 0 && ([devName isEqualToString:cleanName] || [devName containsString:cleanName] || [cleanName containsString:devName])) {
-            return dev;
+    }
+
+    NSArray<NSArray<BluetoothDevice *> *> *partitions = @[classicDevices, leDevices];
+    for (NSArray<BluetoothDevice *> *group in partitions) {
+        // 1. Exact normalized MAC address match
+        if (cleanAddr.length > 0) {
+            for (BluetoothDevice *dev in group) {
+                NSString *devAddr = [self normalizedAddress:[dev address]];
+                if (devAddr.length > 0 && [devAddr isEqualToString:cleanAddr]) {
+                    return [self preferClassicDeviceIfNeeded:dev inClassicList:classicDevices];
+                }
+            }
+        }
+        // 2. Exact trimmed lowercase name match
+        if (cleanName.length > 0) {
+            for (BluetoothDevice *dev in group) {
+                NSString *devName = [[[dev name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+                if (devName.length > 0 && [devName isEqualToString:cleanName]) {
+                    return [self preferClassicDeviceIfNeeded:dev inClassicList:classicDevices];
+                }
+            }
+        }
+        // 3. Substring name match
+        if (cleanName.length > 0) {
+            for (BluetoothDevice *dev in group) {
+                NSString *devName = [[[dev name] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+                if (devName.length > 0 && ([devName containsString:cleanName] || [cleanName containsString:devName])) {
+                    return [self preferClassicDeviceIfNeeded:dev inClassicList:classicDevices];
+                }
+            }
         }
     }
     return nil;
@@ -273,8 +359,7 @@
             // configured by address alone still has to match here, otherwise a
             // routed device would look link-only and get dropped.
             NSString *candidate = target;
-            if ([self normalizedAddress:target].length == 12 &&
-                [target rangeOfCharacterFromSet:[NSCharacterSet letterCharacterSet]].location == NSNotFound) {
+            if ([self isHexAddress:target]) {
                 BluetoothDevice *raw = [self findRawDeviceNamed:@"" orAddress:target];
                 if (raw.name.length > 0) candidate = raw.name;
             }
@@ -354,7 +439,7 @@
                 self->_pendingConnectRawDev = nil;
                 comp(YES, [self deviceFromRaw:dev]);
             }
-        } else if (pollCount >= 14) { // ~4.2 seconds timeout
+        } else if (pollCount >= 27) { // ~8.1 seconds timeout
             NSLog(@"[AudioHandoff:BT] Connect attempt timed out for %@", [dev name]);
             if (self->_pendingConnectTimer) {
                 dispatch_source_cancel(self->_pendingConnectTimer);
@@ -397,18 +482,92 @@
         return;
     }
     NSLog(@"[AudioHandoff:BT] Disconnecting from %@ (%@)...", [dev name], [dev address]);
+
+    if (_pendingDisconnectTimer) {
+        dispatch_source_cancel(_pendingDisconnectTimer);
+        _pendingDisconnectTimer = nil;
+    }
+    if (_pendingDisconnectCompletion) {
+        AHBluetoothDisconnectCompletion oldComp = _pendingDisconnectCompletion;
+        _pendingDisconnectCompletion = nil;
+        _pendingDisconnectRawDev = nil;
+        oldComp(NO, nil);
+    }
+
+    _pendingDisconnectRawDev = dev;
+    _pendingDisconnectCompletion = [completion copy];
+
     if ([NSThread isMainThread]) {
         [dev disconnect];
     } else {
         dispatch_sync(dispatch_get_main_queue(), ^{ [dev disconnect]; });
     }
-    
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        BOOL success = ![dev connected];
-        NSLog(@"[AudioHandoff:BT] Disconnect result for %@: %@ (connected=%d)",
-              [dev name], success ? @"SUCCESS" : @"FAILED", [dev connected]);
-        if (completion) completion(success, [self deviceFromRaw:dev]);
+
+    __weak typeof(self) weakSelf = self;
+    __block int pollCount = 0;
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), (uint64_t)(0.15 * NSEC_PER_SEC), (uint64_t)(0.03 * NSEC_PER_SEC));
+    dispatch_source_set_event_handler(timer, ^{
+        __strong typeof(weakSelf) self = weakSelf;
+        if (!self) return;
+        pollCount++;
+
+        BOOL stillConnected = [dev connected];
+        if (!stillConnected) {
+            NSLog(@"[AudioHandoff:BT] Disconnect verified for %@ after %.2fs", [dev name], pollCount * 0.15);
+            if (self->_pendingDisconnectTimer) {
+                dispatch_source_cancel(self->_pendingDisconnectTimer);
+                self->_pendingDisconnectTimer = nil;
+            }
+            if (self->_pendingDisconnectCompletion) {
+                AHBluetoothDisconnectCompletion comp = self->_pendingDisconnectCompletion;
+                self->_pendingDisconnectCompletion = nil;
+                self->_pendingDisconnectRawDev = nil;
+                comp(YES, [self deviceFromRaw:dev]);
+            }
+        } else if (pollCount >= 17) { // ~2.55 seconds timeout
+            NSUInteger svcCount = [dev respondsToSelector:@selector(connectedServicesCount)] ? [dev connectedServicesCount] : 0;
+            NSLog(@"[AudioHandoff:BT] Disconnect timed out for %@ (connected=%d services=%lu)", [dev name], stillConnected, (unsigned long)svcCount);
+            if (self->_pendingDisconnectTimer) {
+                dispatch_source_cancel(self->_pendingDisconnectTimer);
+                self->_pendingDisconnectTimer = nil;
+            }
+            if (self->_pendingDisconnectCompletion) {
+                AHBluetoothDisconnectCompletion comp = self->_pendingDisconnectCompletion;
+                self->_pendingDisconnectCompletion = nil;
+                self->_pendingDisconnectRawDev = nil;
+                comp(NO, [self deviceFromRaw:dev]);
+            }
+        }
     });
+    _pendingDisconnectTimer = timer;
+    dispatch_resume(timer);
+}
+
+- (NSString *)diagnosticSummaryForDeviceNamed:(NSString *)name orAddress:(NSString *)address {
+    BluetoothDevice *raw = [self findRawDeviceNamed:name orAddress:address];
+    BOOL btConn = raw && [raw respondsToSelector:@selector(connected)] ? [raw connected] : NO;
+    NSUInteger svcCount = (raw && [raw respondsToSelector:@selector(connectedServicesCount)]) ? [raw connectedServicesCount] : 0;
+    unsigned int svcMask = 0;
+    BOOL hasMask = NO;
+    SEL svcSel = NSSelectorFromString(@"connectedServices");
+    if (raw && [raw respondsToSelector:svcSel]) {
+        svcMask = ((unsigned int (*)(id, SEL))objc_msgSend)(raw, svcSel);
+        hasMask = YES;
+    }
+
+    NSMutableArray<NSString *> *ports = [NSMutableArray array];
+    AVAudioSessionRouteDescription *route = [[AVAudioSession sharedInstance] currentRoute];
+    for (AVAudioSessionPortDescription *port in route.outputs) {
+        [ports addObject:[NSString stringWithFormat:@"%@(%@)", port.portName ?: @"?", port.portType ?: @"?"]];
+    }
+    NSString *portList = ports.count > 0 ? [ports componentsJoinedByString:@", "] : @"none";
+    if (hasMask) {
+        return [NSString stringWithFormat:@"bt=%@ addr=%@ connected=%d servicesCount=%lu servicesMask=0x%x audioOutputs=[%@]",
+                raw.name ?: name ?: @"?", raw.address ?: address ?: @"?", btConn, (unsigned long)svcCount, svcMask, portList];
+    }
+    return [NSString stringWithFormat:@"bt=%@ addr=%@ connected=%d servicesCount=%lu audioOutputs=[%@]",
+            raw.name ?: name ?: @"?", raw.address ?: address ?: @"?", btConn, (unsigned long)svcCount, portList];
 }
 
 - (BOOL)disconnectDeviceNamed:(NSString *)name orAddress:(NSString *)address {

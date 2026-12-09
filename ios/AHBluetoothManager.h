@@ -33,6 +33,7 @@ typedef void (^AHBluetoothDisconnectCompletion)(BOOL success, AHBluetoothDevice 
 - (void)disconnectDeviceNamed:(NSString *)name orAddress:(NSString *)address completion:(AHBluetoothDisconnectCompletion)completion;
 - (BOOL)connectToDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 - (BOOL)disconnectDeviceNamed:(NSString *)name orAddress:(NSString *)address;
+- (NSString *)diagnosticSummaryForDeviceNamed:(NSString *)name orAddress:(NSString *)address;
 
 @end
 
