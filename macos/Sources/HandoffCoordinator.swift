@@ -489,7 +489,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     public func requestManualTakeover(targets: [String], reason: String = "Manual User Connect from Menu Bar") {
         guard !targets.isEmpty else {
             recordDiagnostic(decision: "ERROR", reason: "Manual takeover failed: no managed headphones", userFacing: true)
-            logEvent(tag: "ERROR", sender: "Local", message: "No managed headphones to connect", notify: true)
+            logEvent(tag: "ERROR", sender: "Local", message: "No managed headphones to connect", notify: false)
             return
         }
 
@@ -509,7 +509,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectAttemptedClock = -1
         lastConnectToastClock = localClock
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, title: "AudioHandoff", subtitle: "")
+        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: false)
         recordDiagnostic(decision: "MANUAL", reason: "Manual summon for \(resolved)", details: "Reason: \(reason) | clock=\(localClock)")
 
         broadcastState(reason: "manual_summon")
@@ -813,7 +813,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
                     let targetDisplayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
                     let holderName = displayName(for: linkedPeer.id, fallback: linkedPeer.name)
-                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, title: "AudioHandoff", subtitle: "")
+                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: false)
                 }
                 if !waitingForPeerYield {
                     waitingForPeerYield = true
@@ -971,11 +971,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
 
-        let shouldNotifyConnect = (lastConnectToastClock != localClock)
-        if shouldNotifyConnect {
-            lastConnectToastClock = localClock
-        }
-        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, title: "AudioHandoff", subtitle: "")
+        lastConnectToastClock = localClock
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: false)
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason)")
 
         BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
@@ -1010,7 +1007,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                         self.onStateChanged?(self.statusDescription)
                     }
                     self.manualSummon = false
-                    self.logEvent(tag: "ERROR", sender: "Local", message: "\(displayName) connected without audio output — disconnected", notify: true, title: "AudioHandoff", subtitle: "")
+                    self.logEvent(tag: "ERROR", sender: "Local", message: "\(displayName) connected without audio output — disconnected", notify: false)
                     self.recordDiagnostic(decision: "ERROR", reason: "\(displayName) connected without CoreAudio output", details: "Link came up without A2DP/audio endpoint after recovery; dropped zombie link.")
                 }
             } else if retryCount > 0 {
@@ -1023,7 +1020,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 self.manualSummon = false
                 self.broadcastState(reason: "connect_failed")
                 AHLogMac("[Coordinator] Direct connect FAILED for '\(displayName)'.")
-                self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName)", notify: false)
                 self.recordDiagnostic(decision: "ERROR", reason: "Failed to connect to \(displayName)", details: "Reason: \(reason)")
             }
 
