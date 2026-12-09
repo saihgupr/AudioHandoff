@@ -1,0 +1,16 @@
+{
+  "api": 1,
+  "id": "handoff",
+  "name": "AudioHandoff",
+  "icon": "headphones",
+  "actions": [
+    {
+      "command": "connect",
+      "name": "Connect Headphones Here",
+      "icon": "headphones",
+      "run": [
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.connect" }
+      ]
+    }
+  ]
+}
