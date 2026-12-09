@@ -19,6 +19,39 @@ final class PresenterTests: XCTestCase {
         XCTAssertEqual(vm.targets.first?.id, "peer-0", "The holder is the first thing you see")
     }
 
+    func testEqualRankTargetsKeepAStableOrder() {
+        func peer(id: String, lastSeen: Date) -> DeviceSnapshot {
+            DeviceSnapshot(
+                id: id,
+                name: id,
+                platform: "ios",
+                iconName: "iphone",
+                isLocal: false,
+                playback: .idle,
+                lastSeen: lastSeen
+            )
+        }
+
+        var snapshot = Fixtures.idle
+        snapshot.devices = [
+            Fixtures.macBook,
+            peer(id: "peer-a", lastSeen: now.addingTimeInterval(-2)),
+            peer(id: "peer-b", lastSeen: now.addingTimeInterval(-30))
+        ]
+        let first = PopoverPresenter.make(snapshot, now: now).targets.map(\.id)
+
+        // The other peer now spoke most recently, and the input order flipped too.
+        snapshot.devices = [
+            Fixtures.macBook,
+            peer(id: "peer-b", lastSeen: now.addingTimeInterval(-2)),
+            peer(id: "peer-a", lastSeen: now.addingTimeInterval(-30))
+        ]
+        let second = PopoverPresenter.make(snapshot, now: now).targets.map(\.id)
+
+        XCTAssertEqual(first, ["peer-a", "peer-b"])
+        XCTAssertEqual(second, first, "Equal-rank tiles must not swap places when heartbeats alternate")
+    }
+
     func testStalePeerIsDimmedAndInert() {
         var snapshot = Fixtures.idle
         snapshot.devices.append(Fixtures.iPad)

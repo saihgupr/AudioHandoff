@@ -157,11 +157,13 @@ public enum PopoverPresenter {
         // With no object there is nothing to move, so there are no destinations.
         guard state != .noHeadphones else { return [] }
 
+        // Equal-rank peers keep a fixed order by id. Sorting by lastSeen swapped
+        // tiles on every heartbeat, since each peer's packet made it "newest".
         let peers = snapshot.peerDevices.sorted { left, right in
             let leftRank = targetRank(left, snapshot: snapshot)
             let rightRank = targetRank(right, snapshot: snapshot)
             if leftRank != rightRank { return leftRank < rightRank }
-            return left.lastSeen > right.lastSeen
+            return left.id < right.id
         }
 
         // While a transfer runs, or when the route is broken, every target is inert.
