@@ -15,6 +15,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if !isEnabled {
                 manualSummon = false
                 cancelYieldWait()
+            } else if isMacAudioPlaying {
+                // Resuming mid-playback: playback started while paused, so no
+                // transition fired. Claim the clock now so reconcile can take over.
+                bumpClock()
             }
             broadcastState(reason: "enabled_toggled")
             reconcile()
@@ -432,7 +436,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         if playing {
             userReleasedSession = false
             manualSummon = false
-            bumpClock()
+            // While paused, don't race the intent clock: peers would treat this
+            // Mac as the playing owner and yield, but reconcile won't connect.
+            if isEnabled { bumpClock() }
             let startedClock = localClock
             AHLogMac("[State] Local playback started -> clock=\(localClock)")
             broadcastState(reason: "playback_started")
@@ -613,7 +619,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private func currentLocalNodeState() -> NodeState {
         let holding = (localRoutedHeadphone() != nil)
         let linked = (localLinkedHeadphone() != nil)
-        let playing = isMacAudioPlaying
+        // A paused Mac must not advertise "playing": peers yield the headphones
+        // to it, but its reconciler is off, so they simply disconnect.
+        let playing = (isEnabled || manualSummon) && isMacAudioPlaying
         return NodeState(
             id: MeshNetworkManager.shared.localDeviceId,
             name: MeshNetworkManager.shared.localDeviceName,
