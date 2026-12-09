@@ -784,7 +784,7 @@ static NSTimeInterval sLastHUDTime = 0;
                 NSString *displayName = dev.name.length ? dev.name : (target.length ? target : @"Headphones");
                 NSString *holderName = linkedPeer.name ?: @"";
                 NSString *subtitle = holderName.length ? [NSString stringWithFormat:@"%@ ← %@", displayName, holderName] : displayName;
-                [self showHUDWithTitle:@"Transferring Audio" subtitle:subtitle icon:@"headphones"];
+                [self showHUDWithTitle:@"Transferring Headphones" subtitle:subtitle icon:@"headphones"];
             }
             if (!_waitingForPeerYield) {
                 _waitingForPeerYield = YES;

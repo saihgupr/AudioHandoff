@@ -8,7 +8,7 @@ public enum Copy {
 
     // MARK: - Actions
 
-    public static let bringHere = "Bring audio here"
+    public static let bringHere = "Connect Headphones Here"
     public static let connectHere = "Connect headphones here"
     public static let useHeadphones = "Use headphones here"
     public static let release = "Release headphones"

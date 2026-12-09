@@ -105,7 +105,7 @@ final class StateMatrixTests: XCTestCase {
         let vm = model(snapshot)
         XCTAssertEqual(vm.hero?.metaText, "On Chris's iPhone · Apple Music")
         XCTAssertEqual(vm.hero?.tone, .blue)
-        XCTAssertEqual(vm.action?.title, "Bring audio here")
+        XCTAssertEqual(vm.action?.title, "Connect Headphones Here")
 
         let holder = vm.targets.first(where: { $0.id == "iphone-1" })
         XCTAssertEqual(holder?.isActive, true)
