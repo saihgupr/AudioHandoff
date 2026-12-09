@@ -44,7 +44,7 @@ public final class AudioActivityMonitor {
     private var listenerInstalled = false
     private let listenerQueue = DispatchQueue(label: "com.audiohandoff.audioactivity", qos: .utility)
 
-    /// Callback fired when non-silent audio transitions from idle to sustained active (>= 0.8s)
+    /// Callback fired when non-silent audio transitions from idle to sustained active (>= 0.4s)
     public var onAudioBecameSustainedActive: (() -> Void)?
 
     private init() {}
@@ -68,7 +68,7 @@ public final class AudioActivityMonitor {
 
     /// True when non-silent audio was observed within the activity window,
     /// and has been sustained for at least `minDuration` seconds (to filter short UI alert chimes).
-    public func isSustainedActive(minDuration: TimeInterval = 0.8) -> Bool {
+    public func isSustainedActive(minDuration: TimeInterval = 0.4) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard lastAudibleUptime > 0, firstAudibleUptime > 0 else { return false }
@@ -290,7 +290,7 @@ public final class AudioActivityMonitor {
             }
             lastAudibleUptime = now
 
-            if !hasNotifiedActive && firstAudibleUptime > 0 && (now - firstAudibleUptime) >= 0.8 {
+            if !hasNotifiedActive && firstAudibleUptime > 0 && (now - firstAudibleUptime) >= 0.4 {
                 hasNotifiedActive = true
                 shouldNotify = true
             }

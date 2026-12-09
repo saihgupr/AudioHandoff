@@ -67,25 +67,84 @@ enum AudioOutput {
         return setDefault(match)
     }
 
-    /// The audio endpoint can appear a beat after the Bluetooth link, so retry briefly.
-    /// Bounded and event-driven: no retry runs once the route succeeds or attempts end.
+    private static var pendingTargetName: String?
+    private static var pendingCompletion: ((Bool) -> Void)?
+    private static var pendingRetryWork: DispatchWorkItem?
+
+    /// The audio endpoint can appear a beat after the Bluetooth link. React immediately
+    /// when CoreAudio announces new devices via `kAudioHardwarePropertyDevices`, with a
+    /// brief fallback timer in case the notification coalesces or was missed.
     static func setDefaultWhenAvailable(
         _ name: String,
-        attempts: Int = 5,
-        delay: TimeInterval = 0.7,
+        attempts: Int = 24,
+        delay: TimeInterval = 0.15,
         completion: ((Bool) -> Void)? = nil
     ) {
-        if setDefault(matching: name) {
-            completion?(true)
-            return
+        let runOnMain = {
+            cancelPendingRouteWaiter()
+            if setDefault(matching: name) {
+                completion?(true)
+                return
+            }
+            guard attempts > 1 else {
+                AHLogMac("[AudioOutput] No audio endpoint ever appeared for '\(name)'")
+                completion?(false)
+                return
+            }
+            pendingTargetName = name
+            pendingCompletion = completion
+            scheduleRouteWaiterRetry(name: name, remainingAttempts: attempts - 1, delay: delay)
         }
-        guard attempts > 1 else {
-            AHLogMac("[AudioOutput] No audio endpoint ever appeared for '\(name)'")
-            completion?(false)
-            return
+        if Thread.isMainThread {
+            runOnMain()
+        } else {
+            DispatchQueue.main.async(execute: runOnMain)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            setDefaultWhenAvailable(name, attempts: attempts - 1, delay: delay, completion: completion)
+    }
+
+    private static func cancelPendingRouteWaiter() {
+        pendingRetryWork?.cancel()
+        pendingRetryWork = nil
+        let oldComp = pendingCompletion
+        pendingTargetName = nil
+        pendingCompletion = nil
+        oldComp?(false)
+    }
+
+    private static func scheduleRouteWaiterRetry(name: String, remainingAttempts: Int, delay: TimeInterval) {
+        let work = DispatchWorkItem {
+            guard pendingTargetName == name else { return }
+            pendingRetryWork = nil
+            if setDefault(matching: name) {
+                let comp = pendingCompletion
+                pendingTargetName = nil
+                pendingCompletion = nil
+                comp?(true)
+                return
+            }
+            guard remainingAttempts > 1 else {
+                AHLogMac("[AudioOutput] No audio endpoint ever appeared for '\(name)'")
+                let comp = pendingCompletion
+                pendingTargetName = nil
+                pendingCompletion = nil
+                comp?(false)
+                return
+            }
+            scheduleRouteWaiterRetry(name: name, remainingAttempts: remainingAttempts - 1, delay: delay)
+        }
+        pendingRetryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private static func checkPendingRouteWaiter() {
+        guard let target = pendingTargetName else { return }
+        if setDefault(matching: target) {
+            pendingRetryWork?.cancel()
+            pendingRetryWork = nil
+            let comp = pendingCompletion
+            pendingTargetName = nil
+            pendingCompletion = nil
+            comp?(true)
         }
     }
 
@@ -120,6 +179,7 @@ enum AudioOutput {
                 observerQueue
             ) { _, _ in
                 DispatchQueue.main.async {
+                    checkPendingRouteWaiter()
                     handler()
                 }
             }

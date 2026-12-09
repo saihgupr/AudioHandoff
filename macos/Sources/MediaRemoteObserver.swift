@@ -36,7 +36,7 @@ public final class MediaRemoteObserver: NSObject {
     public private(set) var currentTrack: String?
     public private(set) var lastStateChangeDate: Date = Date()
 
-    private let tickInterval: Double = 2.0
+    private let tickInterval: Double = 0.5
 
     // Streaming sensor
     private var streamProcess: Process?
@@ -230,7 +230,7 @@ public final class MediaRemoteObserver: NSObject {
 
     private func checkStreamHealth() {
         guard started, streamProcess != nil else { return }
-        guard Date().timeIntervalSince(lastLineAt) > tickInterval * 6 else { return }
+        guard Date().timeIntervalSince(lastLineAt) > max(tickInterval * 6, 10.0) else { return }
 
         AHLogMac("[MediaRemote] Stream stalled for \(Int(Date().timeIntervalSince(lastLineAt)))s; restarting")
         restartStream()
@@ -345,11 +345,11 @@ public final class MediaRemoteObserver: NSObject {
 
     private func applyResult(state: PlaybackState, app: String?, track: String?) {
         if state == .idle {
-            // Debounce: require 2 consecutive idle checks (~4 seconds) before
+            // Debounce: require 4 consecutive idle checks (~2 seconds at 0.5s tick) before
             // dropping from active/paused to .idle.
             if currentState != .idle {
                 consecutiveIdleCount += 1
-                if consecutiveIdleCount < 2 { return }
+                if consecutiveIdleCount < 4 { return }
             }
             consecutiveIdleCount = 0
             updateState(newState: .idle, app: nil, track: nil)

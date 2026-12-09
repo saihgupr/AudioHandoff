@@ -259,6 +259,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var maxSeenClock: Int64 = 0
     private var manualSummon: Bool = false
     private var lastConnectAttemptedClock: Int64 = -1
+    private var lastConnectToastClock: Int64 = -1
     private var waitingForPeerYield: Bool = false
     private var yieldWaitWork: DispatchWorkItem?
     private var userReleasedSession: Bool = false
@@ -399,6 +400,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         if !holding && !linked && !playing && !manualSummon {
             localClock = 0
             lastConnectAttemptedClock = -1
+            lastConnectToastClock = -1
         }
     }
 
@@ -431,13 +433,19 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             userReleasedSession = false
             manualSummon = false
             bumpClock()
+            let startedClock = localClock
             AHLogMac("[State] Local playback started -> clock=\(localClock)")
+            broadcastState(reason: "playback_started")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                guard let self = self, self.localClock == startedClock, self.isMacAudioPlaying else { return }
+                self.broadcastState(reason: "playback_started_dup")
+            }
         } else {
             AHLogMac("[State] Local playback stopped (holding=\(localRoutedHeadphone() != nil))")
             resetClockIfCompletelyIdle()
+            broadcastState(reason: "playback_stopped")
         }
 
-        broadcastState(reason: playing ? "playback_started" : "playback_stopped")
         reconcile()
         onStateChanged?(statusDescription)
     }
@@ -493,12 +501,13 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         bumpClock()
         manualSummon = true
         lastConnectAttemptedClock = -1
+        lastConnectToastClock = localClock
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Manual summon: taking \(resolved) (clock=\(localClock))", notify: false)
+        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, title: "AudioHandoff", subtitle: "")
         recordDiagnostic(decision: "MANUAL", reason: "Manual summon for \(resolved)", details: "Reason: \(reason) | clock=\(localClock)")
 
         broadcastState(reason: "manual_summon")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             self?.broadcastState(reason: "manual_summon_dup")
         }
         reconcile()
@@ -520,6 +529,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         manualSummon = false
         localClock = 0
         lastConnectAttemptedClock = -1
+        lastConnectToastClock = -1
         cancelYieldWait()
 
         guard let active = localLinkedHeadphone() else {
@@ -533,7 +543,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             guard let self = self else { return }
             self.handleLocalRouteChanged()
             self.broadcastState(reason: "released_local")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 self.broadcastState(reason: "released_local_dup")
             }
             self.onStateChanged?(self.statusDescription)
@@ -549,49 +559,51 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
 
         let summonClock = max(localClock, maxSeenClock) + 1
         maxSeenClock = summonClock
+        let peerDisplayName = displayName(for: id, fallback: name)
+        let resolvedTarget = resolveDeviceName(target: targetName)
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Sending \(resolveDeviceName(target: targetName)) to \(displayName(for: id, fallback: name))...", notify: false)
+        let summonPayload = HandoffPayload(
+            playback_state: "idle",
+            app_id: "remote-summon",
+            priority: 50,
+            success: nil,
+            latency_ms: nil,
+            recipient_id: id,
+            recipient_name: name,
+            intent_clock: summonClock,
+            manual_summon: true
+        )
 
         if let active = localLinkedHeadphone() {
             userReleasedSession = true
             manualSummon = false
             localClock = 0
+            lastConnectAttemptedClock = -1
+            lastConnectToastClock = -1
+            let activeName = resolveDeviceName(target: active.name)
+            logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(peerDisplayName)...", notify: true, title: "Audio Handoff", subtitle: "")
             MediaRemoteObserver.shared.sendPauseCommand()
-            BluetoothController.shared.disconnect(target: active.address) { [weak self] _ in
-                self?.broadcastState(reason: "yield_for_send")
-                MeshNetworkManager.shared.broadcast(
-                    type: "SUMMON",
-                    targetHeadphone: targetName,
-                    targetAddress: targetAddr,
-                    payload: HandoffPayload(
-                        playback_state: "idle",
-                        app_id: "remote-summon",
-                        priority: 50,
-                        success: nil,
-                        latency_ms: nil,
-                        recipient_id: id,
-                        recipient_name: name,
-                        intent_clock: summonClock,
-                        manual_summon: true
-                    )
-                )
-            }
-        } else {
             MeshNetworkManager.shared.broadcast(
                 type: "SUMMON",
                 targetHeadphone: targetName,
                 targetAddress: targetAddr,
-                payload: HandoffPayload(
-                    playback_state: "idle",
-                    app_id: "remote-summon",
-                    priority: 50,
-                    success: nil,
-                    latency_ms: nil,
-                    recipient_id: id,
-                    recipient_name: name,
-                    intent_clock: summonClock,
-                    manual_summon: true
-                )
+                payload: summonPayload
+            )
+            BluetoothController.shared.disconnect(target: active.address) { [weak self] _ in
+                guard let self = self else { return }
+                self.broadcastState(reason: "yield_for_send")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    self.broadcastState(reason: "yield_for_send_dup")
+                }
+                self.onStateChanged?(self.statusDescription)
+            }
+        } else {
+            logEvent(tag: "REQUEST", sender: "Local", message: "Sending \(resolvedTarget) to \(peerDisplayName)...", notify: false)
+            MeshNetworkManager.shared.broadcast(
+                type: "SUMMON",
+                targetHeadphone: targetName,
+                targetAddress: targetAddr,
+                payload: summonPayload
             )
         }
     }
@@ -786,11 +798,18 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 return
             }
 
-            let anyPeerLinked = freshPeers.contains { $0.holding || $0.btLinked }
-            if anyPeerLinked {
+            if let linkedPeer = freshPeers.first(where: { $0.holding }) ?? freshPeers.first(where: { $0.btLinked }) {
+                if lastConnectToastClock != localClock {
+                    lastConnectToastClock = localClock
+                    let primaryTarget = targets.first ?? ""
+                    let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
+                    let targetDisplayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
+                    let holderName = displayName(for: linkedPeer.id, fallback: linkedPeer.name)
+                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, title: "AudioHandoff", subtitle: "")
+                }
                 if !waitingForPeerYield {
                     waitingForPeerYield = true
-                    armYieldWaitTimer(delay: 4.5, reason: "Peer Yield Timeout")
+                    armYieldWaitTimer(delay: 3.0, reason: "Peer Yield Timeout")
                 }
                 return
             }
@@ -798,7 +817,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             if waitingForPeerYield {
                 cancelYieldWait()
                 lastConnectAttemptedClock = localClock
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                     guard let self = self else { return }
                     self.performDirectConnection(targets: targets, reason: "Peer Yielded Audio")
                 }
@@ -807,7 +826,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
 
             if manualSummon && lastConnectAttemptedClock != localClock {
                 if yieldWaitWork == nil {
-                    armYieldWaitTimer(delay: 1.0, reason: "Manual Summon")
+                    armYieldWaitTimer(delay: 0.3, reason: "Manual Summon")
                 }
                 return
             }
@@ -874,6 +893,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         manualSummon = false
         localClock = 0
         lastConnectAttemptedClock = -1
+        lastConnectToastClock = -1
 
         recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(winnerName) (\(reason.rawValue))")
         logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(winnerName)", notify: true, title: "Audio Handoff", subtitle: "")
@@ -887,7 +907,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             self.lastLocalBtLinked = (self.localLinkedHeadphone() != nil)
             self.logEvent(tag: "RELEASE", sender: "Local", message: "Disconnected \(activeName) for \(winnerName)", notify: false)
             self.broadcastState(reason: "yield_complete")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 self.broadcastState(reason: "yield_complete_dup")
             }
             self.onStateChanged?(self.statusDescription)
@@ -943,7 +963,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
 
-        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: true, title: "AudioHandoff", subtitle: "")
+        let shouldNotifyConnect = (lastConnectToastClock != localClock)
+        if shouldNotifyConnect {
+            lastConnectToastClock = localClock
+        }
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, title: "AudioHandoff", subtitle: "")
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason)")
 
         BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
@@ -958,7 +982,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 self.recordDiagnostic(decision: "CONNECTED", reason: "Connected to \(displayName)", details: reason)
                 self.broadcastState(reason: "connected")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                     self.broadcastState(reason: "connected_dup")
                 }
             } else if let zombie = BluetoothController.shared.isAnyConnected(targets: targets) {

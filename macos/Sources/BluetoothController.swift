@@ -298,7 +298,7 @@ public final class BluetoothController: NSObject {
                 _ = dev.openConnection()
                 let deadline = Date().addingTimeInterval(4.0)
                 while !dev.isConnected() && Date() < deadline {
-                    Thread.sleep(forTimeInterval: 0.2)
+                    Thread.sleep(forTimeInterval: 0.08)
                 }
             }
             
@@ -314,7 +314,7 @@ public final class BluetoothController: NSObject {
                 if verifyAudioRoute {
                     // A Bluetooth link is not a route. Wait for the CoreAudio output
                     // endpoint to appear and switch default output before claiming.
-                    AudioOutput.setDefaultWhenAvailable(name, attempts: 5, delay: 0.7) { routed in
+                    AudioOutput.setDefaultWhenAvailable(name, attempts: 24, delay: 0.15) { routed in
                         AHLogMac("[BT] Audio route verification for '\(name)': \(routed)")
                         completion?(routed)
                     }
@@ -346,7 +346,12 @@ public final class BluetoothController: NSObject {
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             _ = dev.closeConnection()
-            
+
+            let closeWaitDeadline = Date().addingTimeInterval(0.20)
+            while dev.isConnected() && Date() < closeWaitDeadline {
+                Thread.sleep(forTimeInterval: 0.025)
+            }
+
             if dev.isConnected(), let blueutil = self?.blueutilPath {
                 let p = Process()
                 p.launchPath = blueutil
@@ -360,7 +365,7 @@ public final class BluetoothController: NSObject {
             
             let deadline = Date().addingTimeInterval(2.0)
             while dev.isConnected() && Date() < deadline {
-                Thread.sleep(forTimeInterval: 0.1)
+                Thread.sleep(forTimeInterval: 0.05)
             }
             
             self?.invalidateDeviceCache()

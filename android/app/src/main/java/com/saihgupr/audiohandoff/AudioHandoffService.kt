@@ -284,7 +284,7 @@ class AudioHandoffService : Service() {
                                 return
                             }
 
-                            // Debounce by 400ms to ignore short UI sounds, remote navigation clicks, etc.
+                            // Debounce by 250ms to ignore short UI sounds, remote navigation clicks, etc.
                             val runnable = Runnable {
                                 pendingAudioStreamRunnable = null
                                 lastReportedAudioApp = detectedApp
@@ -293,7 +293,7 @@ class AudioHandoffService : Service() {
                                     .onPlaybackStateChanged(true, detectedApp, "")
                             }
                             pendingAudioStreamRunnable = runnable
-                            mainHandler.postDelayed(runnable, 400L)
+                            mainHandler.postDelayed(runnable, 250L)
                         } else {
                             // Audio stream ended
                             val appToStop = lastReportedAudioApp ?: "AudioStream"

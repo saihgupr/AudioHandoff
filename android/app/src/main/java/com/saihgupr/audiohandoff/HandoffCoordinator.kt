@@ -30,8 +30,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         private const val TAG = "AHCoordinator"
         private const val PEER_FRESHNESS_MS = 20_000L
         private const val HEARTBEAT_INTERVAL_MS = 5_000L
-        private const val YIELD_FALLBACK_MS = 4_500L
-        private const val MANUAL_GRACE_MS = 1_000L
+        private const val YIELD_FALLBACK_MS = 3_000L
+        private const val MANUAL_GRACE_MS = 300L
         private const val RECONNECT_COOLDOWN_MS = 60_000L
 
         @Volatile
@@ -68,6 +68,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     private var maxSeenClock: Long = 0L
     private var manualSummon = false
     private var lastConnectAttemptedClock: Long = -1L
+    private var lastConnectToastClock: Long = -1L
     private var waitingForPeerYield = false
     private var userReleasedSession = false
     private var isYielding = false
@@ -156,7 +157,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             handleLocalRouteChanged(forceBroadcast = false)
         }
         routeDebounceRunnable = runnable
-        mainHandler.postDelayed(runnable, 150L)
+        mainHandler.postDelayed(runnable, 50L)
     }
 
     // MARK: - Local Sensors & State
@@ -172,6 +173,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         if (!holding && !linked && !isCurrentlyPlaying && !manualSummon) {
             localClock = 0L
             lastConnectAttemptedClock = -1L
+            lastConnectToastClock = -1L
         }
     }
 
@@ -315,13 +317,20 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             userReleasedSession = false
             manualSummon = false
             bumpClock()
+            val startedClock = localClock
             logEvent("PLAY", "Media", "Playback Started: $app$trackInfo (clock=$localClock)")
+            broadcastState("playback_started")
+            mainHandler.postDelayed({
+                if (localClock == startedClock && isCurrentlyPlaying) {
+                    broadcastState("playback_started_dup")
+                }
+            }, 80L)
         } else {
             logEvent("PAUSE", "Media", "Playback Paused/Stopped: $app")
             resetClockIfCompletelyIdle()
+            broadcastState("playback_stopped")
         }
 
-        broadcastState(if (effectivePlaying) "playback_started" else "playback_stopped")
         reconcile()
         notifyStateChanged()
     }
@@ -352,6 +361,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         bumpClock()
         manualSummon = true
         lastConnectAttemptedClock = -1L
+        lastConnectToastClock = localClock
 
         val primaryTarget = targets.first()
         val devInfo = bluetoothController.findDevice(primaryTarget)
@@ -361,7 +371,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         showToast("Connecting $resolvedName")
 
         broadcastState("manual_summon")
-        mainHandler.postDelayed({ broadcastState("manual_summon_dup") }, 150L)
+        mainHandler.postDelayed({ broadcastState("manual_summon_dup") }, 80L)
         reconcile()
         notifyStateChanged()
     }
@@ -375,6 +385,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         manualSummon = false
         localClock = 0L
         lastConnectAttemptedClock = -1L
+        lastConnectToastClock = -1L
         cancelYieldWait()
 
         val dev = bluetoothController.findDevice(target)
@@ -385,7 +396,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             logEvent("DISCONNECT", "Local", "Disconnected $name")
             showToast("Disconnected from $name")
             broadcastState("released_local")
-            mainHandler.postDelayed({ broadcastState("released_local_dup") }, 150L)
+            mainHandler.postDelayed({ broadcastState("released_local_dup") }, 80L)
             notifyStateChanged()
         }
     }
@@ -499,6 +510,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
             val anyPeerLinked = peers.any { it.holding || it.btLinked }
             if (anyPeerLinked) {
+                if (lastConnectToastClock != localClock) {
+                    lastConnectToastClock = localClock
+                    val primaryTarget = targets.first()
+                    val dev = bluetoothController.findDevice(primaryTarget)
+                    val displayName = resolveDeviceName(dev?.name ?: primaryTarget)
+                    showToast("Connecting to $displayName")
+                }
                 if (!waitingForPeerYield) {
                     waitingForPeerYield = true
                     armYieldWait(YIELD_FALLBACK_MS, "Peer Yield Timeout")
@@ -512,7 +530,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 val userInit = manualSummon
                 mainHandler.postDelayed({
                     performConnection(targets, "Peer Yielded Audio", isUserInitiated = userInit, showConnectToast = !userInit)
-                }, 250L)
+                }, 50L)
                 return
             }
 
@@ -569,6 +587,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         manualSummon = false
         localClock = 0L
         lastConnectAttemptedClock = -1L
+        lastConnectToastClock = -1L
 
         val devName = resolveDeviceName(linked.name ?: linked.address)
         logEvent("YIELD", "Local", "Releasing $devName to $winnerName (${reason.wireName})")
@@ -582,7 +601,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             lastLocalBtLinked = bluetoothController.isAnyConnected(targets) != null
             logEvent("RELEASE", "Local", "Disconnected $devName for $winnerName")
             broadcastState("yield_complete")
-            mainHandler.postDelayed({ broadcastState("yield_complete_dup") }, 150L)
+            mainHandler.postDelayed({ broadcastState("yield_complete_dup") }, 80L)
             notifyStateChanged()
         }
     }
@@ -657,7 +676,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(dev?.name ?: target)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        if (recoveryAttempt == 0 && showConnectToast) {
+        if (recoveryAttempt == 0 && showConnectToast && lastConnectToastClock != localClock) {
+            lastConnectToastClock = localClock
             showToast("Connecting to $displayName")
         }
 
@@ -673,7 +693,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                     showToast("Connected to $displayName")
                 }
                 broadcastState("connected")
-                mainHandler.postDelayed({ broadcastState("connected_dup") }, 150L)
+                mainHandler.postDelayed({ broadcastState("connected_dup") }, 80L)
                 reconcile()
             } else {
                 val zombie = bluetoothController.isAnyConnected(targets)

@@ -421,7 +421,7 @@
     __weak typeof(self) weakSelf = self;
     __block int pollCount = 0;
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), (uint64_t)(0.3 * NSEC_PER_SEC), (uint64_t)(0.05 * NSEC_PER_SEC));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), (uint64_t)(0.15 * NSEC_PER_SEC), (uint64_t)(0.03 * NSEC_PER_SEC));
     dispatch_source_set_event_handler(timer, ^{
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
@@ -439,7 +439,7 @@
                 self->_pendingConnectRawDev = nil;
                 comp(YES, [self deviceFromRaw:dev]);
             }
-        } else if (pollCount >= 27) { // ~8.1 seconds timeout
+        } else if (pollCount >= 54) { // ~8.1 seconds timeout
             NSLog(@"[AudioHandoff:BT] Connect attempt timed out for %@", [dev name]);
             if (self->_pendingConnectTimer) {
                 dispatch_source_cancel(self->_pendingConnectTimer);
@@ -506,7 +506,7 @@
     __weak typeof(self) weakSelf = self;
     __block int pollCount = 0;
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), (uint64_t)(0.15 * NSEC_PER_SEC), (uint64_t)(0.03 * NSEC_PER_SEC));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), (uint64_t)(0.08 * NSEC_PER_SEC), (uint64_t)(0.02 * NSEC_PER_SEC));
     dispatch_source_set_event_handler(timer, ^{
         __strong typeof(weakSelf) self = weakSelf;
         if (!self) return;
@@ -514,7 +514,7 @@
 
         BOOL stillConnected = [dev connected];
         if (!stillConnected) {
-            NSLog(@"[AudioHandoff:BT] Disconnect verified for %@ after %.2fs", [dev name], pollCount * 0.15);
+            NSLog(@"[AudioHandoff:BT] Disconnect verified for %@ after %.2fs", [dev name], pollCount * 0.08);
             if (self->_pendingDisconnectTimer) {
                 dispatch_source_cancel(self->_pendingDisconnectTimer);
                 self->_pendingDisconnectTimer = nil;
@@ -525,7 +525,7 @@
                 self->_pendingDisconnectRawDev = nil;
                 comp(YES, [self deviceFromRaw:dev]);
             }
-        } else if (pollCount >= 17) { // ~2.55 seconds timeout
+        } else if (pollCount >= 32) { // ~2.56 seconds timeout
             NSUInteger svcCount = [dev respondsToSelector:@selector(connectedServicesCount)] ? [dev connectedServicesCount] : 0;
             NSLog(@"[AudioHandoff:BT] Disconnect timed out for %@ (connected=%d services=%lu)", [dev name], stillConnected, (unsigned long)svcCount);
             if (self->_pendingDisconnectTimer) {

@@ -54,10 +54,10 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
 static void triggerAdaptivePolling(void) {
     if (!sSpringBoardLaunched) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    sAdaptivePollUntil = now + 12.0;
+    sAdaptivePollUntil = now + 6.0;
 
     if (!sAdaptivePollTimer) {
-        sAdaptivePollTimer = [NSTimer scheduledTimerWithTimeInterval:1.2
+        sAdaptivePollTimer = [NSTimer scheduledTimerWithTimeInterval:0.6
                                                              repeats:YES
                                                                block:^(NSTimer * _Nonnull timer) {
             NSTimeInterval currentTime = [[NSDate date] timeIntervalSince1970];
@@ -180,28 +180,6 @@ static void checkPlaybackStateAndNotify(void) {
 
 static void onDarwinPlaybackNotification(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     if (!sSpringBoardLaunched) return;
-    NSString *note = (__bridge NSString *)name;
-    if ([note containsString:@"Route"] || [note containsString:@"route"] ||
-        [note containsString:@"Endpoint"] || [note containsString:@"endpoint"]) {
-        AHInvalidateAirPlayCache();
-    }
-
-    // A play command can arrive while the cached SBMediaController state still
-    // says "playing" (common right after a respring). Ask MediaRemote for the
-    // real state and let the coordinator re-arm the fresh-start check.
-    BOOL playStateEvent = ([note containsString:@"PlaybackStateDidChange"] ||
-                           [note containsString:@"IsPlayingDidChange"]);
-    if (playStateEvent && sMRGetPlaybackState) {
-        sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
-            if (state == 1) {
-                [[AHCoordinator sharedInstance] noteExternalPlayStart];
-            }
-            checkPlaybackStateAndNotify();
-            triggerAdaptivePolling();
-        });
-        return;
-    }
-
     checkPlaybackStateAndNotify();
     triggerAdaptivePolling();
 }
@@ -214,18 +192,8 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
 
 - (void)_nowPlayingAppIsPlayingDidChange {
     %orig;
-    if (sMRGetPlaybackState) {
-        sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
-            if (state == 1) {
-                [[AHCoordinator sharedInstance] noteExternalPlayStart];
-            }
-            checkPlaybackStateAndNotify();
-            triggerAdaptivePolling();
-        });
-    } else {
-        checkPlaybackStateAndNotify();
-        triggerAdaptivePolling();
-    }
+    checkPlaybackStateAndNotify();
+    triggerAdaptivePolling();
 }
 
 - (void)setNowPlayingInfo:(id)arg1 {
@@ -321,60 +289,6 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                 NULL,
                 CFNotificationSuspensionBehaviorDeliverImmediately
             );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("kMRMediaRemoteRouteStatusDidChangeNotification"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("com.apple.MediaRemote.routeStatusDidChange"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("kMRMediaRemotePickableRoutesDidChangeNotification"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("com.apple.MediaRemote.pickableRoutesDidChange"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("kMRMediaRemoteActiveSystemEndpointDidChangeNotification"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
-
-            CFNotificationCenterAddObserver(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                NULL,
-                onDarwinPlaybackNotification,
-                CFSTR("com.apple.MediaRemote.activeSystemEndpointDidChange"),
-                NULL,
-                CFNotificationSuspensionBehaviorDeliverImmediately
-            );
         }
 
         // Listen for preference changes from Settings
@@ -417,7 +331,6 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                                 object:nil
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification * _Nonnull note) {
-                AHInvalidateAirPlayCache();
                 [[AHCoordinator sharedInstance] handleLocalRouteChanged];
                 checkPlaybackStateAndNotify();
                 triggerAdaptivePolling();

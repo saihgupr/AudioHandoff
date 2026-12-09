@@ -49,6 +49,9 @@ class BluetoothController(private val context: Context) {
         override fun onReceive(c: Context?, intent: Intent?) {
             val action = intent?.action ?: return
             Log.d(TAG, "Bluetooth state broadcast received: $action")
+            synchronized(profileLock) {
+                profileLock.notifyAll()
+            }
             notifyChanged()
         }
     }
@@ -419,7 +422,7 @@ class BluetoothController(private val context: Context) {
             // short window reports a false failure for a connection that lands
             // a couple of seconds later, while HFP-only without A2DP is a zombie link.
             val maxWaitTime = if (actionName == "connect") 10000L else 2500L
-            val pollInterval = 200L
+            val pollInterval = 100L
             val startWait = System.currentTimeMillis()
             var succeeded = false
 
@@ -441,10 +444,12 @@ class BluetoothController(private val context: Context) {
                     succeeded = true
                     break
                 }
-                try {
-                    Thread.sleep(pollInterval)
-                } catch (e: InterruptedException) {
-                    break
+                synchronized(profileLock) {
+                    try {
+                        profileLock.wait(pollInterval)
+                    } catch (e: InterruptedException) {
+                        return@Thread
+                    }
                 }
             }
 

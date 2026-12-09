@@ -74,8 +74,7 @@ Broadcast every 30–60 seconds, or on app startup / network change.
 ### `REQUEST_AUDIO` (Handoff Initiation)
 Broadcast when a device starts media playback.
 - **Trigger**: Local `MediaRemote` or `AudioPlaybackCallback` signals active playback.
-- **Route stabilization**: On iOS/macOS the broadcast is deferred ~2s after a fresh playback start and re-validated before sending. This prevents races where iOS reports "playing" ~1s before an AirPlay route becomes visible, and prevents takeover attempts on pause transitions. Steady-state polling never re-broadcasts: handoffs only start on a fresh playback start.
-- **Suppression**: A device whose system output is routed to AirPlay does not request audio; it is the sender, not the holder.
+- **Immediate handoff**: Playback start triggers an immediate `STATE` broadcast and ownership reconciliation without an artificial AirPlay stabilization delay. Steady-state polling never re-bumps the intent clock: handoffs only start on a fresh playback start or manual summon.
 - **Payload**:
   - `playback_state`: `"playing"`
   - `app_id`: Bundle ID or package name of the active player.
