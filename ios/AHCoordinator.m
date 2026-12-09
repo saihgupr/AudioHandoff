@@ -1224,10 +1224,9 @@ BOOL AHSystemAudioIsAirPlay(void) {
         if (_waitingForPeerYield) {
             [self cancelYieldWaitTimer];
             _lastConnectAttemptedClock = _localClock;
-            BOOL showToast = _manualSummon;
             __weak typeof(self) weakSelf = self;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [weakSelf performConnectionToTarget:target reason:@"Peer Yielded Audio" showToast:showToast];
+                [weakSelf performConnectionToTarget:target reason:@"Peer Yielded Audio" showToast:YES];
             });
             return;
         }
@@ -1281,7 +1280,7 @@ BOOL AHSystemAudioIsAirPlay(void) {
         NSString *target = strongSelf->_managedHeadphones.firstObject ?: @"";
         if (!target.length) return;
         strongSelf->_lastConnectAttemptedClock = expectedClock;
-        [strongSelf performConnectionToTarget:target reason:reason showToast:strongSelf->_manualSummon];
+        [strongSelf performConnectionToTarget:target reason:reason showToast:YES];
     });
     _yieldWaitTimer = timer;
     dispatch_resume(timer);

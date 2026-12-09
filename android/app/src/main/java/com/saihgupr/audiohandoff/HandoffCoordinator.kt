@@ -511,7 +511,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 lastConnectAttemptedClock = localClock
                 val userInit = manualSummon
                 mainHandler.postDelayed({
-                    performConnection(targets, "Peer Yielded Audio", isUserInitiated = userInit, showConnectToast = userInit)
+                    performConnection(targets, "Peer Yielded Audio", isUserInitiated = userInit, showConnectToast = !userInit)
                 }, 250L)
                 return
             }
@@ -553,7 +553,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             if (decision.ownerId != local.id) return@Runnable
 
             lastConnectAttemptedClock = expectedClock
-            performConnection(targets, reason, isUserInitiated = manualSummon, showConnectToast = manualSummon)
+            val userInit = manualSummon
+            performConnection(targets, reason, isUserInitiated = userInit, showConnectToast = !userInit)
         }
         yieldWaitRunnable = runnable
         mainHandler.postDelayed(runnable, delayMs)
@@ -656,7 +657,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(dev?.name ?: target)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        if (recoveryAttempt == 0 && showConnectToast && isUserInitiated) {
+        if (recoveryAttempt == 0 && showConnectToast) {
             showToast("Connecting to $displayName")
         }
 
@@ -695,7 +696,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                             broadcastState("audio_route_failed")
                             notifyStateChanged()
                         }
-                        if (isUserInitiated && showConnectToast) {
+                        if (isUserInitiated) {
                             showToast("Audio route failed for $displayName")
                         }
                         return@connect
@@ -704,7 +705,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 manualSummon = false
                 broadcastState("connect_failed")
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
-                if (isUserInitiated && showConnectToast) {
+                if (isUserInitiated) {
                     showToast("Failed to connect to $displayName")
                 } else {
                     markConnectFailure(target)
