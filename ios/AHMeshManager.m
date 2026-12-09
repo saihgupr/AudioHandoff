@@ -220,8 +220,8 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
                payload:(NSDictionary *)payload {
     
     NSMutableDictionary *msg = [NSMutableDictionary dictionary];
-    msg[@"v"] = @(1);
-    msg[@"type"] = type ?: @"ANNOUNCE";
+    msg[@"v"] = @(2);
+    msg[@"type"] = type ?: @"STATE";
     msg[@"msg_id"] = [[NSUUID UUID] UUIDString];
     msg[@"timestamp"] = @([[NSDate date] timeIntervalSince1970]);
     msg[@"sender"] = @{
@@ -268,7 +268,9 @@ static NSArray<NSString *> *AHGetBroadcastAddresses(void) {
             destAddr.sin_addr.s_addr = inet_addr([bcastIP UTF8String]);
 
             ssize_t sent = sendto(sendSock, data.bytes, data.length, 0, (struct sockaddr *)&destAddr, sizeof(destAddr));
-            NSLog(@"[AudioHandoff:Mesh] iOS sent %@ (%ld bytes) -> %@:%d (res: %zd)", type, (long)data.length, bcastIP, AH_MESH_PORT, sent);
+            if (![type isEqualToString:@"STATE"]) {
+                NSLog(@"[AudioHandoff:Mesh] iOS sent %@ (%ld bytes) -> %@:%d (res: %zd)", type, (long)data.length, bcastIP, AH_MESH_PORT, sent);
+            }
         }
         close(sendSock);
     });

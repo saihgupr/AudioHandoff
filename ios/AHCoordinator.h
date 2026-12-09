@@ -30,6 +30,7 @@ void AHInvalidateAirPlayCache(void);
 - (void)triggerPlaybackCheck;
 - (void)performConnectionToTarget:(NSString *)target reason:(NSString *)reason showToast:(BOOL)showToast;
 - (void)requestManualTakeoverForTarget:(NSString *)target reason:(NSString *)reason;
+- (void)handleLocalRouteChanged;
 
 @property (nonatomic, copy) void (^playbackCheckBlock)(void);
 

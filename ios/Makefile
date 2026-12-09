@@ -13,7 +13,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = AudioHandoff
 
-AudioHandoff_FILES = Tweak.x AHBluetoothManager.m AHMeshManager.m AHCoordinator.m
+AudioHandoff_FILES = Tweak.x AHBluetoothManager.m AHMeshManager.m AHHandoffEngine.m AHCoordinator.m
 AudioHandoff_CFLAGS = -fobjc-arc -Wno-unused-function -Wno-unused-variable
 AudioHandoff_FRAMEWORKS = UIKit Foundation CoreFoundation AudioToolbox AVFoundation
 

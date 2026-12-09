@@ -104,6 +104,28 @@ enum AudioOutput {
         return ok
     }
 
+    // MARK: - Observers
+
+    private static let observerQueue = DispatchQueue(label: "com.audiohandoff.audiooutput.observer", qos: .utility)
+    private static var observersInstalled = false
+
+    static func startObservingDefaultOutputChanges(_ handler: @escaping () -> Void) {
+        guard !observersInstalled else { return }
+        observersInstalled = true
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+            var addr = property(selector)
+            AudioObjectAddPropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &addr,
+                observerQueue
+            ) { _, _ in
+                DispatchQueue.main.async {
+                    handler()
+                }
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     private static func property(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {

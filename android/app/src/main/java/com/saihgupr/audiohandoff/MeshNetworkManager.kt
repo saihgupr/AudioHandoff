@@ -34,6 +34,10 @@ data class HandoffMessage(
     val recipientId: String? = null,
     val recipientName: String? = null,
     val holding: Boolean? = null,
+    val btLinked: Boolean? = null,
+    val intentClock: Long? = null,
+    val manualSummon: Boolean? = null,
+    val autoTransfer: Boolean? = null,
     val rawJson: JSONObject
 )
 
@@ -262,6 +266,10 @@ class MeshNetworkManager private constructor(private val context: Context) {
             val recipientId = if (payload?.has("recipient_id") == true) payload.optString("recipient_id") else null
             val recipientName = if (payload?.has("recipient_name") == true) payload.optString("recipient_name") else null
             val holding = if (payload?.has("holding") == true) payload.optBoolean("holding") else null
+            val btLinked = if (payload?.has("bt_linked") == true) payload.optBoolean("bt_linked") else null
+            val intentClock = if (payload?.has("intent_clock") == true) payload.optLong("intent_clock") else null
+            val manualSummon = if (payload?.has("manual_summon") == true) payload.optBoolean("manual_summon") else null
+            val autoTransfer = if (payload?.has("auto_transfer") == true) payload.optBoolean("auto_transfer") else null
 
             val message = HandoffMessage(
                 version = json.optInt("v", 1),
@@ -280,6 +288,10 @@ class MeshNetworkManager private constructor(private val context: Context) {
                 recipientId = recipientId,
                 recipientName = recipientName,
                 holding = holding,
+                btLinked = btLinked,
+                intentClock = intentClock,
+                manualSummon = manualSummon,
+                autoTransfer = autoTransfer,
                 rawJson = json
             )
 
@@ -328,7 +340,11 @@ class MeshNetworkManager private constructor(private val context: Context) {
         success: Boolean? = null,
         recipientId: String? = null,
         recipientName: String? = null,
-        holding: Boolean? = null
+        holding: Boolean? = null,
+        btLinked: Boolean? = null,
+        intentClock: Long? = null,
+        manualSummon: Boolean? = null,
+        autoTransfer: Boolean? = null
     ) {
         sendExecutor.execute {
             try {
@@ -336,7 +352,7 @@ class MeshNetworkManager private constructor(private val context: Context) {
                 seenMessageIds.add(msgId)
 
                 val json = JSONObject().apply {
-                    put("v", 1)
+                    put("v", 2)
                     put("type", type)
                     put("msg_id", msgId)
                     put("timestamp", System.currentTimeMillis() / 1000.0)
@@ -359,6 +375,10 @@ class MeshNetworkManager private constructor(private val context: Context) {
                         recipientId?.let { put("recipient_id", it) }
                         recipientName?.let { put("recipient_name", it) }
                         holding?.let { put("holding", it) }
+                        btLinked?.let { put("bt_linked", it) }
+                        intentClock?.let { put("intent_clock", it) }
+                        manualSummon?.let { put("manual_summon", it) }
+                        autoTransfer?.let { put("auto_transfer", it) }
                     })
                 }
 
@@ -387,7 +407,9 @@ class MeshNetworkManager private constructor(private val context: Context) {
                     }
                 }
 
-                Log.d(TAG, "Sent $type packet: ${json.toString()}")
+                if (type != "STATE") {
+                    Log.d(TAG, "Sent $type packet: ${json.toString()}")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to send $type packet: ${e.message}", e)
             }

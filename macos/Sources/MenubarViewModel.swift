@@ -411,52 +411,11 @@ public final class MenubarViewModel: ObservableObject {
                 self?.refresh()
             }
         } else {
-            // Remote Peer: Request audio handoff or yield so peer takes headphones
-            // If Mac has headphones connected, release them so the peer can take them
-            if let active = BluetoothController.shared.connectedDevices(audioOnly: true).first {
-                let devName = active.name
-                let devAddr = active.address.replacingOccurrences(of: "-", with: ":").uppercased()
-                BluetoothController.shared.disconnect(target: active.address) { [weak self] success in
-                    MeshNetworkManager.shared.broadcast(
-                        type: "RELEASE_AUDIO",
-                        targetHeadphone: devName,
-                        targetAddress: devAddr,
-                        payload: HandoffPayload(
-                            playback_state: "paused",
-                            app_id: nil,
-                            priority: nil,
-                            success: success,
-                            latency_ms: nil,
-                            recipient_id: device.id,
-                            recipient_name: device.name
-                        )
-                    )
-                    DispatchQueue.main.async {
-                        self?.isProcessingAction = false
-                        self?.refresh()
-                    }
-                }
-            } else {
-                // Broadcast REQUEST_AUDIO addressed to the ecosystem on behalf of target peer
-                let targetHp = coord.managedHeadphones.first ?? "Headphones"
-                MeshNetworkManager.shared.broadcast(
-                    type: "REQUEST_AUDIO",
-                    targetHeadphone: targetHp,
-                    targetAddress: "",
-                    payload: HandoffPayload(
-                        playback_state: "playing",
-                        app_id: nil,
-                        priority: 10,
-                        success: nil,
-                        latency_ms: nil,
-                        recipient_id: device.id,
-                        recipient_name: device.name
-                    )
-                )
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                    self?.isProcessingAction = false
-                    self?.refresh()
-                }
+            // Remote Peer: ask that peer to summon the headphones directly (and release if held here).
+            coord.summonOnPeer(id: device.id, name: device.name)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.isProcessingAction = false
+                self?.refresh()
             }
         }
     }
@@ -466,30 +425,10 @@ public final class MenubarViewModel: ObservableObject {
         isProcessingAction = true
         
         if device.isLocal {
-            // Local Mac: Disconnect currently connected headphone and broadcast RELEASE_AUDIO
-            if let active = BluetoothController.shared.connectedDevices(audioOnly: true).first {
-                let devName = active.name
-                let devAddr = active.address.replacingOccurrences(of: "-", with: ":").uppercased()
-                BluetoothController.shared.disconnect(target: active.address) { [weak self] success in
-                    MeshNetworkManager.shared.broadcast(
-                        type: "RELEASE_AUDIO",
-                        targetHeadphone: devName,
-                        targetAddress: devAddr,
-                        payload: HandoffPayload(
-                            playback_state: "paused",
-                            app_id: nil,
-                            priority: nil,
-                            success: success,
-                            latency_ms: nil
-                        )
-                    )
-                    DispatchQueue.main.async {
-                        self?.isProcessingAction = false
-                        self?.refresh()
-                    }
-                }
-            } else {
-                isProcessingAction = false
+            coord.releaseLocalHeadphones()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.isProcessingAction = false
+                self?.refresh()
             }
         } else {
             // Remote Peer: Broadcast RELEASE_AUDIO or handoff request instructing peer to release

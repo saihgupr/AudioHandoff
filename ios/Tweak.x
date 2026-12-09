@@ -418,6 +418,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
                                  queue:[NSOperationQueue mainQueue]
                             usingBlock:^(NSNotification * _Nonnull note) {
                 AHInvalidateAirPlayCache();
+                [[AHCoordinator sharedInstance] handleLocalRouteChanged];
                 checkPlaybackStateAndNotify();
                 triggerAdaptivePolling();
             }];

@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
      * headphones from wherever they are, or release them if we already hold them.
      */
     private fun onConnectHereClicked() {
-        val connected = bluetoothController.isAnyConnected(coordinator.getTargetHeadphones())
+        val connected = bluetoothController.activeA2dpDevice(coordinator.getTargetHeadphones())
         if (connected != null) {
             coordinator.performDirectDisconnect(connected.address)
         } else {
@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
 
         val pairedDevices = bluetoothController.getPairedDevices()
         val managedTargets = coordinator.getTargetHeadphones()
-        val connectedDev = bluetoothController.isAnyConnected(managedTargets)
+        val connectedDev = bluetoothController.activeA2dpDevice(managedTargets)
 
         tvDeviceCount.text = "(${managedTargets.size} managed)"
 

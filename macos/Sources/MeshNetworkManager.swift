@@ -35,6 +35,11 @@ public struct HandoffPayload: Codable {
     public let latency_ms: Double?
     public let recipient_id: String?
     public let recipient_name: String?
+    public let holding: Bool?
+    public let bt_linked: Bool?
+    public let intent_clock: Int64?
+    public let manual_summon: Bool?
+    public let auto_transfer: Bool?
     
     public init(
         playback_state: String? = nil,
@@ -43,7 +48,12 @@ public struct HandoffPayload: Codable {
         success: Bool? = nil,
         latency_ms: Double? = nil,
         recipient_id: String? = nil,
-        recipient_name: String? = nil
+        recipient_name: String? = nil,
+        holding: Bool? = nil,
+        bt_linked: Bool? = nil,
+        intent_clock: Int64? = nil,
+        manual_summon: Bool? = nil,
+        auto_transfer: Bool? = nil
     ) {
         self.playback_state = playback_state
         self.app_id = app_id
@@ -52,6 +62,11 @@ public struct HandoffPayload: Codable {
         self.latency_ms = latency_ms
         self.recipient_id = recipient_id
         self.recipient_name = recipient_name
+        self.holding = holding
+        self.bt_linked = bt_linked
+        self.intent_clock = intent_clock
+        self.manual_summon = manual_summon
+        self.auto_transfer = auto_transfer
     }
 }
 
@@ -206,7 +221,9 @@ public final class MeshNetworkManager: NSObject {
                         self.seenMsgLock.unlock()
                     }
                     
-                    AHLogMac("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
+                    if msg.type != "STATE" {
+                        AHLogMac("[Mesh] Received '\(msg.type)' from \(msg.sender.name) (\(ipStr)) for '\(msg.target_bt?.name ?? "all")'")
+                    }
                     
                     DispatchQueue.main.async {
                         self.delegate?.didReceiveHandoffMessage(msg, fromAddress: ipStr)
@@ -262,7 +279,7 @@ public final class MeshNetworkManager: NSObject {
         seenMsgLock.unlock()
 
         let msg = HandoffMessage(
-            v: 1,
+            v: 2,
             type: type,
             msg_id: msgId,
             timestamp: Date().timeIntervalSince1970,
@@ -306,7 +323,9 @@ public final class MeshNetworkManager: NSObject {
                         }
                     }
                 }
-                AHLogMac("[Mesh] Sent \(type) -> \(dest):\(MeshNetworkManager.port) (\(sent) bytes)")
+                if type != "STATE" {
+                    AHLogMac("[Mesh] Sent \(type) -> \(dest):\(MeshNetworkManager.port) (\(sent) bytes)")
+                }
             }
             Darwin.close(sock)
         }

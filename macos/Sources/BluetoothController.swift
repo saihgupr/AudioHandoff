@@ -26,6 +26,50 @@ public final class BluetoothController: NSObject {
     private var cachedPairedDevices: [IOBluetoothDevice] = []
     private var lastPairedDevicesFetch: Date = .distantPast
     private let cacheLock = NSLock()
+
+    public var onConnectionStateChanged: (() -> Void)?
+    private var connectNotification: IOBluetoothUserNotification?
+    private var disconnectNotifications: [String: IOBluetoothUserNotification] = [:]
+
+    public func startObservingConnections() {
+        if connectNotification == nil {
+            connectNotification = IOBluetoothDevice.register(
+                forConnectNotifications: self,
+                selector: #selector(handleBluetoothConnect(_:device:))
+            )
+        }
+        for dev in getPairedIOBluetoothDevices(forceRefresh: true) {
+            registerDisconnectIfNeeded(for: dev)
+        }
+    }
+
+    private func registerDisconnectIfNeeded(for device: IOBluetoothDevice) {
+        let key = (device.addressString ?? "").lowercased()
+        guard !key.isEmpty, disconnectNotifications[key] == nil else { return }
+        if let token = device.register(
+            forDisconnectNotification: self,
+            selector: #selector(handleBluetoothDisconnect(_:device:))
+        ) {
+            disconnectNotifications[key] = token
+        }
+    }
+
+    @objc private func handleBluetoothConnect(_ notification: IOBluetoothUserNotification?, device: IOBluetoothDevice?) {
+        if let device {
+            registerDisconnectIfNeeded(for: device)
+        }
+        invalidateDeviceCache()
+        DispatchQueue.main.async { [weak self] in
+            self?.onConnectionStateChanged?()
+        }
+    }
+
+    @objc private func handleBluetoothDisconnect(_ notification: IOBluetoothUserNotification?, device: IOBluetoothDevice?) {
+        invalidateDeviceCache()
+        DispatchQueue.main.async { [weak self] in
+            self?.onConnectionStateChanged?()
+        }
+    }
     
     /// Thread-safe fetch of paired IOBluetoothDevices with a 1.0s TTL cache to avoid redundant IPC and eliminate runloop spinning
     private func getPairedIOBluetoothDevices(forceRefresh: Bool = false) -> [IOBluetoothDevice] {
