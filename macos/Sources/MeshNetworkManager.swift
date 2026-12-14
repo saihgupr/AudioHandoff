@@ -93,13 +93,21 @@ public final class MeshNetworkManager: NSObject {
     private var listenSocket: Int32 = -1
     private var readSource: DispatchSourceRead?
     private let receiveQueue = DispatchQueue(label: "com.audiohandoff.mesh.recv", qos: .userInitiated)
-    private let sendQueue = DispatchQueue(label: "com.audiohandoff.mesh.send", qos: .userInitiated)
+    // Concurrent, not serial: each broadcast uses its own socket, and one
+    // slow/blocked sendto (dead peer IP, ARP wait) must never wedge every
+    // later broadcast behind it.
+    private let sendQueue = DispatchQueue(label: "com.audiohandoff.mesh.send", qos: .userInitiated, attributes: .concurrent)
     
     public let localDeviceId: String
     public let localDeviceName: String
     
-    private var knownPeerIPs: Set<String> = []
+    private var knownPeerIPs: [String: Date] = [:]
     private let peerIPLock = NSLock()
+    // Peer IPs are powers of address assignment: a device that leaves the LAN
+    // (DHCP churn, a hotspot APIPA address) must stop receiving unicasts.
+    // A stale entry also risks a slow/blocking sendto on the send queue.
+    private let peerIPFreshnessSeconds: TimeInterval = 600
+    private var lastSendFailureLogs: [String: Date] = [:]
     
     private var seenMessageIds: [String] = []
     private var seenMessageIdSet: Set<String> = []
@@ -190,7 +198,8 @@ public final class MeshNetworkManager: NSObject {
                 let isLocal = (ipStr == "127.0.0.1")
                 if !isLocal {
                     self.peerIPLock.lock()
-                    let isNew = self.knownPeerIPs.insert(ipStr).inserted
+                    let isNew = self.knownPeerIPs[ipStr] == nil
+                    self.knownPeerIPs[ipStr] = Date()
                     self.peerIPLock.unlock()
                     if isNew {
                         AHLogMac("[Mesh] Learned new peer IP: \(ipStr)")
@@ -294,7 +303,9 @@ public final class MeshNetworkManager: NSObject {
         // Add unicast to all known peers — macOS sometimes blocks outgoing broadcast
         // but unicast always works. We learn peer IPs from received messages.
         peerIPLock.lock()
-        let peers = knownPeerIPs
+        let now = Date()
+        knownPeerIPs = knownPeerIPs.filter { now.timeIntervalSince($0.value) < peerIPFreshnessSeconds }
+        let peers = Set(knownPeerIPs.keys)
         peerIPLock.unlock()
         for peerIP in peers {
             if !destinations.contains(peerIP) {
@@ -308,7 +319,14 @@ public final class MeshNetworkManager: NSObject {
             
             var broadcast: Int32 = 1
             Darwin.setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &broadcast, socklen_t(MemoryLayout<Int32>.size))
-            
+
+            // Non-blocking: a sendto to a dead/link-local peer can otherwise
+            // stall on address resolution instead of returning an error.
+            let flags = Darwin.fcntl(sock, F_GETFL, 0)
+            if flags >= 0 {
+                _ = Darwin.fcntl(sock, F_SETFL, flags | O_NONBLOCK)
+            }
+
             for dest in destinations {
                 var destAddr = sockaddr_in()
                 destAddr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -316,14 +334,37 @@ public final class MeshNetworkManager: NSObject {
                 destAddr.sin_port = MeshNetworkManager.port.bigEndian
                 destAddr.sin_addr.s_addr = inet_addr(dest)
                 
-                let sent = data.withUnsafeBytes { ptr in
+                var sent = data.withUnsafeBytes { ptr in
                     withUnsafePointer(to: &destAddr) {
                         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                             Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                         }
                     }
                 }
-                if type != "STATE" {
+                // EAGAIN on a non-blocking socket usually means ARP for that
+                // peer is still resolving (sleeping Wi-Fi device). One short
+                // retry covers the common case; broadcasts/other dests are
+                // unaffected either way.
+                if sent < 0 && errno == EAGAIN {
+                    Thread.sleep(forTimeInterval: 0.02)
+                    sent = data.withUnsafeBytes { ptr in
+                        withUnsafePointer(to: &destAddr) {
+                            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                                Darwin.sendto(sock, ptr.baseAddress, data.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                            }
+                        }
+                    }
+                }
+                if sent < 0 {
+                    let err = errno
+                    self.peerIPLock.lock()
+                    let lastLogged = self.lastSendFailureLogs[dest]
+                    if lastLogged == nil || Date().timeIntervalSince(lastLogged!) > 60 {
+                        self.lastSendFailureLogs[dest] = Date()
+                        AHLogMac("[Mesh] Send to \(dest):\(MeshNetworkManager.port) failed (errno \(err))")
+                    }
+                    self.peerIPLock.unlock()
+                } else if type != "STATE" {
                     AHLogMac("[Mesh] Sent \(type) -> \(dest):\(MeshNetworkManager.port) (\(sent) bytes)")
                 }
             }

@@ -25,6 +25,7 @@ public final class BluetoothController: NSObject {
     
     private var cachedPairedDevices: [IOBluetoothDevice] = []
     private var lastPairedDevicesFetch: Date = .distantPast
+    private var pairedFetchInFlight = false
     private let cacheLock = NSLock()
 
     public var onConnectionStateChanged: (() -> Void)?
@@ -71,18 +72,45 @@ public final class BluetoothController: NSObject {
         }
     }
     
-    /// Thread-safe fetch of paired IOBluetoothDevices with a 1.0s TTL cache to avoid redundant IPC and eliminate runloop spinning
+    /// Thread-safe fetch of paired IOBluetoothDevices with a 1.0s TTL cache to avoid redundant IPC and eliminate runloop spinning.
+    /// Never blocks the caller on IOBluetoothDevice.pairedDevices(): that call
+    /// can stall indefinitely (e.g. first-launch Bluetooth permission prompt
+    /// while the screen is locked), which used to freeze the main thread at
+    /// startup before the mesh socket was even bound. Returns the current
+    /// cache immediately and refreshes it on a background queue.
     private func getPairedIOBluetoothDevices(forceRefresh: Bool = false) -> [IOBluetoothDevice] {
         cacheLock.lock()
-        defer { cacheLock.unlock() }
-        let now = Date()
-        if !forceRefresh && now.timeIntervalSince(lastPairedDevicesFetch) < 1.0 {
-            return cachedPairedDevices
+        let fresh = !forceRefresh && Date().timeIntervalSince(lastPairedDevicesFetch) < 1.0
+        let cached = cachedPairedDevices
+        let shouldFetch = !fresh && !pairedFetchInFlight
+        if shouldFetch {
+            pairedFetchInFlight = true
         }
-        let list = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
-        cachedPairedDevices = list
-        lastPairedDevicesFetch = now
-        return list
+        cacheLock.unlock()
+
+        if shouldFetch {
+            fetchPairedDevicesInBackground()
+        }
+        return cached
+    }
+
+    private func fetchPairedDevicesInBackground() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self else { return }
+            let list = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+            cacheLock.lock()
+            cachedPairedDevices = list
+            lastPairedDevicesFetch = Date()
+            pairedFetchInFlight = false
+            cacheLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                for dev in list {
+                    registerDisconnectIfNeeded(for: dev)
+                }
+                onConnectionStateChanged?()
+            }
+        }
     }
     
     /// Invalidates the device cache (e.g. after connection state changes)

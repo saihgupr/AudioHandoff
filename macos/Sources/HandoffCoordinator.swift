@@ -263,6 +263,10 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var maxSeenClock: Int64 = 0
     private var manualSummon: Bool = false
     private var lastConnectAttemptedClock: Int64 = -1
+    private var lastConnectFailureAt: Date?
+    // After a failed attempt (e.g. holder had not yielded yet), retrying is
+    // allowed again once this has passed instead of once per clock forever.
+    private let connectRetryCooldownSeconds: TimeInterval = 15
     private var lastConnectToastClock: Int64 = -1
     private var waitingForPeerYield: Bool = false
     private var yieldWaitWork: DispatchWorkItem?
@@ -333,7 +337,11 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         BluetoothController.shared.onConnectionStateChanged = { [weak self] in
             self?.handleLocalRouteChanged()
         }
-        BluetoothController.shared.startObservingConnections()
+        // IOBluetooth registration can block on first-launch permission;
+        // keep it off the main thread so startup and the heartbeat proceed.
+        DispatchQueue.global(qos: .utility).async {
+            BluetoothController.shared.startObservingConnections()
+        }
 
         AudioOutput.startObservingDefaultOutputChanges { [weak self] in
             self?.handleLocalRouteChanged()
@@ -397,6 +405,16 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         localClock = max(localClock, maxSeenClock) + 1
     }
 
+    /// True when a fresh connect attempt may start: not yet tried for this
+    /// clock, or the last attempt failed long enough ago to retry. Without
+    /// the retry half, a holder that yields after our attempts fail leaves
+    /// this device as owner forever with no connection.
+    private func canAttemptConnect(now: Date = Date()) -> Bool {
+        guard lastConnectAttemptedClock != localClock else { return false }
+        guard let failedAt = lastConnectFailureAt else { return true }
+        return now.timeIntervalSince(failedAt) >= connectRetryCooldownSeconds
+    }
+
     private func resetClockIfCompletelyIdle() {
         let holding = (localRoutedHeadphone() != nil)
         let linked = (localLinkedHeadphone() != nil)
@@ -404,6 +422,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         if !holding && !linked && !playing && !manualSummon {
             localClock = 0
             lastConnectAttemptedClock = -1
+            lastConnectFailureAt = nil
             lastConnectToastClock = -1
         }
     }
@@ -832,15 +851,15 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 return
             }
 
-            if manualSummon && lastConnectAttemptedClock != localClock {
+            if manualSummon && canAttemptConnect(now: now) {
                 if yieldWaitWork == nil {
                     armYieldWaitTimer(delay: 0.3, reason: "Manual Summon")
                 }
                 return
             }
 
-            if (local.playing && localClock > 0 && lastConnectAttemptedClock != localClock) ||
-               (local.btLinked && !local.holding && lastConnectAttemptedClock != localClock) {
+            if (local.playing && localClock > 0 && canAttemptConnect(now: now)) ||
+               (local.btLinked && !local.holding && canAttemptConnect(now: now)) {
                 lastConnectAttemptedClock = localClock
                 let reason = local.btLinked ? "Link-Only Recovery" : "Playback Started"
                 performDirectConnection(targets: targets, reason: reason)
@@ -980,6 +999,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             self.isConnecting = false
 
             if success {
+                self.lastConnectFailureAt = nil
                 self.activePeerHolder = nil
                 self.lastLocalHolding = true
                 self.lastLocalBtLinked = true
@@ -1007,6 +1027,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                         self.onStateChanged?(self.statusDescription)
                     }
                     self.manualSummon = false
+                    self.lastConnectAttemptedClock = -1
+                    self.lastConnectFailureAt = Date()
                     self.logEvent(tag: "ERROR", sender: "Local", message: "\(displayName) connected without audio output — disconnected", notify: false)
                     self.recordDiagnostic(decision: "ERROR", reason: "\(displayName) connected without CoreAudio output", details: "Link came up without A2DP/audio endpoint after recovery; dropped zombie link.")
                 }
@@ -1018,6 +1040,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 return
             } else {
                 self.manualSummon = false
+                self.lastConnectAttemptedClock = -1
+                self.lastConnectFailureAt = Date()
                 self.broadcastState(reason: "connect_failed")
                 AHLogMac("[Coordinator] Direct connect FAILED for '\(displayName)'.")
                 self.logEvent(tag: "ERROR", sender: "Local", message: "Failed to connect to \(displayName)", notify: false)
