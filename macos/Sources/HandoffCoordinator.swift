@@ -548,7 +548,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectAttemptedClock = -1
         lastConnectToastClock = localClock
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: false)
+        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, title: "AudioHandoff", subtitle: "")
         recordDiagnostic(decision: "MANUAL", reason: "Manual summon for \(resolved)", details: "Reason: \(reason) | clock=\(localClock)")
 
         broadcastState(reason: "manual_summon")
@@ -626,7 +626,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             lastConnectAttemptedClock = -1
             lastConnectToastClock = -1
             let activeName = resolveDeviceName(target: active.name)
-            logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(peerDisplayName)...", notify: true, banner: .handoff(device: activeName, action: "Releasing to \(peerDisplayName)"))
+            logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(peerDisplayName)...", notify: true, title: "Audio Handoff", subtitle: "")
             MediaRemoteObserver.shared.sendPauseCommand()
             MeshNetworkManager.shared.broadcast(
                 type: "SUMMON",
@@ -852,7 +852,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
                     let targetDisplayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
                     let holderName = displayName(for: linkedPeer.id, fallback: linkedPeer.name)
-                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: false)
+                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, title: "AudioHandoff", subtitle: "")
                 }
                 if !waitingForPeerYield {
                     waitingForPeerYield = true
@@ -943,7 +943,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectToastClock = -1
 
         recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(winnerName) (\(reason.rawValue))")
-        logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(winnerName)", notify: true, banner: .handoff(device: activeName, action: "Releasing to \(winnerName)"))
+        logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(winnerName)", notify: true, title: "Audio Handoff", subtitle: "")
 
         MediaRemoteObserver.shared.sendPauseCommand()
 
@@ -1010,8 +1010,12 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
 
-        lastConnectToastClock = localClock
-        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: false)
+        let isHandoffConnect = reason.hasPrefix("Peer Yield") || reason.hasPrefix("Manual Summon")
+        let shouldNotifyConnect = isHandoffConnect && (lastConnectToastClock != localClock)
+        if shouldNotifyConnect {
+            lastConnectToastClock = localClock
+        }
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, title: "AudioHandoff", subtitle: "")
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason)")
 
         BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
@@ -1024,7 +1028,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 self.lastLocalHolding = true
                 self.lastLocalBtLinked = true
                 self.applyConnectedDeviceVolumeIfConfigured()
-                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, banner: .handoff(device: displayName, action: "Connected"))
+                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
                 self.recordDiagnostic(decision: "CONNECTED", reason: "Connected to \(displayName)", details: reason)
                 self.broadcastState(reason: "connected")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
