@@ -68,10 +68,31 @@ EOF
 codesign --force --deep -s - "$APP_DIR" 2>/dev/null || true
 
 echo "🚀 Installing AudioHandoff.app to /Applications/AudioHandoff.app..."
-pkill -9 -f AudioHandoffMac 2>/dev/null || true
-sleep 0.5
+pkill -9 -f "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac" 2>/dev/null || true
+for _ in $(seq 1 20); do
+    pgrep -f "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac" >/dev/null || break
+    sleep 0.25
+done
 rm -rf "/Applications/AudioHandoff.app"
 cp -R "$APP_DIR" "/Applications/AudioHandoff.app"
 
 echo "✅ Installed to /Applications/AudioHandoff.app!"
-open "/Applications/AudioHandoff.app"
+
+# Launch and verify it actually stayed up. `open` can return while the old
+# instance is still being replaced, leaving nothing running; retry a few
+# times and fail loudly instead of silently claiming success.
+up=""
+for attempt in 1 2 3; do
+    open "/Applications/AudioHandoff.app"
+    sleep 2
+    if pgrep -f "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac" >/dev/null; then
+        up=1
+        break
+    fi
+    echo "⚠️ AudioHandoffMac not running, retrying launch ($attempt/3)..."
+done
+if [ -z "$up" ]; then
+    echo "❌ AudioHandoffMac did not stay running after install"
+    exit 1
+fi
+echo "✅ AudioHandoffMac is up (pid $(pgrep -f "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac" | head -n 1))"
