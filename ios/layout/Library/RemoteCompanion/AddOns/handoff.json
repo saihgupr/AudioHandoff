@@ -57,6 +57,51 @@
         { "defaults": { "domain": "com.saihgupr.audiohandoff", "key": "summonTarget", "value": "{input}", "type": "string" } },
         { "notify": "com.saihgupr.audiohandoff.remotecommand.summon" }
       ]
+    },
+    {
+      "command": "switch on",
+      "name": "Automatic Switching On",
+      "icon": "headphones",
+      "assistantPhrases": [
+        "turn on audio handoff",
+        "turn on automatic audio switching",
+        "enable audio handoff",
+        "audio handoff on",
+        "automatic audio switching on"
+      ],
+      "run": [
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.switch-on" }
+      ],
+      "banner": { "subtitle": "Automatic Switching On" }
+    },
+    {
+      "command": "switch off",
+      "name": "Automatic Switching Off",
+      "icon": "headphones",
+      "assistantPhrases": [
+        "turn off audio handoff",
+        "turn off automatic audio switching",
+        "disable audio handoff",
+        "audio handoff off",
+        "automatic audio switching off"
+      ],
+      "run": [
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.switch-off" }
+      ],
+      "banner": { "subtitle": "Automatic Switching Off" }
+    },
+    {
+      "command": "switch toggle",
+      "name": "Automatic Switching",
+      "icon": "headphones",
+      "assistantPhrases": [
+        "toggle audio handoff",
+        "toggle automatic audio switching"
+      ],
+      "run": [
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.switch-toggle" }
+      ],
+      "banner": { "subtitle": "Automatic Switching Toggled" }
     }
   ]
 }
