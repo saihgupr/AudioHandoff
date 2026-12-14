@@ -3,6 +3,26 @@ import AppKit
 import UserNotifications
 import AudioHandoffPresentation
 
+/// Banner copy for a user-facing notification. Kept separate from the log
+/// message so log history can stay descriptive while the banner stays compact.
+public struct NotificationBannerCopy {
+    public let title: String
+    public let subtitle: String
+    public let body: String?
+
+    public init(title: String, subtitle: String = "", body: String? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self.body = body
+    }
+
+    /// Standard handoff banner: the device name as the bold line, a short
+    /// action underneath, and nothing else.
+    public static func handoff(device: String, action: String) -> NotificationBannerCopy {
+        NotificationBannerCopy(title: device, subtitle: action)
+    }
+}
+
 public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, MeshNetworkDelegate {
     public static let shared = HandoffCoordinator()
 
@@ -283,7 +303,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
     private var lastBusyClockWarned: Int64 = -1
     private var heartbeatTimer: Timer?
 
-    private var lastBannerText: String = ""
+    private var lastBannerKey: String = ""
     private var lastBannerTime: TimeInterval = 0
     private let bannerLock = NSLock()
 
@@ -528,7 +548,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectAttemptedClock = -1
         lastConnectToastClock = localClock
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, title: "AudioHandoff", subtitle: "")
+        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, banner: .handoff(device: resolved, action: "Connecting"))
         recordDiagnostic(decision: "MANUAL", reason: "Manual summon for \(resolved)", details: "Reason: \(reason) | clock=\(localClock)")
 
         broadcastState(reason: "manual_summon")
@@ -606,7 +626,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
             lastConnectAttemptedClock = -1
             lastConnectToastClock = -1
             let activeName = resolveDeviceName(target: active.name)
-            logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(peerDisplayName)...", notify: true, title: "Audio Handoff", subtitle: "")
+            logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(peerDisplayName)...", notify: true, banner: .handoff(device: activeName, action: "Releasing to \(peerDisplayName)"))
             MediaRemoteObserver.shared.sendPauseCommand()
             MeshNetworkManager.shared.broadcast(
                 type: "SUMMON",
@@ -832,7 +852,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
                     let targetDisplayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
                     let holderName = displayName(for: linkedPeer.id, fallback: linkedPeer.name)
-                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, title: "AudioHandoff", subtitle: "")
+                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, banner: .handoff(device: targetDisplayName, action: "Connecting from \(holderName)"))
                 }
                 if !waitingForPeerYield {
                     waitingForPeerYield = true
@@ -923,7 +943,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectToastClock = -1
 
         recordDiagnostic(decision: "YIELDED", reason: "Released \(activeName) to \(winnerName) (\(reason.rawValue))")
-        logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(winnerName)", notify: true, title: "Audio Handoff", subtitle: "")
+        logEvent(tag: "YIELD", sender: "Local", message: "Releasing \(activeName) to \(winnerName)", notify: true, banner: .handoff(device: activeName, action: "Releasing to \(winnerName)"))
 
         MediaRemoteObserver.shared.sendPauseCommand()
 
@@ -994,7 +1014,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         if shouldNotifyConnect {
             lastConnectToastClock = localClock
         }
-        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, title: "AudioHandoff", subtitle: "")
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, banner: .handoff(device: displayName, action: "Connecting"))
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason)")
 
         BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
@@ -1007,7 +1027,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                 self.lastLocalHolding = true
                 self.lastLocalBtLinked = true
                 self.applyConnectedDeviceVolumeIfConfigured()
-                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, title: "AudioHandoff", subtitle: "")
+                self.logEvent(tag: "CONNECT", sender: "Local", message: "Connected to \(displayName)", notify: true, banner: .handoff(device: displayName, action: "Connected"))
                 self.recordDiagnostic(decision: "CONNECTED", reason: "Connected to \(displayName)", details: reason)
                 self.broadcastState(reason: "connected")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
@@ -1229,7 +1249,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
     }
 
-    public func logEvent(tag: String, sender: String, message: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
+    public func logEvent(tag: String, sender: String, message: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "", banner: NotificationBannerCopy? = nil) {
         let now = Date()
         let timeStr = dateFormatter.string(from: now)
 
@@ -1274,31 +1294,35 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         }
 
         if notify && isEnabled && showNotifications {
-            sendNotificationBanner(title: title, subtitle: subtitle, body: message)
+            let copy = banner ?? NotificationBannerCopy(title: title, subtitle: subtitle, body: message)
+            sendNotificationBanner(copy)
         }
     }
 
-    public func logEvent(_ text: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "") {
-        logEvent(tag: "SYS", sender: "Local", message: text, notify: notify, title: title, subtitle: subtitle)
+    public func logEvent(_ text: String, notify: Bool = false, title: String = "AudioHandoff 🎧", subtitle: String = "", banner: NotificationBannerCopy? = nil) {
+        logEvent(tag: "SYS", sender: "Local", message: text, notify: notify, title: title, subtitle: subtitle, banner: banner)
     }
 
-    private func sendNotificationBanner(title: String, subtitle: String, body: String) {
+    private func sendNotificationBanner(_ copy: NotificationBannerCopy) {
+        let key = "\(copy.title)|\(copy.subtitle)|\(copy.body ?? "")"
         bannerLock.lock()
         let now = Date().timeIntervalSince1970
-        if body == lastBannerText && (now - lastBannerTime) < 2.5 {
+        if key == lastBannerKey && (now - lastBannerTime) < 2.5 {
             bannerLock.unlock()
             return
         }
-        lastBannerText = body
+        lastBannerKey = key
         lastBannerTime = now
         bannerLock.unlock()
 
         let content = UNMutableNotificationContent()
-        content.title = title
-        if !subtitle.isEmpty {
-            content.subtitle = subtitle
+        content.title = copy.title
+        if !copy.subtitle.isEmpty {
+            content.subtitle = copy.subtitle
         }
-        content.body = body
+        if let body = copy.body, !body.isEmpty {
+            content.body = body
+        }
         content.sound = .default
 
         let request = UNNotificationRequest(
@@ -1310,8 +1334,9 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         UNUserNotificationCenter.current().add(request) { error in
             if let error = error {
                 AHLogMac("[Coordinator] Notification delivery error: \(error.localizedDescription)")
-                let cleanBody = body.replacingOccurrences(of: "\"", with: "\\\"")
-                let cleanTitle = title.replacingOccurrences(of: "\"", with: "\\\"")
+                let fallbackBody = copy.body.flatMap { $0.isEmpty ? nil : $0 } ?? copy.title
+                let cleanBody = fallbackBody.replacingOccurrences(of: "\"", with: "\\\"")
+                let cleanTitle = copy.title.replacingOccurrences(of: "\"", with: "\\\"")
                 let script = "display notification \"\(cleanBody)\" with title \"\(cleanTitle)\""
                 let proc = Process()
                 proc.launchPath = "/usr/bin/osascript"
