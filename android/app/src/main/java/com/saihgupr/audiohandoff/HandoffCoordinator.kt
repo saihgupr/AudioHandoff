@@ -716,18 +716,13 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                             broadcastState("audio_route_failed")
                             notifyStateChanged()
                         }
-                        if (isUserInitiated) {
-                            showToast("Audio route failed for $displayName")
-                        }
                         return@connect
                     }
                 }
                 manualSummon = false
                 broadcastState("connect_failed")
                 logEvent("ERROR", "Local", "Failed to connect to $displayName")
-                if (isUserInitiated) {
-                    showToast("Failed to connect to $displayName")
-                } else {
+                if (!isUserInitiated) {
                     markConnectFailure(target)
                 }
             }

@@ -950,9 +950,6 @@ static NSTimeInterval sLastHUDTime = 0;
                 strongSelf->_isConnecting = NO;
                 strongSelf->_manualSummon = NO;
                 [strongSelf broadcastStateWithReason:@"zombie_drop_failed"];
-                if (showToast) {
-                    [strongSelf showHUDWithTitle:@"Audio Route Failed" subtitle:displayName icon:@"exclamationmark.triangle"];
-                }
                 return;
             }
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -1001,9 +998,6 @@ static NSTimeInterval sLastHUDTime = 0;
                 [strongSelf broadcastStateWithReason:@"connect_failed"];
                 AHLog(@"Failed to connect to %@ (%@) — %@", finalName, target,
                       [[AHBluetoothManager sharedInstance] diagnosticSummaryForDeviceNamed:finalName orAddress:connectAddr]);
-                if (showToast) {
-                    [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:finalName icon:@"xmark.circle"];
-                }
             }
         });
     }];
@@ -1079,9 +1073,6 @@ static NSTimeInterval sLastHUDTime = 0;
             strongSelf->_isConnecting = NO;
             strongSelf->_manualSummon = NO;
             [strongSelf broadcastStateWithReason:@"connect_dropped"];
-            if (showToast) {
-                [strongSelf showHUDWithTitle:@"Connection Failed" subtitle:displayName icon:@"xmark.circle"];
-            }
             return;
         }
 
@@ -1113,9 +1104,6 @@ static NSTimeInterval sLastHUDTime = 0;
                     s2->_manualSummon = NO;
                     [s2 broadcastStateWithReason:@"audio_route_failed"];
                     AHLog(@"[AudioVerify] Dropped unrecoverable link-only connection for %@ (disconn=%d)", displayName, disconn);
-                    if (showToast) {
-                        [s2 showHUDWithTitle:@"Audio Route Failed" subtitle:displayName icon:@"exclamationmark.triangle"];
-                    }
                 }];
             }
         }
