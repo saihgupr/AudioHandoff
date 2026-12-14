@@ -37,6 +37,18 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
             if (target.length) [coordinator requestManualTakeoverForTarget:target reason:@"Remote Companion Action"];
             else [coordinator showBanner:@"⚠️ No managed headphones configured"];
             return;
+        } else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.summon"]) {
+            // The add-on's defaults step wrote the spoken device name just before this notify
+            NSString *targetName = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("summonTarget"), CFSTR("com.saihgupr.audiohandoff"))) ?: @"";
+            if (![targetName isKindOfClass:[NSString class]] || ![targetName length]) {
+                NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:@"/var/jb/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"]
+                    ?: [NSDictionary dictionaryWithContentsOfFile:@"/var/mobile/Library/Preferences/com.saihgupr.audiohandoff.plist"];
+                targetName = [prefs[@"summonTarget"] isKindOfClass:[NSString class]] ? prefs[@"summonTarget"] : @"";
+            }
+            targetName = [targetName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (targetName.length) [coordinator summonDeviceNamed:targetName];
+            else [coordinator showBanner:@"⚠️ No device named to summon to"];
+            return;
         } else {
             return;
         }
@@ -308,7 +320,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
         };
 
         CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
-        for (NSString *commandName in @[@"switch-on", @"switch-off", @"switch-toggle", @"connect"]) {
+        for (NSString *commandName in @[@"switch-on", @"switch-off", @"switch-toggle", @"connect", @"summon"]) {
             NSString *notificationName = [@"com.saihgupr.audiohandoff.remotecommand." stringByAppendingString:commandName];
             CFNotificationCenterAddObserver(darwinCenter, NULL, handleRemoteCommand, (__bridge CFStringRef)notificationName, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }

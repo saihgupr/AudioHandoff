@@ -38,6 +38,25 @@
       "run": [
         { "notify": "com.saihgupr.audiohandoff.remotecommand.connect" }
       ]
+    },
+    {
+      "command": "summon",
+      "name": "Summon Headphones to Device",
+      "icon": "headphones",
+      "input": { "title": "Device", "placeholder": "Mac Mini" },
+      "assistantPhrases": [
+        "connect headphones to {input}",
+        "move headphones to {input}",
+        "switch headphones to {input}",
+        "change headphones to {input}",
+        "transfer headphones to {input}",
+        "pull headphones to {input}",
+        "send headphones to {input}"
+      ],
+      "run": [
+        { "defaults": { "domain": "com.saihgupr.audiohandoff", "key": "summonTarget", "value": "{input}", "type": "string" } },
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.summon" }
+      ]
     }
   ]
 }

@@ -105,6 +105,18 @@ Broadcast by the previously connected device when it is in a **paused/idle** sta
   - `released_device`: Target Bluetooth address / name.
   - `success`: `true` | `false`
 
+### `SUMMON` (Directed Takeover)
+
+Broadcast when the user explicitly sends the headphones to one named device (Mac menu device list,
+or "connect headphones to mac mini" spoken to the iPhone's assistant). Unlike `REQUEST_AUDIO`, the
+**recipient** connects the headphones; the sender only releases its own link if it holds them.
+
+- **Payload**: `recipient_id` / `recipient_name` addresses exactly one device (receivers that don't
+  match ignore it), `intent_clock` (the sender's bumped clock), `manual_summon: true`,
+  `priority: 50`.
+- **Effect**: The addressed device does its own manual takeover for its managed headphones, as if
+  its menu's Connect was used. Older peers ignore the unknown type.
+
 ### `CLAIM_AUDIO` (Handshake Complete)
 Broadcast by the winning device once it has successfully connected to the target Bluetooth headphones.
 - **Reliability**: This claim is the only trigger for a playing peer's automatic pull, so it may be sent as a short burst (up to 3 packets about 600ms apart). Receivers MUST treat repeated claims for the same connection as idempotent.

@@ -706,6 +706,68 @@ static NSTimeInterval sLastHUDTime = 0;
     [self reconcile];
 }
 
+// Send the managed headphones to the named peer (the spoken name, e.g. "mac mini"). The peer
+// resolves itself by id (from its STATE) or by name and does its own manual takeover; if it is
+// unknown, we still address it by the spoken name. Mirrors the Mac menu's SUMMON.
+- (void)summonDeviceNamed:(NSString *)spokenName {
+    NSString *name = [spokenName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!name.length) return;
+    if (_managedHeadphones.count == 0) {
+        [self showBanner:@"⚠️ No managed headphones configured"];
+        return;
+    }
+
+    NSString *want = [name lowercaseString];
+    NSString *recipientId = @"";
+    NSString *recipientName = name;
+    for (int pass = 0; pass < 2 && !recipientId.length; pass++) {
+        @synchronized (_peerStates) {
+            for (NSString *key in _peerStates) {
+                AHNodeState *st = _peerStates[key][@"state"];
+                NSString *peerName = [st.name lowercaseString];
+                BOOL match = pass == 0 ? [peerName isEqualToString:want]
+                                      : ([peerName hasPrefix:want] || [want hasPrefix:peerName]);
+                if (match) {
+                    recipientId = st.deviceId ?: @"";
+                    if (st.name.length) recipientName = st.name;
+                    break;
+                }
+            }
+        }
+    }
+
+    [self bumpClock];
+    if (_localClock > _maxSeenClock) _maxSeenClock = _localClock;
+
+    NSString *target = _managedHeadphones.firstObject ?: @"";
+    AHBluetoothDevice *dev = [[AHBluetoothManager sharedInstance] findDeviceNamed:target orAddress:target];
+    NSString *targetName = dev.name.length ? dev.name : target;
+    NSString *targetAddr = dev.address ?: @"";
+
+    NSDictionary *payload = @{
+        @"playback_state": @"idle",
+        @"app_id": @"remote-summon",
+        @"priority": @50,
+        @"recipient_id": recipientId,
+        @"recipient_name": recipientName,
+        @"intent_clock": @(_localClock),
+        @"manual_summon": @YES,
+    };
+    AHLog(@"[SummonSend] Sending %@ to %@ (id=%@) clock=%lld", targetName, recipientName, recipientId, _localClock);
+    [self showHUDWithTitle:@"Sending Headphones"
+                   subtitle:[NSString stringWithFormat:@"%@ → %@", targetName, recipientName]
+                       icon:@"arrow.triangle.swap"];
+    [[AHMeshManager sharedInstance] broadcastType:@"SUMMON"
+                                  targetHeadphone:targetName
+                                    targetAddress:targetAddr
+                                          payload:payload];
+
+    // Holding them ourselves? Release so the other device can take the audio route.
+    if ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones]) {
+        [self performYieldToWinner:recipientName reason:@"remote_summon"];
+    }
+}
+
 - (NSArray<AHNodeState *> *)freshPeerNodeStates {
     NSDate *now = [NSDate date];
     NSMutableArray<AHNodeState *> *list = [NSMutableArray array];
