@@ -8,6 +8,33 @@
       "command": "connect",
       "name": "Connect Headphones Here",
       "icon": "headphones",
+      "assistantPhrases": [
+        "connect headphones",
+        "connect headphones here",
+        "connect my headphones",
+        "move headphones",
+        "move my headphones",
+        "bring headphones",
+        "switch headphones",
+        "transfer headphones",
+        "connect the headphones",
+        "move headphones here",
+        "move the headphones here",
+        "move my headphones here",
+        "bring headphones here",
+        "pull headphones here",
+        "grab the headphones",
+        "take the headphones",
+        "headphones here",
+        "switch headphones here",
+        "transfer headphones here",
+        "connect headphones to {device}",
+        "move headphones to {device}",
+        "switch headphones to {device}",
+        "change headphones to {device}",
+        "pull headphones to {device}",
+        "transfer headphones to {device}"
+      ],
       "run": [
         { "notify": "com.saihgupr.audiohandoff.remotecommand.connect" }
       ]
