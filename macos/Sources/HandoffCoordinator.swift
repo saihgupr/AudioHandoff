@@ -548,7 +548,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         lastConnectAttemptedClock = -1
         lastConnectToastClock = localClock
 
-        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: true, banner: .handoff(device: resolved, action: "Connecting"))
+        logEvent(tag: "REQUEST", sender: "Local", message: "Connecting to \(resolved)...", notify: false)
         recordDiagnostic(decision: "MANUAL", reason: "Manual summon for \(resolved)", details: "Reason: \(reason) | clock=\(localClock)")
 
         broadcastState(reason: "manual_summon")
@@ -852,7 +852,7 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
                     let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
                     let targetDisplayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
                     let holderName = displayName(for: linkedPeer.id, fallback: linkedPeer.name)
-                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: true, banner: .handoff(device: targetDisplayName, action: "Connecting from \(holderName)"))
+                    logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(targetDisplayName) (from \(holderName))...", notify: false)
                 }
                 if !waitingForPeerYield {
                     waitingForPeerYield = true
@@ -1010,11 +1010,8 @@ public final class HandoffCoordinator: NSObject, MediaRemoteObserverDelegate, Me
         let devInfo = BluetoothController.shared.findDevice(target: primaryTarget)
         let displayName = resolveDeviceName(target: devInfo?.nameOrAddress ?? primaryTarget)
 
-        let shouldNotifyConnect = (lastConnectToastClock != localClock)
-        if shouldNotifyConnect {
-            lastConnectToastClock = localClock
-        }
-        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: shouldNotifyConnect, banner: .handoff(device: displayName, action: "Connecting"))
+        lastConnectToastClock = localClock
+        logEvent(tag: "CONNECT", sender: "Local", message: "Connecting to \(displayName)...", notify: false)
         recordDiagnostic(decision: "CONNECTING", reason: "Direct BT connect to \(displayName)", details: "Reason: \(reason)")
 
         BluetoothController.shared.connect(target: primaryTarget, verifyAudioRoute: true) { [weak self] success in
