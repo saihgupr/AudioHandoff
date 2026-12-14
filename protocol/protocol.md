@@ -117,6 +117,12 @@ or "connect headphones to mac mini" spoken to the iPhone's assistant). Unlike `R
 - **Effect**: The addressed device does its own manual takeover for its managed headphones, as if
   its menu's Connect was used. Older peers ignore the unknown type.
 
+The RemoteCompanion add-on also has a Disconnect Headphones action ("disconnect headphones" spoken
+to the iPhone's assistant). It asks the iPhone to release its own local headphone link through the
+same user-released session the Mac menu's release uses, so the reconciler does not immediately
+reconnect. If a peer currently holds the headphones, this version only names that device in a
+banner instead of releasing the link remotely.
+
 ### `CLAIM_AUDIO` (Handshake Complete)
 Broadcast by the winning device once it has successfully connected to the target Bluetooth headphones.
 - **Reliability**: This claim is the only trigger for a playing peer's automatic pull, so it may be sent as a short burst (up to 3 packets about 600ms apart). Receivers MUST treat repeated claims for the same connection as idempotent.

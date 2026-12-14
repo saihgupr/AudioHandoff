@@ -27,6 +27,8 @@
 - (void)requestManualTakeoverForTarget:(NSString *)target reason:(NSString *)reason;
 // Send the managed headphones to another mesh device by (spoken) name, mirroring the Mac menu.
 - (void)summonDeviceNamed:(NSString *)name;
+// Release the managed headphones from this iPhone, mirroring the Mac menu's release.
+- (void)disconnectHeadphones;
 - (void)handleLocalRouteChanged;
 
 @property (nonatomic, copy) void (^playbackCheckBlock)(void);

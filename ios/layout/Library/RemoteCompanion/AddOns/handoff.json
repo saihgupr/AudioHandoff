@@ -59,6 +59,20 @@
       ]
     },
     {
+      "command": "disconnect",
+      "name": "Disconnect Headphones",
+      "icon": "headphones",
+      "assistantPhrases": [
+        "disconnect headphones",
+        "disconnect my headphones",
+        "disconnect the headphones",
+        "drop headphones"
+      ],
+      "run": [
+        { "notify": "com.saihgupr.audiohandoff.remotecommand.disconnect" }
+      ]
+    },
+    {
       "command": "switch on",
       "name": "Automatic Switching On",
       "icon": "headphones",

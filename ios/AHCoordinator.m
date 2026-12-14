@@ -768,6 +768,62 @@ static NSTimeInterval sLastHUDTime = 0;
     }
 }
 
+// Release the managed headphones from this iPhone (RemoteCompanion's Disconnect action).
+// Same user-released session the Mac menu's release sets, so the reconciler does not pull
+// them straight back. A peer that holds the headphones is only named in a banner here; this
+// version does not release a connection on another device.
+- (void)disconnectHeadphones {
+    _userReleasedSession = YES;
+    _manualSummon = NO;
+    _localClock = 0;
+    _lastConnectAttemptedClock = -1;
+    _lastConnectToastClock = -1;
+    [self cancelYieldWaitTimer];
+
+    AHBluetoothDevice *linked = [[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:_managedHeadphones];
+    if (!linked) {
+        NSString *holder = @"";
+        for (AHNodeState *p in [self freshPeerNodeStates]) {
+            if (p.holding && p.name.length) {
+                holder = p.name;
+                break;
+            }
+        }
+        if (holder.length) [self showBanner:[NSString stringWithFormat:@"🎧 Headphones are on %@", holder]];
+        else [self showBanner:@"🎧 Headphones already disconnected"];
+        [self broadcastStateWithReason:@"disconnect_none"];
+        return;
+    }
+
+    NSString *devName = linked.name ?: @"Headphones";
+    NSString *devAddr = linked.address.length > 0 ? linked.address : devName;
+    AHLog(@"[UserDisconnect] Disconnecting %@ (%@)", devName, devAddr);
+    [self showHUDWithTitle:@"Disconnecting Headphones" subtitle:devName icon:@"headphones"];
+
+    void *mrHandle = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_NOW);
+    if (mrHandle) {
+        void (*sendCmd)(unsigned int, id) = (void (*)(unsigned int, id))dlsym(mrHandle, "MRMediaRemoteSendCommand");
+        if (sendCmd) {
+            sendCmd(1, nil); // kMRPause
+        }
+    }
+
+    _isYielding = YES;
+    __weak typeof(self) weakSelf = self;
+    [[AHBluetoothManager sharedInstance] disconnectDeviceNamed:devName orAddress:devAddr completion:^(BOOL disconn, AHBluetoothDevice *d) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        strongSelf->_isYielding = NO;
+        strongSelf->_lastLocalHolding = NO;
+        strongSelf->_lastLocalBtLinked = ([[AHBluetoothManager sharedInstance] anyConnectedDeviceInList:strongSelf->_managedHeadphones] != nil);
+        AHLog(@"[UserDisconnect] Disconnect result for %@: %@", devName, disconn ? @"SUCCESS" : @"FAILED");
+        [strongSelf broadcastStateWithReason:@"released_local"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.08 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf broadcastStateWithReason:@"released_local_dup"];
+        });
+    }];
+}
+
 - (NSArray<AHNodeState *> *)freshPeerNodeStates {
     NSDate *now = [NSDate date];
     NSMutableArray<AHNodeState *> *list = [NSMutableArray array];

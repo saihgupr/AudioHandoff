@@ -49,6 +49,9 @@ static void handleRemoteCommand(CFNotificationCenterRef center, void *observer, 
             if (targetName.length) [coordinator summonDeviceNamed:targetName];
             else [coordinator showBanner:@"⚠️ No device named to summon to"];
             return;
+        } else if ([commandName isEqualToString:@"com.saihgupr.audiohandoff.remotecommand.disconnect"]) {
+            [coordinator disconnectHeadphones];
+            return;
         } else {
             return;
         }
@@ -320,7 +323,7 @@ static void onDarwinPrefsNotification(CFNotificationCenterRef center, void *obse
         };
 
         CFNotificationCenterRef darwinCenter = CFNotificationCenterGetDarwinNotifyCenter();
-        for (NSString *commandName in @[@"switch-on", @"switch-off", @"switch-toggle", @"connect", @"summon"]) {
+        for (NSString *commandName in @[@"switch-on", @"switch-off", @"switch-toggle", @"connect", @"summon", @"disconnect"]) {
             NSString *notificationName = [@"com.saihgupr.audiohandoff.remotecommand." stringByAppendingString:commandName];
             CFNotificationCenterAddObserver(darwinCenter, NULL, handleRemoteCommand, (__bridge CFStringRef)notificationName, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
         }
