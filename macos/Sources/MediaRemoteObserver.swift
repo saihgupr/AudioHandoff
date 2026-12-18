@@ -298,10 +298,6 @@ public final class MediaRemoteObserver: NSObject {
         if FileManager.default.fileExists(atPath: appBundlePath) {
             return appBundlePath
         }
-        let projectPath = "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Resources/mediaInfoStream.scpt"
-        if FileManager.default.fileExists(atPath: projectPath) {
-            return projectPath
-        }
         return nil
     }
 
@@ -429,10 +425,6 @@ public final class MediaRemoteObserver: NSObject {
         let appBundlePath = "/Applications/AudioHandoff.app/Contents/Resources/getMediaInfo.scpt"
         if FileManager.default.fileExists(atPath: appBundlePath) {
             return appBundlePath
-        }
-        let projectPath = "/Users/chrislapointe/Projects/CurrentProjects/AudioHandoff/macos/Resources/getMediaInfo.scpt"
-        if FileManager.default.fileExists(atPath: projectPath) {
-            return projectPath
         }
         return nil
     }

@@ -20,13 +20,14 @@ them over, so the new device can pick up the audio.
 
 ## Download
 
-Latest builds are on the [Releases](https://github.com/saihgupr/AudioHandoff/releases) page.
+For jailbroken iOS, add `https://saihgupr.github.io` in Sileo or Zebra, or grab
+individual builds from the [Releases](https://github.com/saihgupr/AudioHandoff/releases) page.
 
 | Platform | Asset | Notes |
 | --- | --- | --- |
 | iOS (rootless) | `com.saihgupr.audiohandoff_<version>_iphoneos-arm64.deb` | Sileo or Filza, iOS 15–16+ (Dopamine, Palera1n) |
 | iOS (rootful) | `com.saihgupr.audiohandoff_<version>_iphoneos-arm.deb` | Sileo, Cydia, or Filza, iOS 14+ (Taurine, unc0ver, checkra1n) |
-| macOS | `AudioHandoff-<version>-macOS.zip` | Unzip AudioHandoff.app into Applications |
+| macOS | `AudioHandoff-<version>-macOS.zip` | Unzip AudioHandoff.app into Applications (Apple Silicon / arm64, macOS 13+) |
 | Android | `AudioHandoff-<version>.apk` | Google TV, Android TV, phones, and tablets |
 
 The macOS app is ad-hoc signed and not notarized. If macOS blocks the first
@@ -77,7 +78,9 @@ If a handoff does not happen, run the one-shot check:
 ```
 
 It checks device health, captures one attempt, and names the first step that
-failed. See [docs/DEBUGGING.md](docs/DEBUGGING.md) for more.
+failed. Set your device addresses and SSH passwords in `scripts/.ah_env` (or
+via `IPHONE_HOST`, `IPAD_HOST`, `ATV_HOST`, `IPHONE_PASS`, and `IPAD_PASS`).
+See [docs/DEBUGGING.md](docs/DEBUGGING.md) for more.
 
 ## License
 

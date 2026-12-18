@@ -76,6 +76,8 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <string>AppIcon</string>
     <key>LSUIElement</key>
     <true/>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
