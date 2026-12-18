@@ -11,7 +11,11 @@ them over, so the new device can pick up the audio.
 
 <p align="center">
   <img src="assets/screenshots/android-tv.png" width="640" alt="AudioHandoff on Google TV" />
+  <img src="assets/screenshots/android-tv-toast.png" width="640" alt="Connecting to headphones on Google TV" />
+</p>
+<p align="center">
   <img src="assets/screenshots/ios/iphone-settings.png" width="260" alt="AudioHandoff settings on iPhone" />
+  <img src="assets/screenshots/ios/iphone-transferring.png" width="260" alt="Transferring headphones on iPhone" />
 </p>
 
 ## Download
