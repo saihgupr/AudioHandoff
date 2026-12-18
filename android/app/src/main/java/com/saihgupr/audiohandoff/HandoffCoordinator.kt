@@ -510,12 +510,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
             val anyPeerLinked = peers.any { it.holding || it.btLinked }
             if (anyPeerLinked) {
-                if (lastConnectToastClock != localClock) {
-                    lastConnectToastClock = localClock
-                    val primaryTarget = targets.first()
-                    val dev = bluetoothController.findDevice(primaryTarget)
-                    val displayName = resolveDeviceName(dev?.name ?: primaryTarget)
-                    showToast("Connecting to $displayName")
+                if (!isConnecting) {
+                    showConnectingToastIfNeeded(targets.first())
                 }
                 if (!waitingForPeerYield) {
                     waitingForPeerYield = true
@@ -529,7 +525,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 lastConnectAttemptedClock = localClock
                 val userInit = manualSummon
                 mainHandler.postDelayed({
-                    performConnection(targets, "Peer Yielded Audio", isUserInitiated = userInit, showConnectToast = !userInit)
+                    performConnection(targets, "Peer Yielded Audio", isUserInitiated = userInit, showConnectToast = true)
                 }, 50L)
                 return
             }
@@ -545,13 +541,14 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
                 (local.btLinked && !local.holding && lastConnectAttemptedClock != localClock)) {
                 lastConnectAttemptedClock = localClock
                 val reason = if (local.btLinked) "Link-Only Recovery" else "Playback Started"
-                performConnection(targets, reason, isUserInitiated = false, showConnectToast = false)
+                performConnection(targets, reason, isUserInitiated = false, showConnectToast = true)
             }
             return
         }
 
         // Branch 3: Local holds A2DP and is the desired owner.
         if (decision.ownerId == local.id && local.holding) {
+            lastConnectToastClock = -1L
             cancelYieldWait()
         }
     }
@@ -572,7 +569,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
 
             lastConnectAttemptedClock = expectedClock
             val userInit = manualSummon
-            performConnection(targets, reason, isUserInitiated = userInit, showConnectToast = !userInit)
+            performConnection(targets, reason, isUserInitiated = userInit, showConnectToast = true)
         }
         yieldWaitRunnable = runnable
         mainHandler.postDelayed(runnable, delayMs)
@@ -622,6 +619,17 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
     private fun clearConnectCooldown() {
         lastFailedTarget = ""
         lastFailedAt = 0L
+    }
+
+    private fun showConnectingToastIfNeeded(target: String) {
+        if (target.isBlank()) return
+        if (lastConnectToastClock == localClock) return
+        lastConnectToastClock = localClock
+        val dev = bluetoothController.findDevice(target)
+        val displayName = resolveDeviceName(dev?.name ?: target)
+        if (displayName.isNotBlank()) {
+            showToast("Connecting to $displayName")
+        }
     }
 
     fun performConnection(
@@ -676,9 +684,8 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
         val displayName = resolveDeviceName(dev?.name ?: target)
 
         logEvent("CONNECT", "Local", "Connecting to $displayName (reason: $reason)...")
-        if (recoveryAttempt == 0 && showConnectToast && lastConnectToastClock != localClock) {
-            lastConnectToastClock = localClock
-            showToast("Connecting to $displayName")
+        if (recoveryAttempt == 0 && showConnectToast) {
+            showConnectingToastIfNeeded(target)
         }
 
         bluetoothController.connect(target) { success ->
@@ -686,6 +693,7 @@ class HandoffCoordinator private constructor(private val context: Context) : Mes
             if (success) {
                 clearConnectCooldown()
                 manualSummon = false
+                lastConnectToastClock = -1L
                 lastLocalHolding = true
                 lastLocalBtLinked = true
                 logEvent("CONNECT", "Local", "Connected to $displayName")
