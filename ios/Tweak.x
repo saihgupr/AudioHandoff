@@ -16,6 +16,15 @@ static BOOL sSpringBoardLaunched = NO;
 static NSTimer *sAdaptivePollTimer = nil;
 static NSTimeInterval sAdaptivePollUntil = 0;
 
+// AVAudioSession.isOtherAudioPlaying is also true while a notification chime,
+// a notification action's confirmation sound or a UI click plays. Generic
+// audio only counts as playback once it lasts this long, so a short system
+// sound cannot claim the headphones from another device. Media reported by
+// SBMediaController or MediaRemote starts immediately.
+static const NSTimeInterval kOtherAudioSustainDelay = 2.5;
+static NSTimeInterval sOtherAudioFirstSeen = 0;
+static uint64_t sOtherAudioConfirmToken = 0;
+
 static void stopAdaptivePolling(void) {
     if (sAdaptivePollTimer) {
         [sAdaptivePollTimer invalidate];
@@ -86,6 +95,49 @@ static void triggerAdaptivePolling(void) {
     }
 }
 
+static void reportPlaybackState(BOOL playing, NSString *appName) {
+    // AirPlay route inspection lives in AHCoordinator's cached probe.
+    // Keeping it out of the poll path avoids redundant mediaremoted
+    // round trips on every playback check.
+    [[AHCoordinator sharedInstance] handlePlaybackStateChanged:playing app:appName ?: @"Media" isAirPlayRoute:NO];
+}
+
+// Decide playback from signals that do not name a real now-playing app:
+// AVAudioSession's generic "other audio" flag, or an SBMediaController
+// playing state with no now-playing application. A short notification chime
+// or notification action sound is not playback: wait for the audio to
+// persist, and report stopped if it ends first.
+static void handleNonAuthoritativePlayback(BOOL sbPlaying, NSString *appName) {
+    BOOL otherAudio = [AVAudioSession sharedInstance].isOtherAudioPlaying;
+    BOOL active = otherAudio || sbPlaying;
+    NSTimeInterval now = [[NSProcessInfo processInfo] systemUptime];
+    if (!active) {
+        if (sOtherAudioFirstSeen != 0) {
+            NSTimeInterval lasted = now - sOtherAudioFirstSeen;
+            sOtherAudioFirstSeen = 0;
+            NSLog(@"[AudioHandoff] Transient audio ended after %.2fs", lasted);
+        }
+        sOtherAudioConfirmToken++;
+        reportPlaybackState(NO, appName);
+        return;
+    }
+    if (sOtherAudioFirstSeen == 0) {
+        sOtherAudioFirstSeen = now;
+        NSLog(@"[AudioHandoff] Transient audio started; confirming playback in %.1fs", kOtherAudioSustainDelay);
+    }
+    NSTimeInterval elapsed = now - sOtherAudioFirstSeen;
+    if (elapsed < kOtherAudioSustainDelay) {
+        uint64_t token = ++sOtherAudioConfirmToken;
+        NSTimeInterval remaining = kOtherAudioSustainDelay - elapsed;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(remaining * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (token != sOtherAudioConfirmToken || !sSpringBoardLaunched) return;
+            checkPlaybackStateAndNotify();
+        });
+        return;
+    }
+    reportPlaybackState(YES, appName);
+}
+
 static void checkPlaybackStateAndNotify(void) {
     if (!sSpringBoardLaunched) {
         Class wsClass = objc_getClass("SBMainWorkspace");
@@ -100,6 +152,7 @@ static void checkPlaybackStateAndNotify(void) {
     }
 
     BOOL isPlaying = NO;
+    BOOL hasNowPlayingApp = NO;
     NSString *appName = nil;
     
     // Check 1: SBMediaController (authoritative in SpringBoard)
@@ -113,6 +166,7 @@ static void checkPlaybackStateAndNotify(void) {
             if ([mediaCtrl respondsToSelector:@selector(nowPlayingApplication)]) {
                 id app = [mediaCtrl performSelector:@selector(nowPlayingApplication)];
                 if (app) {
+                    hasNowPlayingApp = YES;
                     if ([app respondsToSelector:@selector(displayName)]) {
                         appName = [app performSelector:@selector(displayName)];
                     }
@@ -157,39 +211,48 @@ static void checkPlaybackStateAndNotify(void) {
         }
     }
     
-    // Check 2: AVAudioSession isOtherAudioPlaying (detects third-party audio apps e.g. Safari video, YouTube)
-    if (!isPlaying) {
-        AVAudioSession *session = [AVAudioSession sharedInstance];
-        if (session.isOtherAudioPlaying) {
-            isPlaying = YES;
-        }
+    // Check 1 result: SBMediaController with a named now-playing app is real
+    // media playback. Without a now-playing app it can be a short system
+    // sound, so let it confirm like other generic audio.
+    if (isPlaying && hasNowPlayingApp) {
+        sOtherAudioFirstSeen = 0;
+        sOtherAudioConfirmToken++;
+        reportPlaybackState(YES, appName);
+        return;
     }
-    
     if (isPlaying) {
-        // AirPlay route inspection lives in AHCoordinator's cached probe.
-        // Keeping it out of the poll path avoids redundant mediaremoted
-        // round trips on every playback check.
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:YES app:appName ?: @"Media" isAirPlayRoute:NO];
+        handleNonAuthoritativePlayback(YES, appName);
         return;
     }
     
-    // Check 3: MediaRemote APIs
+    // Check 2: MediaRemote now-playing state, then generic audio from
+    // AVAudioSession (third-party audio apps e.g. Safari video, YouTube).
+    // Generic audio has to outlast short system sounds before it counts.
     if (sMRGetPlaybackState) {
         NSString *blockApp = appName ?: @"Media";
         sMRGetPlaybackState(dispatch_get_main_queue(), ^(unsigned int state) {
             // state: 1 = Playing, 2 = Paused, 3 = Stopped, 4 = Interrupted
-            BOOL mrPlaying = (state == 1);
-            BOOL active = mrPlaying || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:NO];
+            if (state == 1) {
+                sOtherAudioFirstSeen = 0;
+                sOtherAudioConfirmToken++;
+                reportPlaybackState(YES, blockApp);
+            } else {
+                handleNonAuthoritativePlayback(NO, blockApp);
+            }
         });
     } else if (sMRGetIsPlaying) {
         NSString *blockApp = appName ?: @"Media";
         sMRGetIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlayingNow) {
-            BOOL active = (BOOL)isPlayingNow || [AVAudioSession sharedInstance].isOtherAudioPlaying;
-            [[AHCoordinator sharedInstance] handlePlaybackStateChanged:active app:blockApp isAirPlayRoute:NO];
+            if (isPlayingNow) {
+                sOtherAudioFirstSeen = 0;
+                sOtherAudioConfirmToken++;
+                reportPlaybackState(YES, blockApp);
+            } else {
+                handleNonAuthoritativePlayback(NO, blockApp);
+            }
         });
     } else {
-        [[AHCoordinator sharedInstance] handlePlaybackStateChanged:NO app:appName ?: @"Media" isAirPlayRoute:NO];
+        handleNonAuthoritativePlayback(NO, appName);
     }
 }
 
