@@ -26,6 +26,9 @@ local.properties
 # Logs
 /tmp/audiohandoff.log
 
+# Release artifacts
+dist/
+
 # Local device credentials (never commit)
 scripts/.ah_env
 .env.local
@@ -34,3 +37,8 @@ deploy.sh
 # Python
 __pycache__/
 
+
+# BEGIN oh-my-opencode-slim worktrees
+.slim/worktrees/
+.slim/worktrees.json
+# END oh-my-opencode-slim worktrees

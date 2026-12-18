@@ -1,18 +1,42 @@
 #!/bin/bash
+# Usage: build_app.sh [--package] [--skip-build]
+#   --package builds AudioHandoff.app without installing or launching it.
+#   --skip-build reuses the last Release binary (machines without Xcode).
 set -e
+
+PACKAGE_ONLY=0
+SKIP_BUILD=0
+for arg in "$@"; do
+    case "$arg" in
+        --package) PACKAGE_ONLY=1 ;;
+        --skip-build) SKIP_BUILD=1 ;;
+        *) echo "Unknown option: $arg"; exit 2 ;;
+    esac
+done
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$DIR"
 
-echo "🔨 Building AudioHandoffMac release binary..."
-swift build -c release
+if [ "$SKIP_BUILD" = "0" ]; then
+    echo "🔨 Building AudioHandoffMac release binary..."
+    swift build -c release
+fi
+
+BIN="$DIR/.build/release/AudioHandoffMac"
+if [ ! -f "$BIN" ]; then
+    BIN="$DIR/.build/arm64-apple-macosx/release/AudioHandoffMac"
+fi
+if [ ! -f "$BIN" ]; then
+    echo "❌ No Release binary at $BIN"
+    exit 1
+fi
 
 APP_DIR="$DIR/build/AudioHandoff.app"
 mkdir -p "$APP_DIR/Contents/MacOS"
 mkdir -p "$APP_DIR/Contents/Resources"
 
 echo "📦 Assembling AudioHandoff.app bundle..."
-cp "$DIR/.build/release/AudioHandoffMac" "$APP_DIR/Contents/MacOS/AudioHandoffMac"
+cp "$BIN" "$APP_DIR/Contents/MacOS/AudioHandoffMac"
 chmod +x "$APP_DIR/Contents/MacOS/AudioHandoffMac"
 if [ -f "$DIR/Resources/AppIcon.icns" ]; then
     cp "$DIR/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
@@ -45,7 +69,7 @@ cat << 'EOF' > "$APP_DIR/Contents/Info.plist"
     <key>CFBundleShortVersionString</key>
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>4</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIconName</key>
@@ -66,6 +90,11 @@ EOF
 
 # Ad-hoc sign
 codesign --force --deep -s - "$APP_DIR" 2>/dev/null || true
+
+if [ "$PACKAGE_ONLY" = "1" ]; then
+    echo "✅ Built $APP_DIR (not installed)"
+    exit 0
+fi
 
 echo "🚀 Installing AudioHandoff.app to /Applications/AudioHandoff.app..."
 pkill -9 -f "/Applications/AudioHandoff.app/Contents/MacOS/AudioHandoffMac" 2>/dev/null || true
